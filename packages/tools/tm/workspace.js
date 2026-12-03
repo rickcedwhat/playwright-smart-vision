@@ -56,7 +56,7 @@ function syncWorkspace() {
   $('elementListLabel').textContent = state.name ? `Elements · ${elements.length}` : 'Elements';
   $('elementListLabel').hidden = !state.name;
   $('elementList').innerHTML = elements.filter(el => el.name.toLowerCase().includes(filter)).map(el =>
-    `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.type || '')}</small></button>`).join('');
+    `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" aria-current="${pinnedKey === 'crop:' + el.name ? 'true' : 'false'}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.type || '')}</small></button>`).join('');
   $('detect').textContent = 'Detect boxes';
   const empty = !selectedScreen && !selectedFile;
   $('welcome').hidden = !empty;
@@ -76,7 +76,7 @@ function syncWorkspace() {
   $('projectDefaults').hidden = !workspaceDefaultsOpen || !popEl.hidden;
   $('selectionHelp').hidden = !popEl.hidden || workspaceDefaultsOpen;
   $('inspectorTitle').textContent = workspaceDefaultsOpen && popEl.hidden ? 'Project settings' : 'Element inspector';
-  $('workspaceHint').textContent = !state.name ? 'Capture or select a screen' : view === 'draft' ? 'Draw to add boxes · Erase to remove · Copy agent prompt when ready' : 'Select a target · edit options · copy a revision prompt for your agent';
+  $('workspaceHint').textContent = !state.name ? 'Capture or select a screen' : view === 'draft' ? 'Draw to add boxes · Erase to remove · Copy agent prompt when ready' : 'Up / Down switches elements · edit options · copy a revision prompt for your agent';
   if (!popEl.hidden) {
     const el = catalogElement(pinnedKey);
     const info = inspectInfo(pinnedKey);
@@ -103,11 +103,33 @@ $('screenList').addEventListener('click', async event => {
   try { workspaceDefaultsOpen = false; window.workspaceDefaultsOpen = false; setWorkspaceDirty(false); await loadScreen(button.dataset.screen); }
   catch (error) { toast(error.message); }
 });
+function activateWorkspaceElement(name, focusList = false) {
+  setWorkspaceDirty(false);
+  selectedPartName = null;
+  setView('catalog');
+  pinnedKey = 'crop:' + name;
+  renderPop(); markActive(); syncWorkspace();
+  const row = [...$('elementList').querySelectorAll('[data-element]')].find(button => button.dataset.element === name);
+  if (row) { row.scrollIntoView({ block: 'nearest' }); if (focusList) row.focus({ preventScroll: true }); }
+}
 $('elementList').addEventListener('click', event => {
   const button = event.target.closest('[data-element]');
   if (!button || !canLeaveSelection()) return;
-  setWorkspaceDirty(false); setView('catalog'); pinnedKey = 'crop:' + button.dataset.element; renderPop(); markActive(); syncWorkspace();
+  activateWorkspaceElement(button.dataset.element, true);
 });
+document.addEventListener('keydown', event => {
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || view !== 'catalog' || selectedFile || identifySession) return;
+  const target = event.target;
+  if (!(target instanceof Element) || target.closest('input, textarea, select, [contenteditable], dialog, .menu-trigger')) return;
+  if (target !== document.body && target !== document.documentElement && !target.closest('#elementList, #main')) return;
+  const rows = [...$('elementList').querySelectorAll('[data-element]')];
+  if (!rows.length) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  const index = rows.findIndex(row => 'crop:' + row.dataset.element === pinnedKey);
+  const next = index < 0 ? (event.key === 'ArrowDown' ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
+  if (index === next || !canLeaveSelection()) return;
+  activateWorkspaceElement(rows[next].dataset.element, true);
+}, true);
 // Guard image/tree/menu navigation too, so pointer selection cannot silently erase edits.
 for (const target of [overlays, treeEl, $('viewButtons'), $('reloadScreen'), $('popParts'), $('detect'), $('toolDraw'), $('toolErase'), $('resetOne'), $('resetAll'), $('popIdentifyVariants')]) {
   target.addEventListener('click', event => {

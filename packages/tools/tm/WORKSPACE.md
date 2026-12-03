@@ -23,6 +23,9 @@ checkout's demo assets. The worktree's tracked demo assets remain unchanged.
 
 ## Implemented
 
+- Up/Down keyboard switching through the filtered element list, with focused
+  selection and unsaved-edit protection. Inputs, source files and recordings keep
+  their normal keyboard behavior.
 - Compact, filterable screens and named-elements sidebar; source files and
   recordings remain available under a disclosure.
 - Visible capture/import, detection, agent prompt, revision, Reload and overlay

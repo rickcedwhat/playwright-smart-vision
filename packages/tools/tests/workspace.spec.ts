@@ -115,3 +115,40 @@ test('rejects cross-origin mutations and interlaced image imports', async ({ req
   expect(response.ok()).toBe(false);
   expect(await response.text()).toContain('non-interlaced');
 });
+
+test('Up and Down switch active elements, respect filtering, and leave inputs alone', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('email');
+  await expect(page.locator('#elementList [data-element="email"]')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('#elementNameInput')).toHaveValue('lastName');
+  await page.locator('#elementNameInput').press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('lastName');
+  await page.getByRole('searchbox', { name: 'Filter library' }).fill('phone');
+  await page.getByRole('searchbox', { name: 'Filter library' }).press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('lastName');
+  await page.locator('#elementList').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('phone');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('phone');
+});
+
+test('keyboard switching confirms before discarding unsaved edits', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#textSettings > summary').click();
+  await page.locator('#popRead').selectOption('clipboard');
+  await page.locator('#elementList').focus();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('lastName');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+  page.once('dialog', dialog => dialog.accept());
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#elementNameInput')).toHaveValue('email');
+});
