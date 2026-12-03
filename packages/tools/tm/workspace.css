@@ -26,3 +26,7 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 .dropdown,#treeMenu {box-shadow:none}#popJson{max-height:240px}.error{color:#f3a7a7}#workspaceToolbar button,#toolbarAuthor button{font-size:12px}#toolbarAuthor>.dd-item{width:auto;display:inline-block;padding:6px 10px;border:1px solid #3a4752;border-radius:4px;background:#242d35;font:12px system-ui}#toolbarAuthor .dd-item:hover{background:#303d47}
 @media(max-width:1000px){.layout{--aside-w:190px;--detail-w:260px}#appName .muted{display:none}#status{max-width:180px}#workspaceToolbar{gap:5px}}
 @media(max-width:860px){.layout{grid-template-columns:180px 5px minmax(0,1fr);grid-template-rows:minmax(240px,1fr) 260px}#detail{grid-column:1/-1;grid-row:2}#workspaceHeading{align-items:flex-start;flex-direction:column}#legacyLink{font-size:11px}#envDisplay{display:none}#welcome{margin:20px auto}#workspaceHint{overflow:hidden;text-overflow:ellipsis}#saveScope{display:none}}
+
+.property-help { font-size:12px; line-height:1.5; color:#98aab7; margin:4px 0 12px; }
+#pop #ocrCorrections { padding:8px 0; }
+#popSaveOpts { width:100%; margin:4px 0 12px; }

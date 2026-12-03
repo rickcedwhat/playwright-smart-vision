@@ -22,8 +22,7 @@ test('selects elements, saves options and renames without losing OCR tuning', as
   await page.locator('#elementList [data-element="firstName"]').click();
   await expect(page.locator('#elementNameInput')).toHaveValue('firstName');
   await expect(page.locator('#popType')).toHaveValue('field');
-  await expect(page.locator('#textSettings')).not.toHaveAttribute('open', '');
-  await page.locator('#textSettings').click();
+  await expect(page.locator('#textSettings')).toHaveAttribute('open', '');
   await page.locator('#popRead').selectOption('clipboard');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Saved options for firstName');
@@ -89,7 +88,6 @@ test('guards unsaved edits before detection and part selection', async ({ page }
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();
   await page.locator('#elementList [data-element="phone"]').click();
-  await page.locator('#textSettings > summary').click();
   await page.locator('#popRead').selectOption('clipboard');
   await expect(page.locator('#editState')).toHaveText('Unsaved');
   page.once('dialog', dialog => dialog.dismiss());
@@ -141,7 +139,6 @@ test('keyboard switching confirms before discarding unsaved edits', async ({ pag
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();
   await page.locator('#elementList [data-element="lastName"]').click();
-  await page.locator('#textSettings > summary').click();
   await page.locator('#popRead').selectOption('clipboard');
   await page.locator('#elementList').focus();
   page.once('dialog', dialog => dialog.dismiss());
@@ -151,4 +148,39 @@ test('keyboard switching confirms before discarding unsaved edits', async ({ pag
   page.once('dialog', dialog => dialog.accept());
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('#elementNameInput')).toHaveValue('email');
+});
+
+
+test('inspector adapts to fields, clipboard reads and stateful controls', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await expect(page.locator('#popSaveOpts')).toBeDisabled();
+  await expect(page.locator('#popRead')).toBeVisible();
+  await page.locator('#popRead').selectOption('clipboard');
+  await expect(page.locator('#readHelp')).toContainText('clipboard permissions');
+  await expect(page.locator('#ocrCorrections')).toBeHidden();
+  await expect(page.locator('#popSaveOpts')).toBeEnabled();
+  await page.locator('#popRead').selectOption('ocr');
+  await expect(page.locator('#ocrCorrections')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#elementList [data-element="activeCustomer"]').click();
+  await expect(page.locator('#controlHelp')).toContainText('checked and unchecked');
+  await expect(page.locator('#textSettings')).not.toHaveAttribute('open', '');
+});
+
+
+test('part inspector inherits its parent read method', async ({ page, request }) => {
+  await request.put('/template-manager/api/element-options?name=customer-information', {
+    data: { element: 'phone', type: 'field', read: 'clipboard' }
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="phone"]').click();
+  await page.locator('#popParts .inspect-part').first().click();
+  await expect(page.locator('#popRead')).toHaveValue('');
+  await expect(page.locator('#popRead option').first()).toHaveText('default (clipboard)');
+  await expect(page.locator('#readHelp')).toContainText('clipboard permissions');
+  await expect(page.locator('#charsetLabel')).toBeHidden();
+  await expect(page.locator('#ocrCorrections')).toBeHidden();
 });

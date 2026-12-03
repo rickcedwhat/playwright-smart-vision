@@ -20,7 +20,9 @@ for (const button of document.querySelectorAll('.view-menu-opt')) {
 $('mtView').hidden = true;
 $('mtEdit').querySelector('.mt-btn').textContent = 'Tools';
 $('popSaveOpts').textContent = 'Save changes';
-$('popType').after($('popSaveOpts'));
+$('textSettings').after($('popSaveOpts'));
+$('popType').addEventListener('change', syncInspectorProperties);
+$('popRead').addEventListener('change', syncInspectorProperties);
 $('welcomeCapture').onclick = $('captureScreen').onclick = () => $('captureDialog').showModal();
 $('showDefaults').onclick = () => {
   if (workspaceDirty && !confirm('Discard unsaved element edits to open project settings?')) return;
@@ -32,7 +34,7 @@ $('showDefaults').onclick = () => {
 
 function hasUnsavedEdits() { return workspaceDirty; }
 function canLeaveSelection() { return !workspaceDirty || confirm('Discard unsaved element edits?'); }
-function setWorkspaceDirty(value) { workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; }
+function setWorkspaceDirty(value) { workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
 window.addEventListener('beforeunload', event => { if (workspaceDirty) { event.preventDefault(); event.returnValue = ''; } });
 for (const field of ['popType','popRead','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
   $(field).addEventListener('input', () => setWorkspaceDirty(true));
@@ -41,6 +43,31 @@ $('popSwaps').addEventListener('input', () => setWorkspaceDirty(true));
 $('popSwaps').addEventListener('click', event => { if (event.target.closest('button')) setWorkspaceDirty(true); });
 $('popAddSwap').addEventListener('click', () => setWorkspaceDirty(true));
 $('elementNameInput').addEventListener('input', () => { $('renameElement').disabled = $('elementNameInput').value === popEl.dataset.element; });
+
+function syncInspectorProperties() {
+  const type = $('popType').value;
+  const descriptions = {
+    field: 'Read or fill a value. The red dot marks where typing starts.',
+    dropdown: 'Select a value using the control’s click point.',
+    checkbox: 'Use appearance states to distinguish checked and unchecked.',
+    radio: 'Use appearance states to distinguish selected and unselected.',
+    toggle: 'Use appearance states to distinguish on and off.',
+    button: 'Click at the red dot. Add appearance states if the button changes.',
+    tab: 'Use appearance states to distinguish active and inactive tabs.',
+    label: 'Read text from the saved region.',
+    message: 'Read message text from the saved region.',
+    icon: 'Locate this image and click at the red dot.',
+    link: 'Locate the link and click at the red dot.',
+    other: 'Locate this template using its saved image and click point.'
+  };
+  $('controlHelp').textContent = descriptions[type] || '';
+  const parentRead = selectedPartName ? catalogElement(pinnedKey)?.read : null;
+  const clipboard = ($('popRead').value || parentRead || projectDefaults.read || 'ocr') === 'clipboard';
+  $('readHelp').textContent = clipboard
+    ? 'Reads through the clipboard. The test page needs clipboard permissions; OCR settings are not used.'
+    : 'Reads text from the screenshot. Character sets and corrections can improve recognition.';
+  $('ocrCorrections').hidden = clipboard;
+}
 
 async function refreshLibrary() {
   const data = await api('/api/ls?path=screens');
@@ -84,10 +111,13 @@ function syncWorkspace() {
     if (workspaceSelection !== selection) {
       workspaceSelection = selection;
       setWorkspaceDirty(false);
+      $('textSettings').open = ['field', 'label', 'message', 'dropdown'].includes($('popType').value);
+      $('ocrCorrections').open = false;
       probeGeneration++;
       $('probeResult').replaceChildren();
       $('elementNameInput').value = el?.name || '';
     }
+    syncInspectorProperties();
     $('renameElement').disabled = !el || Boolean(selectedPartName) || $('elementNameInput').value === el.name;
     $('elementNameInput').disabled = Boolean(selectedPartName);
     $('targetGeometry').textContent = info ? `${info.rect.width} × ${info.rect.height} px · x ${info.rect.x}, y ${info.rect.y}` : '';

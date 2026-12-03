@@ -615,6 +615,7 @@
   <div id="pop" hidden>
     <label class="field-label" for="elementNameInput">Name used in tests</label><div class="inline-edit"><input type="text" id="elementNameInput" spellcheck="false"><button id="renameElement" type="button">Rename</button></div>
     <label class="field-label" for="popType">Control type</label><select id="popType"><option>field</option><option>button</option><option>checkbox</option><option>radio</option><option>dropdown</option><option>tab</option><option>label</option><option>icon</option><option>message</option><option>other</option><option>link</option><option>toggle</option></select>
+    <p id="controlHelp" class="property-help"></p>
     <h2 class="section-label">Template & click point</h2><canvas id="popCanvas" aria-label="Selected template preview"></canvas><div id="targetGeometry" class="muted"></div><button id="adjustBoxes" type="button">Adjust source boxes</button>
     <div id="popPartFocus" hidden>
       <span id="popPartFocusLabel"></span>
@@ -626,15 +627,16 @@
       <dt id="popSectionDt">section</dt><dd id="popSection"></dd>
       <dt id="popPartNamesDt">parts</dt><dd id="popPartNames"></dd>
     </dl>
-    <details id="textSettings"><summary>Text recognition</summary><div id="popOpts">
-      <label>Read
+    <details id="textSettings"><summary>Read text</summary><div id="popOpts">
+      <label>Read method
         <select id="popRead">
           <option value="">default</option>
           <option value="ocr">ocr</option>
           <option value="clipboard">clipboard</option>
         </select>
       </label>
-      <label id="charsetLabel">Charset
+      <p id="readHelp" class="property-help"></p>
+      <label id="charsetLabel">Character set
         <select id="popCharset"></select>
       </label>
       <div id="popCharsetInline" hidden style="margin-top:-4px;display:grid;gap:3px">
@@ -652,8 +654,8 @@
           <option value="both">both</option>
         </select>
       </label>
-      <div>
-        <div class="muted" style="margin-bottom:4px">Swaps (expected → OCR glyphs)</div>
+      <details id="ocrCorrections"><summary>OCR corrections</summary><p class="property-help">Map expected characters to the glyphs OCR sometimes reads instead.</p>
+        <div class="muted" style="margin-bottom:4px">Expected → OCR glyphs</div>
         <div class="el-swap-block">
           <span class="el-swap-brace">{</span>
           <div id="popSwaps"></div>
@@ -664,9 +666,9 @@
           <button type="button" id="popSaveOpts" class="primary">Save options</button>
 
         </div>
-      </div>
+      </details>
       <details>
-        <summary>Advanced / JSON</summary>
+        <summary>Saved definition / JSON</summary>
         <pre id="popJson"></pre>
       </details>
     </div></details>
@@ -1394,7 +1396,9 @@ function catalogElement(key) {
 
 function syncOcrFields() {
   const val = document.getElementById('popRead').value;
-  const effective = val || projectDefaults.read || 'ocr';
+  const parentRead = selectedPartName ? catalogElement(pinnedKey)?.read : null;
+  const effective = val || parentRead || projectDefaults.read || 'ocr';
+  document.getElementById('popRead').options[0].textContent = 'default (' + (parentRead || projectDefaults.read || 'ocr') + ')';
   const isClipboard = effective === 'clipboard';
   document.getElementById('overflowLabel').hidden = isClipboard;
   document.getElementById('charsetLabel').hidden = isClipboard;
