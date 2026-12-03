@@ -15,6 +15,8 @@
     "demo:test": "pnpm --filter @playwright-smart-vision/demo-tests test:e2e",
     "demo:report": "pnpm --filter @playwright-smart-vision/demo-tests exec playwright show-report",
     "demo:capture": "pnpm --filter @playwright-smart-vision/demo-tests capture",
-    "capture": "pnpm --filter @playwright-smart-vision/demo-tests capture"
+    "capture": "pnpm --filter @playwright-smart-vision/demo-tests capture",
+    "tm:workspace": "PORT=2024 pnpm tm",
+    "test:tm": "pnpm build && pnpm --filter @rickcedwhat/playwright-smart-vision-tools test:ui"
   }
 }

@@ -1,0 +1,185 @@
+/* UI adapter over the existing authoring engine. No mock data or embedded agent workflow. */
+let libraryNames = [];
+let workspaceDefaultsOpen = false;
+window.workspaceDefaultsOpen = false;
+let workspaceSelection = '';
+let workspaceDirty = false;
+let probeGeneration = 0;
+const $ = id => document.getElementById(id);
+
+// Put the existing actions in the open; keep their original handlers and shortcuts.
+for (const [id, label] of [['detect', 'Detect boxes'], ['copyPrompt', 'Copy agent prompt'], ['copyRevise', 'Copy revision'], ['reloadScreen', 'Reload']]) {
+  const button = $(id); button.textContent = label; $('toolbarAuthor').append(button);
+}
+for (const button of document.querySelectorAll('.view-menu-opt')) {
+  button.classList.remove('dd-item');
+  button.setAttribute('aria-pressed', 'false');
+  button.dataset.view === 'source' && (button.lastChild.textContent = 'Screenshot');
+  $('viewButtons').append(button);
+}
+$('mtView').hidden = true;
+$('mtEdit').querySelector('.mt-btn').textContent = 'Tools';
+$('popSaveOpts').textContent = 'Save changes';
+$('popType').after($('popSaveOpts'));
+$('welcomeCapture').onclick = $('captureScreen').onclick = () => $('captureDialog').showModal();
+$('showDefaults').onclick = () => {
+  if (workspaceDirty && !confirm('Discard unsaved element edits to open project settings?')) return;
+  workspaceDefaultsOpen = !workspaceDefaultsOpen;
+  window.workspaceDefaultsOpen = workspaceDefaultsOpen;
+  if (workspaceDefaultsOpen) { pinnedKey = ''; hidePop(); }
+  syncWorkspace();
+};
+
+function hasUnsavedEdits() { return workspaceDirty; }
+function canLeaveSelection() { return !workspaceDirty || confirm('Discard unsaved element edits?'); }
+function setWorkspaceDirty(value) { workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; }
+window.addEventListener('beforeunload', event => { if (workspaceDirty) { event.preventDefault(); event.returnValue = ''; } });
+for (const field of ['popType','popRead','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
+  $(field).addEventListener('input', () => setWorkspaceDirty(true));
+}
+$('popSwaps').addEventListener('input', () => setWorkspaceDirty(true));
+$('popSwaps').addEventListener('click', event => { if (event.target.closest('button')) setWorkspaceDirty(true); });
+$('popAddSwap').addEventListener('click', () => setWorkspaceDirty(true));
+$('elementNameInput').addEventListener('input', () => { $('renameElement').disabled = $('elementNameInput').value === popEl.dataset.element; });
+
+async function refreshLibrary() {
+  const data = await api('/api/ls?path=screens');
+  libraryNames = (data.local?.dirs || []).sort();
+  syncWorkspace();
+}
+function syncWorkspace() {
+  if (!$('screenList')) return;
+  const filter = $('librarySearch').value.toLowerCase().trim();
+  $('screenList').innerHTML = libraryNames.filter(name => name.toLowerCase().includes(filter)).map(name =>
+    `<button class="library-row${name === selectedScreen ? ' selected' : ''}" data-screen="${esc(name)}"><span class="tree-icon">▸</span><span>${esc(name)}</span></button>`).join('') || '<p class="muted" style="padding:0 12px;font-size:12px">' + (libraryNames.length ? 'No matching screens.' : 'No screens yet.') + '</p>';
+  const elements = state.elements || [];
+  $('elementListLabel').textContent = state.name ? `Elements · ${elements.length}` : 'Elements';
+  $('elementListLabel').hidden = !state.name;
+  $('elementList').innerHTML = elements.filter(el => el.name.toLowerCase().includes(filter)).map(el =>
+    `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.type || '')}</small></button>`).join('');
+  $('detect').textContent = 'Detect boxes';
+  const empty = !selectedScreen && !selectedFile;
+  $('welcome').hidden = !empty;
+  $('stage').hidden = empty;
+  $('workspaceHeading').hidden = empty;
+  $('screenTitle').textContent = selectedFile ? selectedFile.split('/').pop() : state.name || 'Screen library';
+  $('screenMeta').textContent = selectedFile || `${elements.length} elements · ${state.boxes.length} detected boxes · saved screenshot`;
+  $('overlayLegend').hidden = empty || view !== 'catalog' || Boolean(selectedFile);
+  $('viewButtons').hidden = empty || Boolean(selectedFile);
+  for (const button of $('viewButtons').children) {
+    button.classList.toggle('current', button.dataset.view === view);
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  }
+  $('storagePath').textContent = cacheDir || 'Loading library…';
+  $('saveScope').textContent = cacheDir ? 'Storage: ' + cacheDir : '';
+  $('showDefaults').setAttribute('aria-pressed', String(workspaceDefaultsOpen));
+  $('projectDefaults').hidden = !workspaceDefaultsOpen || !popEl.hidden;
+  $('selectionHelp').hidden = !popEl.hidden || workspaceDefaultsOpen;
+  $('inspectorTitle').textContent = workspaceDefaultsOpen && popEl.hidden ? 'Project settings' : 'Element inspector';
+  $('workspaceHint').textContent = !state.name ? 'Capture or select a screen' : view === 'draft' ? 'Draw to add boxes · Erase to remove · Copy agent prompt when ready' : 'Select a target · edit options · copy a revision prompt for your agent';
+  if (!popEl.hidden) {
+    const el = catalogElement(pinnedKey);
+    const info = inspectInfo(pinnedKey);
+    const selection = `${state.name}:${pinnedKey}:${selectedPartName || ''}`;
+    if (workspaceSelection !== selection) {
+      workspaceSelection = selection;
+      setWorkspaceDirty(false);
+      probeGeneration++;
+      $('probeResult').replaceChildren();
+      $('elementNameInput').value = el?.name || '';
+    }
+    $('renameElement').disabled = !el || Boolean(selectedPartName) || $('elementNameInput').value === el.name;
+    $('elementNameInput').disabled = Boolean(selectedPartName);
+    $('targetGeometry').textContent = info ? `${info.rect.width} × ${info.rect.height} px · x ${info.rect.x}, y ${info.rect.y}` : '';
+    const states = el?.variants ? Object.entries(el.variants) : el?.filename ? [['default', { filename: el.filename }]] : [];
+    $('stateList').innerHTML = states.map(([name, value]) => `<div class="state-row"><img alt="${esc(name)} template" src="${TM_BASE}/file?path=${encodeURIComponent('screens/' + state.name + '/templates/' + value.filename)}"><span>${esc(name)}</span></div>`).join('');
+    $('testReference').textContent = `const form = screen('${state.name}');\nform.element('${el?.name || ''}')${selectedPartName ? `.part('${selectedPartName}')` : ''}`;
+  } else { workspaceSelection = ''; setWorkspaceDirty(false); }
+}
+$('librarySearch').addEventListener('input', syncWorkspace);
+$('screenList').addEventListener('click', async event => {
+  const button = event.target.closest('[data-screen]');
+  if (!button || !canLeaveSelection()) return;
+  try { workspaceDefaultsOpen = false; window.workspaceDefaultsOpen = false; setWorkspaceDirty(false); await loadScreen(button.dataset.screen); }
+  catch (error) { toast(error.message); }
+});
+$('elementList').addEventListener('click', event => {
+  const button = event.target.closest('[data-element]');
+  if (!button || !canLeaveSelection()) return;
+  setWorkspaceDirty(false); setView('catalog'); pinnedKey = 'crop:' + button.dataset.element; renderPop(); markActive(); syncWorkspace();
+});
+// Guard image/tree/menu navigation too, so pointer selection cannot silently erase edits.
+for (const target of [overlays, treeEl, $('viewButtons'), $('reloadScreen'), $('popParts'), $('detect'), $('toolDraw'), $('toolErase'), $('resetOne'), $('resetAll'), $('popIdentifyVariants')]) {
+  target.addEventListener('click', event => {
+    if (!workspaceDirty) return;
+    if (!canLeaveSelection()) { event.preventDefault(); event.stopImmediatePropagation(); }
+    else setWorkspaceDirty(false);
+  }, true);
+}
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r' && workspaceDirty) {
+    if (!canLeaveSelection()) { event.preventDefault(); event.stopImmediatePropagation(); }
+    else setWorkspaceDirty(false);
+  }
+}, true);
+$('adjustBoxes').onclick = () => { if (canLeaveSelection()) { setWorkspaceDirty(false); activateDetectTool('select'); setStatus('Adjust source boxes in this view. Copy revision, then Reload after your agent updates the definition.'); } };
+$('renameElement').onclick = async () => {
+  if (!canLeaveSelection()) return;
+  const oldName = popEl.dataset.element;
+  const newName = $('elementNameInput').value.trim();
+  try {
+    await api('/api/element-definition?name=' + encodeURIComponent(state.name), { method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify({ element:oldName, newName }) });
+    setWorkspaceDirty(false);
+    await loadScreen(state.name);
+    pinnedKey = 'crop:' + newName; renderPop(); markActive(); syncWorkspace(); setStatus(`Renamed ${oldName} to ${newName}. Update any test references.`);
+  } catch (error) { toast(error.message); }
+};
+
+const asDataUrl = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Could not read file')); reader.readAsDataURL(file); });
+$('importScreen').onclick = async () => {
+  const name = $('importName').value.trim();
+  const file = $('importImage').files[0];
+  if (!/^[a-zA-Z0-9_-]+$/.test(name) || !file) { $('importStatus').textContent = 'Enter a screen name and choose a PNG.'; return; }
+  if (!canLeaveSelection()) return;
+  const button = $('importScreen'); button.disabled = true;
+  try {
+    $('importStatus').textContent = 'Importing…';
+    await api('/api/import-screen?name=' + encodeURIComponent(name), {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ image:await asDataUrl(file) })});
+    setWorkspaceDirty(false);
+    await renderTree(); await loadScreen(name, {view:'source'}); $('captureDialog').close(); $('importStatus').textContent = ''; setStatus('Screen imported. Detect boxes or draw the targets you need.');
+  } catch (error) { $('importStatus').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+$('probeFile').onchange = async () => {
+  const file = $('probeFile').files[0];
+  const element = catalogElement(pinnedKey);
+  const template = element?.filename || Object.values(element?.variants || {})[0]?.filename;
+  if (!file || !template) return;
+  if (file.size > 10 * 1024 * 1024) { $('probeResult').textContent = 'Choose a screenshot smaller than 10 MB.'; return; }
+  const generation = ++probeGeneration;
+  $('probeResult').textContent = 'Matching…';
+  try {
+    const frame = await asDataUrl(file);
+    const result = await api('/api/locate-template', { method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:state.name,template,frame}) });
+    if (generation !== probeGeneration) return;
+    $('probeResult').textContent = `Best image score: ${Number(result.confidence || 0).toFixed(3)} · x ${result.x}, y ${result.y}. Full-template preview; runtime matching may use a label-only region.`;
+    if (result.width > 0 && result.height > 0) {
+      const source = new Image(); source.src = frame; await source.decode();
+      if (generation !== probeGeneration) return;
+      const canvas = document.createElement('canvas'); canvas.width = source.naturalWidth; canvas.height = source.naturalHeight;
+      const context = canvas.getContext('2d'); context.drawImage(source, 0, 0);
+      context.strokeStyle = '#e0c27f'; context.lineWidth = 3;
+      context.strokeRect(result.x, result.y, result.width, result.height);
+      canvas.setAttribute('aria-label', 'Uploaded screenshot with best match outlined');
+      canvas.style.width = '100%'; canvas.style.marginTop = '8px';
+      $('probeResult').append(canvas);
+    }
+  } catch (error) { if (generation === probeGeneration) $('probeResult').textContent = error.message; }
+  finally { $('probeFile').value = ''; }
+};
+
+// Clear dirty status only when the existing save handler has completed successfully.
+const statusObserver = new MutationObserver(() => { if ($('status').textContent.startsWith('Saved options for ')) setWorkspaceDirty(false); });
+statusObserver.observe($('status'), {childList:true,subtree:true});
+refreshLibrary().catch(error => toast(error.message));
+syncWorkspace();

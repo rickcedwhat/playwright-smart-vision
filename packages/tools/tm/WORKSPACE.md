@@ -1,0 +1,64 @@
+# Template Manager workspace redesign
+
+This branch replaces the main Template Manager view with a real workspace using
+the existing authoring engine. It keeps the original UI at the same URL with
+`?legacy=1` for comparison. Neither variant contains an embedded LLM or proposal
+approval workflow.
+
+## Run locally
+
+```sh
+pnpm install
+pnpm tm:workspace
+```
+
+The redesigned workspace is at `http://localhost:2024/template-manager`. Its
+**Original UI** link opens the preserved editor against the same library.
+`pnpm tm` continues to work on the normal port. Use `SMART_VISION_SCREENS` when
+launching the tools server directly to select another library.
+
+The preview prepared during development uses an isolated sample library at
+`/private/tmp/psv-tm-redesign-data/screens`. Its edits never affect the original
+checkout's demo assets. The worktree's tracked demo assets remain unchanged.
+
+## Implemented
+
+- Compact, filterable screens and named-elements sidebar; source files and
+  recordings remain available under a disclosure.
+- Visible capture/import, detection, agent prompt, revision, Reload and overlay
+  view controls with their existing actions and shortcuts.
+- First-run guidance explaining that the FAB lives inside the instrumented app.
+- Import a non-interlaced PNG as a new screen, with no silent overwrite.
+- Real element type/read/charset/swaps/overflow edits, named-part editing,
+  saved-state thumbnails, and existing variant-recording tools.
+- Rename ordinary elements in both first-pass and runtime definitions, preserving
+  options and filenames and updating screen-ready references and the catalog.
+  Grouped-element renaming stays in the existing agent revision workflow.
+- Unsaved-edit guards when switching screens, elements, parts, source views,
+  detection tools, imports, or Reload; clear save scope and status.
+- Match the selected full template against an uploaded screenshot and show the
+  best score and location. This is an image preview, not a semantic assertion or
+  a substitute for runtime label-aware matching.
+
+## Existing authoring flow
+
+Capture → Detect / Draw / Erase → Copy agent prompt → edit files in a coding-agent
+chat → Reload. To revise a target, select it and use Copy revision. Source-box
+changes still use those tools and the first-pass definition; this redesign does
+not introduce a second incompatible crop format or silently rewrite tests.
+
+## Checks
+
+```sh
+pnpm test:tm
+pnpm typecheck
+pnpm test:unit
+```
+
+The Playwright UI suite creates an isolated temporary library and tests first
+run, PNG import/detection, persisted read options, rename consistency, parts and
+unsaved-edit guards, recording guidance, matching a capture, the legacy route,
+and new mutation-origin/import validation. No test changes the real library.
+
+Screen discovery, ranked identity candidates, and other deterministic agent tools
+are deferred to GitHub issue #140.

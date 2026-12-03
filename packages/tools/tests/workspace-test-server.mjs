@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-workspace-test-'));
+const here = path.dirname(fileURLToPath(import.meta.url));
+fs.cpSync(path.resolve(here, '../../demo-tests/screens'), path.join(root, 'screens'), { recursive: true });
+process.env.SMART_VISION_SCREENS = path.join(root, 'screens');
+process.env.PORT = '2025';
+process.env.TM_NO_OPEN = '1';
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
+process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
+await import('../template-manager-server.mjs');
