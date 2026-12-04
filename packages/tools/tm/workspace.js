@@ -194,6 +194,7 @@ $('renameElement').onclick = async () => {
       if (pinnedKey === selection) {
         pinnedKey = 'crop:' + newName;
         popEl.dataset.element = newName;
+        if (selectedPartElement === oldName) selectedPartElement = newName;
         if ($('elementNameInput').value === oldName) $('elementNameInput').value = newName;
         if (workspaceRevision === revision && selectedPartName === part) {
           setWorkspaceDirty(false);

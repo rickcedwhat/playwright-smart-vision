@@ -433,6 +433,10 @@ test('part changes during rename retain the new parent identity for saving', asy
   await expect(page.locator('#editState')).toHaveText('Unsaved');
   await page.locator('#popSaveOpts').click();
   await expect(page.locator('#status')).toContainText('Saved options for contactPhone.' + part);
+  await expect(page.locator('#pop')).toHaveAttribute('data-part', part!);
+  await expect(page.locator('#popType')).toHaveValue('other');
+  await expect(page.locator('#elementNameInput')).toBeDisabled();
+  await expect(page.locator('#testReference')).toContainText(".part('" + part + "')");
   const data = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
   expect(data.elements.find(e => e.name === 'contactPhone').parts.find(p => p.name === part).type).toBe('other');
 });
