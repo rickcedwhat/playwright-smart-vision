@@ -4,6 +4,7 @@ let workspaceDefaultsOpen = false;
 window.workspaceDefaultsOpen = false;
 let workspaceSelection = '';
 let workspaceDirty = false;
+let workspaceRevision = 0;
 let probeGeneration = 0;
 const $ = id => document.getElementById(id);
 
@@ -34,7 +35,7 @@ $('showDefaults').onclick = () => {
 
 function hasUnsavedEdits() { return workspaceDirty; }
 function canLeaveSelection() { return !workspaceDirty || confirm('Discard unsaved element edits?'); }
-function setWorkspaceDirty(value) { workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
+function setWorkspaceDirty(value) { workspaceRevision++; workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
 window.addEventListener('beforeunload', event => { if (workspaceDirty) { event.preventDefault(); event.returnValue = ''; } });
 for (const field of ['popType','popRead','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
   $(field).addEventListener('input', () => setWorkspaceDirty(true));
@@ -42,7 +43,7 @@ for (const field of ['popType','popRead','popCharset','popCharsetOnly','popChars
 $('popSwaps').addEventListener('input', () => setWorkspaceDirty(true));
 $('popSwaps').addEventListener('click', event => { if (event.target.closest('button')) setWorkspaceDirty(true); });
 $('popAddSwap').addEventListener('click', () => setWorkspaceDirty(true));
-$('elementNameInput').addEventListener('input', () => { $('renameElement').disabled = $('elementNameInput').value === popEl.dataset.element; });
+$('elementNameInput').addEventListener('input', () => { workspaceRevision++; $('renameElement').disabled = $('elementNameInput').value === popEl.dataset.element; });
 
 function syncInspectorProperties() {
   const type = $('popType').value;
@@ -161,7 +162,7 @@ document.addEventListener('keydown', event => {
   activateWorkspaceElement(rows[next].dataset.element, true);
 }, true);
 // Guard image/tree/menu navigation too, so pointer selection cannot silently erase edits.
-for (const target of [overlays, treeEl, $('viewButtons'), $('reloadScreen'), $('popParts'), $('detect'), $('toolDraw'), $('toolErase'), $('resetOne'), $('resetAll'), $('popIdentifyVariants')]) {
+for (const target of [$('stage'), treeEl, $('viewButtons'), $('reloadScreen'), $('popParts'), $('detect'), $('toolDraw'), $('toolErase'), $('resetOne'), $('resetAll'), $('popIdentifyVariants')]) {
   target.addEventListener('click', event => {
     if (!workspaceDirty) return;
     if (!canLeaveSelection()) { event.preventDefault(); event.stopImmediatePropagation(); }
@@ -178,12 +179,22 @@ $('adjustBoxes').onclick = () => { if (canLeaveSelection()) { setWorkspaceDirty(
 $('renameElement').onclick = async () => {
   if (!canLeaveSelection()) return;
   const oldName = popEl.dataset.element;
+  const screenName = state.name;
+  const selection = pinnedKey;
+  const part = selectedPartName;
+  const revision = workspaceRevision;
   const newName = $('elementNameInput').value.trim();
   try {
-    await api('/api/element-definition?name=' + encodeURIComponent(state.name), { method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify({ element:oldName, newName }) });
-    setWorkspaceDirty(false);
-    await loadScreen(state.name);
-    pinnedKey = 'crop:' + newName; renderPop(); markActive(); syncWorkspace(); setStatus(`Renamed ${oldName} to ${newName}. Update any test references.`);
+    await api('/api/element-definition?name=' + encodeURIComponent(screenName), { method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify({ element:oldName, newName }) });
+    if (state.name === screenName && pinnedKey === selection && selectedPartName === part && workspaceRevision === revision) {
+      // Apply the rename locally: an asynchronous reload could overwrite a newer selection.
+      for (const element of [...state.elements, ...(state.firstPass?.elements || [])]) {
+        if (element.name === oldName) element.name = newName;
+      }
+      setWorkspaceDirty(false);
+      pinnedKey = 'crop:' + newName; paint(); renderPop(); markActive(); syncWorkspace();
+    }
+    setStatus(`Renamed ${screenName}.${oldName} to ${newName}. Reload if needed; update test references.`);
   } catch (error) { toast(error.message); }
 };
 
@@ -197,18 +208,21 @@ $('importScreen').onclick = async () => {
   try {
     $('importStatus').textContent = 'Importing…';
     await api('/api/import-screen?name=' + encodeURIComponent(name), {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ image:await asDataUrl(file) })});
+    await renderTree();
+    if (!canLeaveSelection()) { setStatus(`Imported ${name}. Current edits kept; select it from the library when ready.`); return; }
     setWorkspaceDirty(false);
-    await renderTree(); await loadScreen(name, {view:'source'}); $('captureDialog').close(); $('importStatus').textContent = ''; setStatus('Screen imported. Detect boxes or draw the targets you need.');
+    await loadScreen(name, {view:'source'}); $('captureDialog').close(); $('importStatus').textContent = ''; setStatus('Screen imported. Detect boxes or draw the targets you need.');
   } catch (error) { $('importStatus').textContent = error.message; }
   finally { button.disabled = false; }
 };
+$('chooseProbe').onclick = () => $('probeFile').click();
 $('probeFile').onchange = async () => {
+  const generation = ++probeGeneration;
   const file = $('probeFile').files[0];
   const element = catalogElement(pinnedKey);
   const template = element?.filename || Object.values(element?.variants || {})[0]?.filename;
   if (!file || !template) return;
   if (file.size > 10 * 1024 * 1024) { $('probeResult').textContent = 'Choose a screenshot smaller than 10 MB.'; return; }
-  const generation = ++probeGeneration;
   $('probeResult').textContent = 'Matching…';
   try {
     const frame = await asDataUrl(file);

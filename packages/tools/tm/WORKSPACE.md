@@ -59,7 +59,8 @@ pnpm test:unit
 The Playwright UI suite creates an isolated temporary library and tests first
 run, PNG import/detection, persisted read options, rename consistency, parts and
 unsaved-edit guards, recording guidance, matching a capture, authoring control availability,
-and new mutation-origin/import validation. No test changes the real library.
+and mutation-origin/import validation, filename collisions, keyboard capture
+selection, media cleanup, and delayed rename/import/probe responses. No test changes the real library.
 
 Screen discovery, ranked identity candidates, and other deterministic agent tools
 are deferred to GitHub issue #140.

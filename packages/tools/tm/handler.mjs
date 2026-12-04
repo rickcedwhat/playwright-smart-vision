@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions } from '@rickcedwhat/playwright-smart-vision/author';
+import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab } from '@rickcedwhat/playwright-smart-vision/author';
 import { VisionUtil, ensureCvReady, getCv } from '@rickcedwhat/playwright-smart-vision/utils/vision';
 
 export const TM_V2_BASE = '/template-manager';
@@ -124,14 +124,6 @@ function cropPng(pngBuffer, x, y, width, height) {
     out.data.set(png.data.subarray(src, src + sw * 4), row * sw * 4);
   }
   return PNG.sync.write(out);
-}
-
-function kebab(name) {
-  return name
-    .replace(/([a-z])([A-Z])/g, '$1-$2')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .toLowerCase();
 }
 
 function listDirEntries(dir) {
@@ -284,7 +276,7 @@ async function handleInternal(req, res, url) {
 
   if (req.method === 'POST' && url.pathname === '/api/import-screen') {
     const screen = assertScreenName(name);
-    if (!/^[a-zA-Z0-9_-]+$/.test(screen)) throw new Error('Use letters, numbers, hyphens or underscores for the screen name.');
+    if (!/^[a-zA-Z0-9_-]+$/.test(screen) || !screen.replace(/-/g, '')) throw new Error('Use letters, numbers, hyphens or underscores for the screen name.');
     const dir = screenDir(screen);
     if (fs.existsSync(dir)) { send(res, 409, { error: 'That screen already exists. Choose a new name.' }); return; }
     const body = JSON.parse(await readBody(req, 15 * 1024 * 1024));
@@ -292,6 +284,18 @@ async function handleInternal(req, res, url) {
     if (!encoded || encoded.length > 14 * 1024 * 1024) throw new Error('Choose a PNG smaller than 10 MB.');
     const png = Buffer.from(encoded, 'base64');
     if (png.length < 33 || !png.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('The file must be a PNG screenshot.');
+    // Validate chunk boundaries and the sole header before trusting decoder dimensions.
+    let offset = 8, headers = 0;
+    while (offset < png.length) {
+      if (png.length - offset < 12) throw new Error('Invalid PNG chunk length.');
+      const length = png.readUInt32BE(offset);
+      if (length > png.length - offset - 12) throw new Error('Invalid PNG chunk length.');
+      const type = png.toString('ascii', offset + 4, offset + 8);
+      if (offset === 8 && (type !== 'IHDR' || length !== 13)) throw new Error('Invalid PNG header.');
+      if (type === 'IHDR' && (++headers !== 1 || length !== 13)) throw new Error('PNG must contain exactly one IHDR header.');
+      offset += length + 12;
+    }
+    if (headers !== 1) throw new Error('PNG must contain exactly one IHDR header.');
     const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
     if (!width || !height || width * height > 32000000) throw new Error('Screenshot dimensions are too large.');
     if (png[28] !== 0) throw new Error('Use a non-interlaced PNG screenshot. Re-export this image before importing.');
@@ -317,6 +321,9 @@ async function handleInternal(req, res, url) {
     const authored = (firstPass.elements || []).find(el => el.name === oldName && !el.section);
     if (!element || !authored) throw new Error('This grouped element must be renamed through its first-pass definition. Use Copy revision.');
     if (oldName !== newName && (index.elements.some(el => el.name === newName) || firstPass.elements.some(el => el.name === newName))) throw new Error('That element name is already used.');
+    if (!kebab(newName) || [...index.elements, ...firstPass.elements].some(el => el.name !== oldName && kebab(el.name) === kebab(newName))) {
+      throw new Error('That element name would reuse another element’s generated template filename.');
+    }
     element.name = newName;
     authored.name = newName;
     const replace = value => value === oldName ? newName : value;

@@ -672,7 +672,7 @@
       </details>
     </div></details>
     <h2 class="section-label">Appearance states</h2><div id="stateList"></div><button type="button" id="popIdentifyVariants">Identify variants…</button>
-    <div id="recognitionPreview"><h2 class="section-label">Check a capture</h2><p class="muted">Find this saved template in another screenshot before changing the test.</p><label class="file-button">Choose screenshot<input id="probeFile" type="file" accept="image/png" hidden></label><div id="probeResult" aria-live="polite"></div></div>
+    <div id="recognitionPreview"><h2 class="section-label">Check a capture</h2><p class="muted">Find this saved template in another screenshot before changing the test.</p><button id="chooseProbe" type="button">Choose screenshot</button><input id="probeFile" type="file" accept="image/png" hidden><div id="probeResult" aria-live="polite"></div></div>
     <details><summary>Test reference</summary><pre id="testReference"></pre></details>
   </div>
 </div>
@@ -1718,7 +1718,7 @@ function highlightJson(json) {
 }
 
 async function renderImage() {
-  if (!selectedScreen && !selectedFile) { blank.hidden = true; blank.removeAttribute('src'); return; }
+  if (!selectedScreen && !selectedFile) { hideVideo(); blank.hidden = true; blank.removeAttribute('src'); return; }
   const textEl = document.getElementById('fileText');
   const videoEl = document.getElementById('fileVideo');
   if (selectedFile && isVideoPath(selectedFile)) {

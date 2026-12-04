@@ -23,18 +23,25 @@ test('selects elements, saves options and renames without losing OCR tuning', as
   await expect(page.locator('#elementNameInput')).toHaveValue('firstName');
   await expect(page.locator('#popType')).toHaveValue('field');
   await expect(page.locator('#textSettings')).toHaveAttribute('open', '');
+  await page.locator('#ocrCorrections > summary').click();
+  await page.locator('#popSwaps .sk').fill('O');
+  await page.locator('#popSwaps .sv').fill('0');
   await page.locator('#popRead').selectOption('clipboard');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Saved options for firstName');
   const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
   const source = before.elements.find(e => e.name === 'firstName');
+  expect(source.swaps).toEqual({ O: ['0'] });
   await page.locator('#elementNameInput').fill('givenName');
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   await expect(page.locator('#elementList [data-element="givenName"]')).toBeVisible();
   await expect(page.locator('#elementNameInput')).toHaveValue('givenName');
+  await page.locator('#blank').click({ position: { x: 5, y: 5 } });
+  await page.locator('#overlays [data-key="crop:givenName"]').click();
+  await expect(page.locator('#elementNameInput')).toHaveValue('givenName');
   const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
   const renamed = after.elements.find(e => e.name === 'givenName');
-  expect(renamed.read).toBe('clipboard'); expect(renamed.swaps).toEqual(source.swaps);
+  expect(renamed.read).toBe('clipboard'); expect(renamed.swaps).toEqual({ O: ['0'] });
   expect(after.firstPass.elements.some(e => e.name === 'givenName')).toBe(true);
   expect(after.elements.some(e => e.name === 'firstName')).toBe(false);
   expect(errors).toEqual([]);
@@ -193,4 +200,148 @@ test('part inspector inherits its parent read method', async ({ page, request })
   await expect(page.locator('#readHelp')).toContainText('clipboard permissions');
   await expect(page.locator('#charsetLabel')).toBeHidden();
   await expect(page.locator('#ocrCorrections')).toBeHidden();
+});
+
+
+test('rejects empty catalog keys, duplicate PNG headers and truncated chunks', async ({ request }) => {
+  const png = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+  for (const name of ['---', '--']) {
+    const response = await request.post('/template-manager/api/import-screen?name=' + name, { data: { image: png.toString('base64') } });
+    expect(response.ok()).toBe(false);
+  }
+  const header = Buffer.from(png.subarray(8, 33));
+  header.writeUInt32BE(100000, 8); // second header must never reach the decoder
+  for (const [name, image] of [
+    ['duplicate-header', Buffer.concat([png.subarray(0, 33), header, png.subarray(33)])],
+    ['truncated-chunk', png.subarray(0, 40)]
+  ] as const) {
+    const response = await request.post('/template-manager/api/import-screen?name=' + name, { data: { image: image.toString('base64') } });
+    expect(response.ok()).toBe(false);
+    expect(await response.text()).toMatch(/IHDR|chunk length/);
+  }
+  const valid = await request.post('/template-manager/api/import-screen?name=customer-info', { data: { image: png.toString('base64') } });
+  expect(valid.status()).toBe(201);
+});
+
+test('rename rejects normalized filename collisions without changing either definition', async ({ request }) => {
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const response = await request.put('/template-manager/api/element-definition?name=customer-information', { data: { element: 'zip', newName: 'last_name' } });
+  expect(response.ok()).toBe(false);
+  expect(await response.text()).toContain('generated template filename');
+  const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.elements).toEqual(before.elements);
+  expect(after.firstPass).toEqual(before.firstPass);
+});
+
+test('background deselection confirms before discarding edits', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#popRead').selectOption('clipboard');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('#blank').click({ position: { x: 5, y: 5 } });
+  await expect(page.locator('#elementNameInput')).toHaveValue('lastName');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#blank').click({ position: { x: 5, y: 5 } });
+  await expect(page.locator('#pop')).toBeHidden();
+});
+
+test('screenshot chooser opens from the keyboard', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#chooseProbe').focus();
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Enter');
+  expect((await chooser).isMultiple()).toBe(false);
+});
+
+test('rename completion preserves a newer selection and its edits', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/element-definition?*', async route => {
+    const response = await route.fetch(); started(); await gate; await route.fulfill({ response });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="city"]').click();
+  await page.locator('#elementNameInput').fill('homeCity');
+  await page.locator('#renameElement').click();
+  await pending;
+  await page.locator('#screenList [data-screen="crm-system"]').click();
+  await page.locator('#elementList [data-element]').first().click();
+  const selected = await page.locator('#elementNameInput').inputValue();
+  await page.locator('#popType').selectOption('other');
+  release();
+  await expect(page.locator('#status')).toContainText('Renamed customer-information.city');
+  await expect(page.locator('#screenTitle')).toHaveText('crm-system');
+  await expect(page.locator('#elementNameInput')).toHaveValue(selected);
+  await expect(page.locator('#popType')).toHaveValue('other');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+});
+
+test('import completion retains edits when the user declines navigation', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/import-screen?*', async route => {
+    const response = await route.fetch(); started(); await gate; await route.fulfill({ response });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#captureScreen').click();
+  await page.locator('#importName').fill('delayed-import');
+  await page.locator('#importImage').setInputFiles(screenImage);
+  await page.locator('#importScreen').click();
+  await pending;
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.locator('#popRead').selectOption('clipboard');
+  page.once('dialog', dialog => dialog.dismiss());
+  release();
+  await expect(page.locator('#status')).toContainText('Current edits kept');
+  await expect(page.locator('#screenList [data-screen="delayed-import"]')).toBeVisible();
+  await expect(page.locator('#elementNameInput')).toHaveValue('lastName');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+});
+
+test('oversized capture selection invalidates a pending probe', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/locate-template', async route => {
+    started(); await gate;
+    await route.fulfill({ json: { confidence: 0.99, x: 0, y: 0, width: 0, height: 0 } });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#probeFile').setInputFiles(screenImage);
+  await pending;
+  await page.locator('#probeFile').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
+  await expect(page.locator('#probeResult')).toContainText('smaller than 10 MB');
+  const response = page.waitForResponse('**/api/locate-template');
+  release(); await response;
+  await expect(page.locator('#probeResult')).toContainText('smaller than 10 MB');
+});
+
+test('deleting the only selected recording cleans up media and toolbar', async ({ page }) => {
+  await page.goto('/template-manager');
+  // Exercise deletion with a synthetic recording selection; decoding media is unrelated.
+  await page.evaluate(async () => {
+    selectedFile = 'recordings/cleanup.webm';
+    await renderImage();
+  });
+  await page.route('**/api/fs/delete', route => route.fulfill({ json: { ok: true } }));
+  page.once('dialog', dialog => dialog.accept());
+  await page.evaluate(() => deleteTreePath('recordings/cleanup.webm'));
+  await expect(page.locator('#fileVideo')).toBeHidden();
+  await expect(page.locator('#fileVideo')).not.toHaveAttribute('src');
+  await expect(page.locator('#recToolbar')).toBeHidden();
+  await expect(page.locator('#blank')).not.toHaveAttribute('src');
 });
