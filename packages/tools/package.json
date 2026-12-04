@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node template-manager-server.mjs",
-    "start:v2": "node template-manager-server.mjs"
+    "start:v2": "node template-manager-server.mjs",
+    "test:ui": "playwright test"
   },
   "keywords": [
     "playwright",

@@ -7,7 +7,7 @@ export type { FirstPass, FirstPassElement, FirstPassPart, FirstPassSection, Appl
 export { patchElementOptions, patchPartOptions } from './options.js';
 export type { ElementOptionsPatch } from './options.js';
 
-export { writeScreenCatalog, readScreenCatalog, screenCatalogSource, screenCatalogPath } from './catalog.js';
+export { writeScreenCatalog, readScreenCatalog, screenCatalogSource, screenCatalogPath, screenCatalogKey } from './catalog.js';
 export type { ScreenCatalog } from './catalog.js';
 
 export { showAnnotated } from './show.js';

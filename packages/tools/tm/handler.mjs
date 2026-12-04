@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions } from '@rickcedwhat/playwright-smart-vision/author';
+import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey } from '@rickcedwhat/playwright-smart-vision/author';
 import { VisionUtil, ensureCvReady, getCv } from '@rickcedwhat/playwright-smart-vision/utils/vision';
 
 export const TM_V2_BASE = '/template-manager';
@@ -126,14 +126,6 @@ function cropPng(pngBuffer, x, y, width, height) {
   return PNG.sync.write(out);
 }
 
-function kebab(name) {
-  return name
-    .replace(/([a-z])([A-Z])/g, '$1-$2')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .toLowerCase();
-}
-
 function listDirEntries(dir) {
   if (!dir || !fs.existsSync(dir)) return { dirs: [], files: [] };
   const dirs = [];
@@ -241,9 +233,10 @@ function sendFile(res, file, type) {
   send(res, 200, fs.readFileSync(file), type);
 }
 
-async function readBody(req) {
+async function readBody(req, limit = Infinity) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let bytes = 0;
+  for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Error('Request body too large.'); chunks.push(chunk); }
   return Buffer.concat(chunks).toString('utf8');
 }
 
@@ -266,6 +259,96 @@ async function handleInternal(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(fs.readFileSync(HTML_FILE));
+    return;
+  }
+
+  if (req.method === 'GET' && ['/workspace.css', '/workspace.js'].includes(url.pathname)) {
+    sendFile(res, path.join(TOOLS_DIR, url.pathname.slice(1)), url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
+    return;
+  }
+
+  if (['/api/import-screen', '/api/element-definition'].includes(url.pathname)) {
+    if ((req.headers.origin && req.headers.origin !== url.origin) || req.headers['sec-fetch-site'] === 'cross-site') {
+      send(res, 403, { error: 'Open this action from the local Template Manager.' });
+      return;
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/import-screen') {
+    const screen = assertScreenName(name);
+    if (!/^[a-zA-Z0-9_-]+$/.test(screen) || !screenCatalogKey(screen)) throw new Error('Use letters, numbers, hyphens or underscores for the screen name.');
+    const dir = screenDir(screen);
+    if (fs.existsSync(dir)) { send(res, 409, { error: 'That screen already exists. Choose a new name.' }); return; }
+    const catalogKeyExists = () => fs.existsSync(CACHE_DIR) && fs.readdirSync(CACHE_DIR, { withFileTypes: true }).some(entry => entry.isDirectory() && screenCatalogKey(entry.name) === screenCatalogKey(screen));
+    if (catalogKeyExists()) {
+      send(res, 409, { error: 'That screen name would duplicate an existing generated catalog key.' }); return;
+    }
+    const body = JSON.parse(await readBody(req, 15 * 1024 * 1024));
+    const encoded = String(body.image || '').replace(/^data:image\/png;base64,/, '');
+    if (!encoded || encoded.length > 14 * 1024 * 1024) throw new Error('Choose a PNG smaller than 10 MB.');
+    const png = Buffer.from(encoded, 'base64');
+    if (png.length < 33 || !png.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('The file must be a PNG screenshot.');
+    // Validate chunk boundaries and the sole header before trusting decoder dimensions.
+    let offset = 8, headers = 0;
+    while (offset < png.length) {
+      if (png.length - offset < 12) throw new Error('Invalid PNG chunk length.');
+      const length = png.readUInt32BE(offset);
+      if (length > png.length - offset - 12) throw new Error('Invalid PNG chunk length.');
+      const type = png.toString('ascii', offset + 4, offset + 8);
+      if (offset === 8 && (type !== 'IHDR' || length !== 13)) throw new Error('Invalid PNG header.');
+      if (type === 'IHDR' && (++headers !== 1 || length !== 13)) throw new Error('PNG must contain exactly one IHDR header.');
+      offset += length + 12;
+    }
+    if (headers !== 1) throw new Error('PNG must contain exactly one IHDR header.');
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    if (!width || !height || width * height > 32000000) throw new Error('Screenshot dimensions are too large.');
+    if (png[28] !== 0) throw new Error('Use a non-interlaced PNG screenshot. Re-export this image before importing.');
+    PNG.sync.read(png); // Validate before creating any files.
+    // Another upload can finish while this request awaits its body. Check and write atomically.
+    if (catalogKeyExists()) { send(res, 409, { error: 'That screen name would duplicate an existing generated catalog key.' }); return; }
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'blank.png'), png, { flag: 'wx' });
+    send(res, 201, { name: screen, width, height });
+    return;
+  }
+
+  if (req.method === 'PUT' && url.pathname === '/api/element-definition') {
+    await ensureConfigured();
+    const screen = assertScreenName(name);
+    const body = JSON.parse(await readBody(req));
+    const oldName = String(body.element || '');
+    const newName = String(body.newName || '').trim();
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(newName)) throw new Error('Use a camelCase element name with letters, numbers or underscores.');
+    const dir = screenDir(screen);
+    const indexPath = path.join(dir, 'index.json'), firstPassPath = path.join(dir, 'first-pass.json');
+    const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+    const firstPass = JSON.parse(fs.readFileSync(firstPassPath, 'utf8'));
+    const element = (index.elements || []).find(el => el.name === oldName);
+    const authored = (firstPass.elements || []).find(el => el.name === oldName && !el.section);
+    if (!element || !authored) throw new Error('This grouped element must be renamed through its first-pass definition. Use Copy revision.');
+    if (oldName !== newName && (index.elements.some(el => el.name === newName) || firstPass.elements.some(el => el.name === newName))) throw new Error('That element name is already used.');
+    if (!kebab(newName) || [...index.elements, ...firstPass.elements].some(el => el.name !== oldName && kebab(el.name) === kebab(newName))) {
+      throw new Error('That element name would reuse another element’s generated template filename.');
+    }
+    const filename = `${kebab(newName)}.png`;
+    const sectionFiles = [
+      ...(index.sections || []).map(section => section.filename || `section-${kebab(section.name)}.png`),
+      ...(firstPass.sections || [])
+        .filter(section => !(firstPass.elements || []).some(el => el.section === section.name))
+        .map(section => `section-${kebab(section.name)}.png`),
+    ];
+    if (sectionFiles.includes(filename)) throw new Error('That element name would reuse a section’s generated template filename.');
+    element.name = newName;
+    authored.name = newName;
+    const replace = value => value === oldName ? newName : value;
+    if (typeof index.ready === 'string') index.ready = replace(index.ready);
+    else if (Array.isArray(index.ready)) index.ready = index.ready.map(replace);
+    else if (index.ready?.any) index.ready.any = index.ready.any.map(replace);
+    // Options and existing filenames remain attached to the same logical target.
+    fs.writeFileSync(firstPassPath, JSON.stringify(firstPass, null, 2) + '\n');
+    fs.writeFileSync(indexPath, JSON.stringify(index, null, 2) + '\n');
+    writeScreenCatalog(undefined, undefined, readDefaults());
+    send(res, 200, { name: screen, oldName, newName });
     return;
   }
 

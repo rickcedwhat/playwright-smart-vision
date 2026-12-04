@@ -1,8 +1,9 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Template Manager - smart-vision</title>
+<title>Template Manager · workspace</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #111; color: #eee; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
@@ -457,10 +458,11 @@
     }
   }
 </style>
+<link rel="stylesheet" href="/template-manager/workspace.css">
 </head>
 <body>
 <header>
-  <span id="appName">TM</span>
+  <span id="appName">smart-vision <span class="muted">/ Template Manager</span></span>
 
   <div class="menu-trigger" id="mtFile">
     <button type="button" class="mt-btn">File</button>
@@ -508,7 +510,8 @@
   <button type="button" id="resetMenuBtn" hidden aria-hidden="true"></button>
   <div id="resetMenu" hidden></div>
 </header>
-<div id="toast"></div>
+<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
+<div id="toast" role="alert"></div>
 <div id="treeMenu" hidden>
   <button type="button" data-act="identify">Identify variants</button>
   <button type="button" data-act="rename">Rename</button>
@@ -540,11 +543,14 @@
 </div>
 <div class="layout" id="layout">
 <aside id="aside">
-  <div class="explorer-head">Explorer</div>
-  <div id="tree" class="tree" tabindex="0"></div>
+  <div class="explorer-head">Library</div><input id="librarySearch" type="search" aria-label="Filter library" placeholder="Filter screens and elements…">
+  <div id="libraryScroll"><div class="group-label">Screens</div><div id="screenList"></div><div class="group-label" id="elementListLabel">Elements</div><div id="elementList" tabindex="0" role="group" aria-label="Screen elements"></div><details id="sourceFiles"><summary>Source files & recordings</summary><div id="tree" class="tree" tabindex="0" aria-label="Source files"></div></details></div>
+  <div id="storagePath" title="Screen library location"></div>
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
-<main id="main">
+<main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
+<section id="welcome"><h1>Capture a screen to get started.</h1><p>Open the app you want to test with smart-vision's capture controls. Save a screenshot, then review its targets here.</p><div class="capture-instructions"><b>For this demo</b><code>pnpm capture</code><p>In the Chromium app window, expand the <b>+</b> button at the bottom right. The eye captures a screen; the record button captures state changes.</p><button id="welcomeCapture" type="button">Capture instructions / import image</button></div><p class="muted">Already have screens? Select one from the library. Nothing is selected automatically.</p></section>
+<div id="overlayLegend" hidden><span>Blue · template bounds</span><span>Gold · selection</span><span>Red dot · click point</span><span class="muted">Ctrl + wheel to zoom</span></div>
   <div id="identifyBar" hidden>
     <img id="identifyRef" alt="saved template">
     <div>
@@ -555,7 +561,7 @@
     <button type="button" id="identifyCancel">Cancel</button>
   </div>
   <div class="stage" id="stage">
-    <img id="blank" alt="screen">
+    <img id="blank" alt="Saved screen screenshot" hidden>
     <pre id="fileText" hidden></pre>
     <video id="fileVideo" controls hidden></video>
     <div id="recRegion" hidden></div>
@@ -575,10 +581,10 @@
   </div>
 </main>
 <div class="sash" id="detailSash" role="separator" aria-orientation="vertical"></div>
-<div id="detail">
-  <div id="projectDefaults">
+<div id="detail"><div id="inspectorHead"><strong id="inspectorTitle">Inspector</strong><span id="editState" aria-live="polite"></span></div><div id="selectionHelp"><p>Select an element on the screenshot or in the library.</p><p>Use <b>Copy agent prompt</b>, work in your coding-agent chat, then <b>Reload</b> to inspect its changes.</p></div>
+  <div id="projectDefaults" hidden>
     <div style="padding:10px 10px 0;font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em">Project Defaults</div>
-    <div id="popOpts" style="padding:10px">
+    <div id="defaultOptions" style="padding:10px">
       <label>Read
         <select id="defaultRead">
           <option value="ocr">ocr</option>
@@ -606,26 +612,30 @@
     </div>
   </div>
   <div id="pop" hidden>
-    <canvas id="popCanvas"></canvas>
+    <label class="field-label" for="elementNameInput">Name used in tests</label><div class="inline-edit"><input type="text" id="elementNameInput" spellcheck="false"><button id="renameElement" type="button">Rename</button></div>
+    <label class="field-label" for="popType">Control type</label><select id="popType"><option>field</option><option>button</option><option>checkbox</option><option>radio</option><option>dropdown</option><option>tab</option><option>label</option><option>icon</option><option>message</option><option>other</option><option>link</option><option>toggle</option></select>
+    <p id="controlHelp" class="property-help"></p>
+    <h2 class="section-label">Template & click point</h2><canvas id="popCanvas" aria-label="Selected template preview"></canvas><div id="targetGeometry" class="muted"></div><button id="adjustBoxes" type="button">Adjust source boxes</button>
     <div id="popPartFocus" hidden>
       <span id="popPartFocusLabel"></span>
       <span id="popPartFocusSize"></span>
     </div>
     <div class="inspect-parts" id="popParts"></div>
-    <dl>
+    <dl id="elementMetadata" hidden>
       <dt>name</dt><dd id="popName"></dd>
       <dt id="popSectionDt">section</dt><dd id="popSection"></dd>
       <dt id="popPartNamesDt">parts</dt><dd id="popPartNames"></dd>
     </dl>
-    <div id="popOpts">
-      <label>Read
+    <details id="textSettings"><summary>Read text</summary><div id="popOpts">
+      <label>Read method
         <select id="popRead">
           <option value="">default</option>
           <option value="ocr">ocr</option>
           <option value="clipboard">clipboard</option>
         </select>
       </label>
-      <label id="charsetLabel">Charset
+      <p id="readHelp" class="property-help"></p>
+      <label id="charsetLabel">Character set
         <select id="popCharset"></select>
       </label>
       <div id="popCharsetInline" hidden style="margin-top:-4px;display:grid;gap:3px">
@@ -643,8 +653,8 @@
           <option value="both">both</option>
         </select>
       </label>
-      <div>
-        <div class="muted" style="margin-bottom:4px">Swaps (expected → OCR glyphs)</div>
+      <details id="ocrCorrections"><summary>OCR corrections</summary><p class="property-help">Map expected characters to the glyphs OCR sometimes reads instead.</p>
+        <div class="muted" style="margin-bottom:4px">Expected → OCR glyphs</div>
         <div class="el-swap-block">
           <span class="el-swap-brace">{</span>
           <div id="popSwaps"></div>
@@ -653,17 +663,22 @@
         </div>
         <div class="row-actions" style="margin-top:6px">
           <button type="button" id="popSaveOpts" class="primary">Save options</button>
-          <button type="button" id="popIdentifyVariants">Identify variants…</button>
+
         </div>
-      </div>
+      </details>
       <details>
-        <summary>Advanced / JSON</summary>
+        <summary>Saved definition / JSON</summary>
         <pre id="popJson"></pre>
       </details>
-    </div>
+    </div></details>
+    <h2 class="section-label">Appearance states</h2><div id="stateList"></div><button type="button" id="popIdentifyVariants">Identify variants…</button>
+    <div id="recognitionPreview"><h2 class="section-label">Check a capture</h2><p class="muted">Find this saved template in another screenshot before changing the test.</p><button id="chooseProbe" type="button">Choose screenshot</button><input id="probeFile" type="file" accept="image/png" hidden><div id="probeResult" aria-live="polite"></div></div>
+    <details><summary>Test reference</summary><pre id="testReference"></pre></details>
   </div>
 </div>
 </div>
+<dialog id="captureDialog"><form method="dialog"><h2>Capture a screen</h2><p>The capture button is in the app being tested, separate from this manager.</p><code>pnpm capture</code><p>Expand <b>+</b> in the app's bottom-right corner. Choose the eye to save a screen, or record while a control changes state.</p><hr><h3>Import an existing screenshot</h3><label>Screen name<input id="importName" type="text" placeholder="customer-form" pattern="[a-zA-Z0-9_-]+"></label><label>PNG screenshot<input id="importImage" type="file" accept="image/png"></label><p id="importStatus" role="status"></p><div class="dialog-actions"><button id="importScreen" type="button" class="primary">Import screen</button><button value="close">Close</button></div></form></dialog>
+<footer><span id="workspaceHint">Capture → detect boxes → copy prompt → reload</span><span id="saveScope">Edits save to this library</span></footer>
 <script>
 const TM_BASE = (() => {
   const p = location.pathname.replace(/\/$/, '');
@@ -817,6 +832,7 @@ async function renderTree() {
     try { await expandNode(node, true); } catch (_) {}
   }
   highlightTree();
+  if (typeof refreshLibrary === 'function') await refreshLibrary();
 }
 
 async function revealTreePath(rel) {
@@ -980,7 +996,8 @@ function updateMeta() {
   const prompt = document.getElementById('copyPrompt');
   if (!state.boxes.length) prompt.title = 'Detect boxes in Draft first, then copy the prompt.';
   else if (state.elements.length) prompt.title = state.elements.length + ' crops. Reload after the AI writes first-pass.json.';
-  else prompt.title = 'Copy, paste in Cursor, then Reload — apply runs automatically.';
+  else prompt.title = 'Copy, paste in your coding agent, then Reload — apply runs automatically.';
+  if (typeof syncWorkspace === 'function') syncWorkspace();
 }
 
 function unionRect(rects) {
@@ -1152,7 +1169,8 @@ function drawSourceRect(canvas, rect, maxW, overlays, activePart, showClickDot =
 
 function hidePop() {
   popEl.hidden = true;
-  document.getElementById('projectDefaults').hidden = false;
+  document.getElementById('projectDefaults').hidden = !window.workspaceDefaultsOpen;
+  if (typeof syncWorkspace === 'function') syncWorkspace();
 }
 
 let charsets = {};
@@ -1363,6 +1381,12 @@ function syncCharsetInline() {
   document.getElementById('popCharsetInline').hidden = !isInline;
 }
 
+function setMetaRow(labelId, valueId, value) {
+  document.getElementById(labelId).hidden = !value;
+  document.getElementById(valueId).hidden = !value;
+  document.getElementById(valueId).textContent = Array.isArray(value) ? value.join(', ') : value || '';
+}
+
 function catalogElement(key) {
   if (!key || !key.startsWith('crop:')) return null;
   return state.elements.find((item) => item.name === key.slice(5)) || null;
@@ -1371,7 +1395,9 @@ function catalogElement(key) {
 
 function syncOcrFields() {
   const val = document.getElementById('popRead').value;
-  const effective = val || projectDefaults.read || 'ocr';
+  const parentRead = selectedPartName ? catalogElement(pinnedKey)?.read : null;
+  const effective = val || parentRead || projectDefaults.read || 'ocr';
+  document.getElementById('popRead').options[0].textContent = 'default (' + (parentRead || projectDefaults.read || 'ocr') + ')';
   const isClipboard = effective === 'clipboard';
   document.getElementById('overflowLabel').hidden = isClipboard;
   document.getElementById('charsetLabel').hidden = isClipboard;
@@ -1405,8 +1431,8 @@ function updatePartFocus(partsEl, info, parent, el) {
     setMetaRow('popSectionDt', 'popSection', null);
     setMetaRow('popPartNamesDt', 'popPartNames', null);
     // Part-level options
-    fillCharsetSelect(document.getElementById('popCharset'), (rawPart && rawPart.charset) || 'text');
-    document.getElementById('popRead').value = rawPart && rawPart.read != null ? rawPart.read : 'ocr';
+    fillCharsetSelect(document.getElementById('popCharset'), rawPart?.charset ?? '');
+    document.getElementById('popRead').value = rawPart?.read ?? '';
     document.getElementById('popOverflow').value = (rawPart && rawPart.overflow) || '';
     syncOcrFields();
     elSwapRender(document.getElementById('popSwaps'), rawPart && rawPart.swaps);
@@ -1420,13 +1446,14 @@ function updatePartFocus(partsEl, info, parent, el) {
     setMetaRow('popSectionDt', 'popSection', info.section);
     setMetaRow('popPartNamesDt', 'popPartNames', info.partNames);
     // Restore parent options
-    fillCharsetSelect(document.getElementById('popCharset'), el.charset || 'text');
-    document.getElementById('popRead').value = el.read != null ? el.read : (el.type === 'field' ? 'clipboard' : 'ocr');
+    fillCharsetSelect(document.getElementById('popCharset'), el.charset ?? '');
+    document.getElementById('popRead').value = el.read ?? '';
     document.getElementById('popOverflow').value = el.overflow || '';
     syncOcrFields();
     elSwapRender(document.getElementById('popSwaps'), el.swaps);
     delete popEl.dataset.part;
   }
+  if (typeof syncWorkspace === 'function') syncWorkspace();
 }
 
 function renderPop() {
@@ -1475,6 +1502,7 @@ function renderPop() {
     });
   }
   updatePartFocus(partsEl, info, parent, el);
+  if (typeof syncWorkspace === 'function') syncWorkspace();
 }
 
 function elSwapUpdateCommas(container) {
@@ -1543,6 +1571,7 @@ document.getElementById('popAddSwap').addEventListener('click', () => {
 
 document.getElementById('popSaveOpts').addEventListener('click', async () => {
   const element = popEl.dataset.element;
+  const part = popEl.dataset.part;
   if (!element || !state.name) return;
   try {
     const charsetSel = document.getElementById('popCharset').value;
@@ -1689,6 +1718,7 @@ function highlightJson(json) {
 }
 
 async function renderImage() {
+  if (!selectedScreen && !selectedFile) { hideVideo(); blank.hidden = true; blank.removeAttribute('src'); return; }
   const textEl = document.getElementById('fileText');
   const videoEl = document.getElementById('fileVideo');
   if (selectedFile && isVideoPath(selectedFile)) {
@@ -1905,7 +1935,7 @@ blank.addEventListener('load', () => {
 blank.addEventListener('error', () => {
   overlays.innerHTML = '';
   if (selectedFile) setStatus('could not display ' + selectedFile, true);
-  else if (!state.name) setStatus('no screen selected', true);
+  else if (!state.name) return;
   else setStatus(state.name + ' has no local blank.png', true);
 });
 window.addEventListener('resize', paint);
@@ -2772,7 +2802,8 @@ async function openIdentifyVariants() {
     const data = await api('/api/ls?path=recordings');
     const dirs = (data.local && data.local.dirs) || [];
     if (!dirs.length) {
-      list.innerHTML = '<div class="muted">No recordings yet. Use the FAB Record button first.</div>';
+      list.innerHTML = '<p>No recordings yet.</p><p class="muted">Run <code>pnpm capture</code>, expand + in the app window, and record the control changing state. Stop recording, then reopen Identify variants.</p><button type="button" id="recordingHelp">Capture instructions</button>';
+      document.getElementById('recordingHelp').onclick = () => { document.getElementById('recPickCancel').click(); document.getElementById('captureDialog').showModal(); };
       return;
     }
     list.innerHTML = dirs.map((dir) => '<button type="button" data-rec="' + dir + '">' + dir + '</button>').join('');
@@ -2849,7 +2880,7 @@ document.getElementById('copyPrompt').onclick = async () => {
     const name = currentScreen();
     if (!name) throw new Error('select a screen first');
     if (!state.boxes.length) throw new Error('add at least one box in Draft first');
-    await copyText(namingPrompt(name), 'prompt copied — paste it in Cursor');
+    await copyText(namingPrompt(name), 'Prompt copied — paste it in your coding agent');
   } catch (err) { setStatus(err.message, true); }
 };
 document.getElementById('reloadScreen').onclick = async () => {
@@ -2864,7 +2895,7 @@ document.getElementById('copyRevise').onclick = async () => {
     const name = currentScreen();
     if (!name) throw new Error('select a screen first');
     if (!pinnedKey) throw new Error('click a crop first');
-    await copyText(revisionPrompt(name), 'revision prompt copied — paste it in Cursor');
+    await copyText(revisionPrompt(name), 'Revision prompt copied — paste it in your coding agent');
   } catch (err) { setStatus(err.message, true); }
 };
 async function runDetect() {
@@ -3151,5 +3182,6 @@ function bindSash(sash, cssVar, opts) {
 
 updateEnvDisplay();
 </script>
+<script src="/template-manager/workspace.js"></script>
 </body>
 </html>
