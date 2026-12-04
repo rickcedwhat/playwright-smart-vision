@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { storageRoot } from './storage.js';
 
-function toCamelCase(s: string): string {
+export function screenCatalogKey(s: string): string {
   // Strip leading/trailing hyphens, collapse consecutive hyphens, handle uppercase
   const camel = s
     .replace(/^-+|-+$/g, '')
@@ -114,7 +114,7 @@ export function screenCatalogSource(
 
   const screensBody = screens
     .map((s) => {
-      const key = toCamelCase(s.name);
+      const key = screenCatalogKey(s.name);
       const elementsBody = s.elements.length
         ? s.elements
             .map((el) => {

@@ -186,13 +186,24 @@ $('renameElement').onclick = async () => {
   const newName = $('elementNameInput').value.trim();
   try {
     await api('/api/element-definition?name=' + encodeURIComponent(screenName), { method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify({ element:oldName, newName }) });
-    if (state.name === screenName && pinnedKey === selection && selectedPartName === part && workspaceRevision === revision) {
-      // Apply the rename locally: an asynchronous reload could overwrite a newer selection.
+    if (state.name === screenName) {
+      // Identity updates must survive newer edits; re-rendering the inspector must not.
       for (const element of [...state.elements, ...(state.firstPass?.elements || [])]) {
         if (element.name === oldName) element.name = newName;
       }
-      setWorkspaceDirty(false);
-      pinnedKey = 'crop:' + newName; paint(); renderPop(); markActive(); syncWorkspace();
+      if (pinnedKey === selection) {
+        pinnedKey = 'crop:' + newName;
+        popEl.dataset.element = newName;
+        if ($('elementNameInput').value === oldName) $('elementNameInput').value = newName;
+        if (workspaceRevision === revision && selectedPartName === part) {
+          setWorkspaceDirty(false);
+          renderPop();
+        } else {
+          // Prevent syncWorkspace from treating the identity change as a new selection.
+          workspaceSelection = `${state.name}:${pinnedKey}:${selectedPartName || ''}`;
+        }
+      }
+      paint(); markActive(); syncWorkspace();
     }
     setStatus(`Renamed ${screenName}.${oldName} to ${newName}. Reload if needed; update test references.`);
   } catch (error) { toast(error.message); }

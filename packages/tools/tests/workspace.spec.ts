@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const screenImage = path.resolve(here, '../../demo-tests/screens/customer-information/blank.png');
@@ -327,6 +328,8 @@ test('oversized capture selection invalidates a pending probe', async ({ page })
   await expect(page.locator('#probeResult')).toContainText('smaller than 10 MB');
   const response = page.waitForResponse('**/api/locate-template');
   release(); await response;
+  // The pending callback clears this in finally, after consuming its response.
+  await expect(page.locator('#probeFile')).toHaveValue('');
   await expect(page.locator('#probeResult')).toContainText('smaller than 10 MB');
 });
 
@@ -344,4 +347,122 @@ test('deleting the only selected recording cleans up media and toolbar', async (
   await expect(page.locator('#fileVideo')).not.toHaveAttribute('src');
   await expect(page.locator('#recToolbar')).toBeHidden();
   await expect(page.locator('#blank')).not.toHaveAttribute('src');
+});
+
+
+test('import rejects duplicate generated catalog keys', async ({ request }) => {
+  const png = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+  const data = { image: png.toString('base64') };
+  expect((await request.post('/template-manager/api/import-screen?name=catalog-key', { data })).status()).toBe(201);
+  const collision = await request.post('/template-manager/api/import-screen?name=catalogKey', { data });
+  expect(collision.status()).toBe(409);
+  expect(await collision.text()).toContain('catalog key');
+  const listing = await (await request.get('/template-manager/api/ls?path=screens')).json();
+  expect(listing.local.dirs).not.toContain('catalogKey');
+});
+
+test('rename rejects filenames reserved for unabsorbed sections', async ({ request }) => {
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const firstPass = { ...before.firstPass, sections: [...before.firstPass.sections, { name: 'header', boxIds: [1] }] };
+  const update = await request.put('/template-manager/api/first-pass?name=customer-information', { data: firstPass });
+  expect(update.ok()).toBe(true);
+  const staged = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  try {
+    const response = await request.put('/template-manager/api/element-definition?name=customer-information', { data: { element: 'zip', newName: 'sectionHeader' } });
+    expect(response.ok()).toBe(false);
+    expect(await response.text()).toContain('section’s generated template filename');
+    const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+    expect(after.elements).toEqual(staged.elements);
+    expect(after.firstPass).toEqual(firstPass);
+  } finally {
+    await request.put('/template-manager/api/first-pass?name=customer-information', { data: before.firstPass });
+  }
+});
+
+test('edits made during rename save against the new identity', async ({ page, request }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/element-definition?*', async route => {
+    const response = await route.fetch(); started(); await gate; await route.fulfill({ response });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="address"]').click();
+  await page.locator('#elementNameInput').fill('homeAddress');
+  await page.locator('#renameElement').click();
+  await pending;
+  await page.locator('#popOverflow').selectOption('both');
+  release();
+  await expect(page.locator('#status')).toContainText('Renamed customer-information.address');
+  await expect(page.locator('#pop')).toHaveAttribute('data-element', 'homeAddress');
+  await expect(page.locator('#popOverflow')).toHaveValue('both');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+  await page.locator('#popSaveOpts').click();
+  await expect(page.locator('#status')).toContainText('Saved options for homeAddress');
+  const data = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(data.elements.find(e => e.name === 'homeAddress').overflow).toBe('both');
+  expect(data.elements.some(e => e.name === 'address')).toBe(false);
+});
+
+
+test('part changes during rename retain the new parent identity for saving', async ({ page, request }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/element-definition?*', async route => {
+    const response = await route.fetch(); started(); await gate; await route.fulfill({ response });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="phone"]').click();
+  await page.locator('#elementNameInput').fill('contactPhone');
+  await page.locator('#renameElement').click();
+  await pending;
+  await page.locator('#popParts .inspect-part').first().click();
+  const part = await page.locator('#pop').getAttribute('data-part');
+  await page.locator('#popType').selectOption('other');
+  release();
+  await expect(page.locator('#status')).toContainText('Renamed customer-information.phone');
+  await expect(page.locator('#pop')).toHaveAttribute('data-element', 'contactPhone');
+  await expect(page.locator('#pop')).toHaveAttribute('data-part', part!);
+  await expect(page.locator('#elementNameInput')).toHaveValue('contactPhone');
+  await expect(page.locator('#popType')).toHaveValue('other');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+  await page.locator('#popSaveOpts').click();
+  await expect(page.locator('#status')).toContainText('Saved options for contactPhone.' + part);
+  const data = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(data.elements.find(e => e.name === 'contactPhone').parts.find(p => p.name === part).type).toBe('other');
+});
+
+
+test('concurrent imports reserve normalized catalog keys at write time', async ({ request }) => {
+  const png = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+  const data = { image: png.toString('base64') };
+  const body = JSON.stringify(data);
+  let upload!: ReturnType<typeof http.request>;
+  let accepted!: () => void;
+  const ready = new Promise<void>(resolve => { accepted = resolve; });
+  const result = new Promise<number | undefined>((resolve, reject) => {
+    upload = http.request('http://127.0.0.1:2025/template-manager/api/import-screen?name=concurrent-key', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), Expect: '100-continue' }
+    }, response => { response.resume(); response.on('end', () => resolve(response.statusCode)); });
+    upload.on('error', reject);
+    upload.on('continue', accepted);
+    upload.flushHeaders();
+  });
+  try {
+    await ready;
+    const winner = await request.post('/template-manager/api/import-screen?name=concurrentKey', { data });
+    expect(winner.status()).toBe(201);
+    upload.end(body);
+    expect(await result).toBe(409);
+    const listing = await (await request.get('/template-manager/api/ls?path=screens')).json();
+    expect(listing.local.dirs).toContain('concurrentKey');
+    expect(listing.local.dirs).not.toContain('concurrent-key');
+  } finally {
+    upload.destroy();
+  }
 });
