@@ -470,3 +470,63 @@ test('concurrent imports reserve normalized catalog keys at write time', async (
     upload.destroy();
   }
 });
+
+
+test('invalid authoring upload preserves saved files and runtime', async ({ request }) => {
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const invalid = { screen: { name: 'customer-information' }, elements: [{ name: 'broken', x: 10, y: 10, width: 20, height: 20 }] };
+  const response = await request.put('/template-manager/api/first-pass?name=customer-information', { data: invalid });
+  expect(response.ok()).toBe(false);
+  expect(await response.text()).toContain('boxIds');
+  const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.firstPass).toEqual(before.firstPass);
+  expect(after.elements).toEqual(before.elements);
+  expect(after.authoringValidation.valid).toBe(true);
+});
+
+test('canonical read regions and variants survive manager save and repeated Apply', async ({ page, request }) => {
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const pass = structuredClone(before.firstPass);
+  pass.ready = { any: ['windowTitle'] };
+  const phone = pass.elements.find(e => ['phone', 'contactPhone'].includes(e.name));
+  const target = phone.name;
+  const currentPhone = before.elements.find(e => e.name === target);
+  phone.ocrRect = currentPhone.ocrRect;
+  pass.elements.find(e => e.name === 'save').variants = before.elements.find(e => e.name === 'save').variants;
+  const save = await request.put('/template-manager/api/first-pass?name=customer-information', { data: pass });
+  expect(save.ok(), await save.text()).toBe(true);
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="' + target + '"]').click();
+  await page.locator('#popParts .inspect-part').first().click();
+  await page.locator('#textSettings').evaluate(el => { el.open = true; });
+  await page.locator('#popRead').selectOption('ocr');
+  await page.locator('#popSaveOpts').click();
+  await expect(page.locator('#status')).toContainText('Saved options for ' + target + '.');
+  for (let i = 0; i < 2; i++) {
+    const result = await request.post('/template-manager/api/apply?name=customer-information');
+    expect(result.ok(), await result.text()).toBe(true);
+  }
+  const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.authoringValidation.valid).toBe(true);
+  expect(after.elements.find(e => e.name === target).ocrRect).toEqual(currentPhone.ocrRect);
+  expect(after.elements.find(e => e.name === 'save').variants).toEqual(pass.elements.find(e => e.name === 'save').variants);
+  const renamed = await request.put('/template-manager/api/element-definition?name=customer-information', { data: { element: 'windowTitle', newName: 'formTitle' } });
+  expect(renamed.ok()).toBe(true);
+  const final = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(final.firstPass.ready).toEqual({ any: ['formTitle'] });
+  expect(final.authoringValidation.valid).toBe(true);
+});
+
+
+test('invalid authoring remains inspectable with explicit diagnostics', async ({ page, request }) => {
+  const validation = await (await request.get('/template-manager/api/validate?name=invalid-authoring')).json();
+  expect(validation.valid).toBe(false);
+  expect(validation.errors.join(' ')).toContain('boxes.json');
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="invalid-authoring"]').click();
+  await expect(page.locator('#screenMeta')).toContainText('Authoring incomplete');
+  await expect(page.locator('#elementList [data-element="phone"]')).toBeVisible();
+  await page.locator('#elementList [data-element="phone"]').click();
+  await expect(page.locator('#elementNameInput')).toHaveValue('phone');
+});

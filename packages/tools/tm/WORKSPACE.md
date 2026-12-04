@@ -72,3 +72,22 @@ drawing, erasing and reset actions remain in the toolbar or **Tools** menu.
 File rename/delete and recording operations remain under **Source files &
 recordings**, including its context menus. Parts, appearance states and recording
 variant extraction use the existing authoring engine.
+
+
+## Authoring validity and safe Apply
+
+Both Detect and manual Draw use the canonical box-ID first-pass workflow. The manager
+preflights authoring and displays errors while preserving the last applied runtime for
+inspection. New imports with no first-pass are simply not authored yet.
+
+`GET /template-manager/api/validate?name=...` returns structured validity, errors and
+warnings. First-pass uploads apply only after validation; ordinary Apply failures restore
+prior templates, index, source and catalog. This does not provide crash recovery or a
+cross-process writer lock.
+
+State images, readiness and deliberate read regions survive reapply. Layout changes
+with retained refinements require review; agents can call the public Apply API with
+`confirmLayoutChange: true` after reviewing/updating the evidence. Normal generated
+geometry still follows boxes. First-pass `null` values explicitly clear inherited
+variants, read-region overrides or readiness. See the root README for precedence,
+legacy migration limits and the supported schema.

@@ -92,6 +92,9 @@ function syncWorkspace() {
   $('workspaceHeading').hidden = empty;
   $('screenTitle').textContent = selectedFile ? selectedFile.split('/').pop() : state.name || 'Screen library';
   $('screenMeta').textContent = selectedFile || `${elements.length} elements · ${state.boxes.length} detected boxes · saved screenshot`;
+  const invalidAuthoring = !selectedFile && state.authoringValidation && !state.authoringValidation.valid && state.authoringValidation.errors.length;
+  if (invalidAuthoring) $('screenMeta').textContent += ' · Authoring incomplete: ' + state.authoringValidation.errors.join(' ');
+  $('screenMeta').classList.toggle('error', Boolean(invalidAuthoring));
   $('overlayLegend').hidden = empty || view !== 'catalog' || Boolean(selectedFile);
   $('viewButtons').hidden = empty || Boolean(selectedFile);
   for (const button of $('viewButtons').children) {

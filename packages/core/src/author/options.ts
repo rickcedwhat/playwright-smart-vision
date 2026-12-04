@@ -3,10 +3,11 @@ import path from 'node:path';
 import type { AppliedElement, FirstPass, FirstPassElement, FirstPassPart } from './apply.js';
 import { writeScreenCatalog } from './catalog.js';
 import { screenDir } from './storage.js';
+import type { Charset } from '../utils/ocr.js';
 
 export interface ElementOptionsPatch {
   type?: string | null;
-  charset?: string | null;
+  charset?: string | Charset | null;
   swaps?: Record<string, string | string[]> | null;
   overflow?: string | null;
   read?: string | null;

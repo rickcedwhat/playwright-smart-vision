@@ -52,7 +52,7 @@ describe('author apply + catalog', () => {
     expect(result.elements[0]!.x + result.elements[0]!.width).toBe(590 + 204);
     expect(fs.existsSync(path.join(result.dir, 'index.json'))).toBe(true);
     for (const el of result.elements) {
-      expect(fs.existsSync(path.join(result.dir, 'templates', el.filename))).toBe(true);
+      expect(fs.existsSync(path.join(result.dir, 'templates', el.filename!))).toBe(true);
     }
     const screen = loadScreen(name);
     expect(screen.elementConfigs.map((e) => e.name)).toEqual(['username', 'password']);

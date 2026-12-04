@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
+import type { Charset } from '../utils/ocr.js';
 import {
   cellRunsToRects,
   evenHorizontalSlices,
@@ -18,23 +19,43 @@ import {
 import type { BoxesFile } from './detect.js';
 import type { DetectedLabel } from './labels.js';
 import { screenDir } from './storage.js';
-import { writeScreenCatalog } from './catalog.js';
+import { writeScreenCatalog, screenCatalogPath } from './catalog.js';
+
+export interface AuthoringRect { x: number; y: number; width: number; height: number }
+export type AuthoringVariants = Record<string, { filename: string }>;
+export type AuthoringReady = string | string[] | { any: string[] };
+export interface AuthoringRefinements {
+  /** Relative to the template anchor; null requests generated geometry. */
+  ocrRect?: AuthoringRect | null;
+  /** Files relative to templates/. null explicitly removes inherited states. */
+  variants?: AuthoringVariants | null;
+}
+export interface ApplyScreenOptions {
+  /** Validate/build in a temporary directory without changing authored files. */
+  dryRun?: boolean;
+  /** Optional generated catalog OCR defaults, committed with the screen. */
+  catalogDefaults?: Record<string, unknown>;
+  /** Only after reviewing refinements against changed geometry. */
+  confirmLayoutChange?: boolean;
+}
 
 export interface FirstPassPart {
   name: string;
   type?: string;
+  /** Explicit value rectangle relative to the parent crop. */
+  rect?: AuthoringRect | null;
   /** Detected box. Omit to split the parent field box left-to-right. */
   boxId?: number;
   /** Optional 0–1 span of the parent field union when boxId is omitted. */
   start?: number;
   end?: number;
-  charset?: string;
+  charset?: string | Charset;
   swaps?: Record<string, string | string[]>;
   overflow?: string;
   read?: string;
 }
 
-export interface FirstPassElement {
+export interface FirstPassElement extends AuthoringRefinements {
   name: string;
   type?: string;
   section?: string | null;
@@ -42,7 +63,7 @@ export interface FirstPassElement {
   /** Detected label ids to union into the crop (any side of the control). */
   labelIds?: number[];
   parts?: FirstPassPart[];
-  charset?: string;
+  charset?: string | Charset;
   swaps?: Record<string, string | string[]>;
   overflow?: string;
   /** How to read the value: `ocr` (default) or `clipboard`. */
@@ -52,12 +73,13 @@ export interface FirstPassElement {
   includeLabel?: boolean;
 }
 
-export interface FirstPassSection {
+export interface FirstPassSection extends AuthoringRefinements {
   name: string;
   boxIds: number[];
 }
 
 export interface FirstPass {
+  ready?: AuthoringReady | null;
   screen?: { name?: string; width?: number; height?: number };
   notes?: string[];
   unknowns?: string[];
@@ -76,7 +98,14 @@ export interface AppliedSection {
 
 export interface AppliedElement {
   name: string;
-  filename: string;
+  filename?: string;
+  variants?: AuthoringVariants;
+  /** Generated baselines distinguish derived geometry from later runtime edits. */
+  authoring?: {
+    layout: string;
+    generatedOcrRect?: AuthoringRect;
+    generatedParts: Array<{ name: string; rect: AuthoringRect }>;
+  };
   type: string;
   x: number;
   y: number;
@@ -84,7 +113,7 @@ export interface AppliedElement {
   height: number;
   boxIds?: number[];
   labelIds?: number[];
-  charset?: string;
+  charset?: string | Charset;
   swaps?: Record<string, string | string[]>;
   overflow?: string;
   read?: string;
@@ -98,7 +127,7 @@ export interface AppliedElement {
     y: number;
     width: number;
     height: number;
-    charset?: string;
+    charset?: string | Charset;
     swaps?: Record<string, string | string[]>;
     overflow?: string;
     read?: string;
@@ -110,6 +139,7 @@ export interface ApplyScreenResult {
   indexPath: string;
   firstPassPath: string;
   elements: AppliedElement[];
+  warnings: string[];
 }
 
 function cropPng(pngBuffer: Buffer, x: number, y: number, width: number, height: number): Buffer {
@@ -155,9 +185,10 @@ function cropForElement(
   return unionRects(fieldBoxes);
 }
 
-function toIndex(name: string, elements: AppliedElement[], sections: AppliedSection[]) {
+function toIndex(name: string, elements: AppliedElement[], sections: AppliedSection[], ready?: AuthoringReady) {
   return {
     name,
+    ...(ready !== undefined ? { ready } : {}),
     sections,
     elements,
   };
@@ -246,53 +277,181 @@ function resolveParts(
 function readPreviousIndex(dir: string): Map<string, AppliedElement> {
   const indexPath = path.join(dir, 'index.json');
   if (!fs.existsSync(indexPath)) return new Map();
-  try {
-    const raw = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as { elements?: AppliedElement[] };
-    return new Map((raw.elements || []).map((el) => [el.name, el]));
-  } catch {
-    return new Map();
-  }
+  const raw = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as { elements?: AppliedElement[] };
+  if (!Array.isArray(raw.elements)) throw new Error('Existing index.json has no elements array; repair it before Apply.');
+  return new Map(raw.elements.map((el) => [el.name, el]));
 }
 
 function pickOption<T>(next: T | undefined, prev: T | undefined): T | undefined {
   return next !== undefined ? next : prev;
 }
 
+function rectOnly(rect: AuthoringRect): AuthoringRect {
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+}
+function sameRect(a?: AuthoringRect, b?: AuthoringRect): boolean {
+  return Boolean(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+}
+function clampRect(rect: AuthoringRect, width: number, height: number): AuthoringRect {
+  return { x: rect.x, y: rect.y, width: Math.min(rect.width, width - rect.x), height: Math.min(rect.height, height - rect.y) };
+}
+function validateRect(rect: AuthoringRect, label: string): void {
+  if (!rect || !['x', 'y', 'width', 'height'].every(key => Number.isFinite(rect[key as keyof AuthoringRect])) || rect.width <= 0 || rect.height <= 0) {
+    throw new Error(`${label}: expected a finite rectangle with positive width/height.`);
+  }
+}
+function validateRelativeRect(rect: AuthoringRect, anchor: AuthoringRect, width: number, height: number, label: string): void {
+  validateRect(rect, label);
+  if (anchor.x + rect.x < 0 || anchor.y + rect.y < 0 || anchor.x + rect.x + rect.width > width || anchor.y + rect.y + rect.height > height) {
+    throw new Error(`${label}: value region extends outside the reference screenshot.`);
+  }
+}
+function safeTemplatePath(base: string, filename: string): string {
+  if (typeof filename !== 'string' || !filename || path.isAbsolute(filename) || filename.includes('\\') || filename.split('/').some(part => !part || part === '.' || part === '..') || !filename.toLowerCase().endsWith('.png')) {
+    throw new Error(`Invalid template filename: ${JSON.stringify(filename)}. Use a relative PNG path within templates/.`);
+  }
+  const root = path.resolve(base);
+  const file = path.resolve(root, filename);
+  for (let current = file; current.startsWith(root); current = path.dirname(current)) {
+    if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error(`Template path must not contain symlinks: ${filename}`);
+    if (current === root) break;
+  }
+  return file;
+}
+function validateVariantMap(variants: AuthoringVariants, label: string): void {
+  if (!variants || typeof variants !== 'object' || Array.isArray(variants)) throw new Error(`${label}.variants must be a map of names to { filename }.`);
+  for (const [name, value] of Object.entries(variants)) {
+    if (!name || !value || typeof value !== 'object' || typeof value.filename !== 'string') throw new Error(`${label}: invalid variant ${JSON.stringify(name)}.`);
+    safeTemplatePath('/templates', value.filename);
+  }
+}
+function validateReady(ready: AuthoringReady | undefined, names: string[]): void {
+  if (ready === undefined) return;
+  const required = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready && Array.isArray(ready.any) ? ready.any : [];
+  if (!required.length || required.some(name => typeof name !== 'string' || !names.includes(name))) throw new Error('ready must reference existing element names (string, array, or { any: [...] }).');
+}
+function validateReadOptions(record: { type?: unknown; charset?: unknown; swaps?: unknown; read?: unknown; overflow?: unknown; options?: unknown }, label: string): void {
+  if (record.type !== undefined && (typeof record.type !== 'string' || !record.type)) throw new Error(`${label}.type must be a nonempty string.`);
+  if (record.read !== undefined && !['ocr', 'clipboard'].includes(record.read as string)) throw new Error(`${label}.read must be ocr or clipboard.`);
+  if (record.overflow !== undefined && !['none', 'left', 'right', 'start', 'end', 'both'].includes(record.overflow as string)) throw new Error(`${label}.overflow is invalid.`);
+  if (record.options !== undefined && (!Array.isArray(record.options) || record.options.some(value => typeof value !== 'string'))) throw new Error(`${label}.options must be an array of strings.`);
+  if (record.charset !== undefined && typeof record.charset !== 'string') {
+    const charset = record.charset as { only?: unknown; exclude?: unknown } | null;
+    if (!charset || !Array.isArray(charset.only) || !charset.only.length || charset.only.some(value => typeof value !== 'string') || (charset.exclude !== undefined && (!Array.isArray(charset.exclude) || charset.exclude.some(value => typeof value !== 'string')))) throw new Error(`${label}.charset must be a name or { only: string[], exclude?: string[] }.`);
+  }
+  if (record.swaps !== undefined && (!record.swaps || typeof record.swaps !== 'object' || Array.isArray(record.swaps) || Object.values(record.swaps).some(value => typeof value !== 'string' && (!Array.isArray(value) || value.some(item => typeof item !== 'string'))))) throw new Error(`${label}.swaps must map strings to strings or string arrays.`);
+}
+function validateInputs(pass: FirstPass, file: BoxesFile, width: number, height: number): void {
+  if (!pass || !Array.isArray(pass.elements) || !pass.elements.length) throw new Error('first-pass.json needs a nonempty elements array with boxIds; runtime rectangles alone are not authoring input.');
+  if (!file || !Array.isArray(file.boxes)) throw new Error('boxes.json needs a boxes array from detectScreen() or writeBoxes().');
+  const validateBoxes = (boxes: DetectedBox[], label: string) => {
+    const ids = new Set<number>();
+    for (const box of boxes) {
+      validateRect(box, `${label} ${box?.id}`);
+      if (!Number.isInteger(box.id) || ids.has(box.id)) throw new Error(`${label}: duplicate or invalid ID ${box.id}.`);
+      if (box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height) throw new Error(`${label} ${box.id}: outside reference screenshot.`);
+      ids.add(box.id);
+    }
+    return ids;
+  };
+  const ids = validateBoxes(file.boxes, 'box');
+  if (file.labels !== undefined && !Array.isArray(file.labels)) throw new Error('boxes.json labels must be an array.');
+  const labels = validateBoxes(file.labels || [], 'label');
+  const references = (values: number[], available: Set<number>, label: string, required = false) => {
+    if (!Array.isArray(values) || (required && !values.length) || values.some(id => !available.has(id))) throw new Error(`${label}: use existing ${label.includes('label') ? 'label' : 'box'} IDs from boxes.json.`);
+  };
+  const safeName = (name: string, label: string) => {
+    if (typeof name !== 'string' || !name.trim() || !kebab(name)) throw new Error(`${label}: a nonempty name is required.`);
+  };
+  if (pass.sections !== undefined && !Array.isArray(pass.sections)) throw new Error('first-pass sections must be an array.');
+  const sectionNames = new Set<string>();
+  for (const section of pass.sections || []) {
+    safeName(section.name, 'section');
+    if (sectionNames.has(section.name)) throw new Error(`Duplicate section ${section.name}.`);
+    sectionNames.add(section.name);references(section.boxIds, ids, `${section.name}.boxIds`, true);
+    if (section.variants != null) validateVariantMap(section.variants, section.name);
+    if (section.ocrRect != null) validateRect(section.ocrRect, section.name + '.ocrRect');
+  }
+  const names = new Set<string>();
+  for (const el of pass.elements) {
+    if (!el || typeof el !== 'object') throw new Error('Each first-pass element must be an object.');
+    safeName(el.name, 'element');
+    validateReadOptions(el, el.name);
+    const key = `${el.section || ''}:${el.name}`;
+    if (names.has(key)) throw new Error(`Duplicate element ${el.name}.`);
+    names.add(key);
+    if (el.section && !sectionNames.has(el.section)) throw new Error(`${el.name}: unknown section ${el.section}.`);
+    references(el.boxIds, ids, `${el.name}.boxIds`, true);
+    if (el.labelIds !== undefined) references(el.labelIds, labels, `${el.name}.labelIds`);
+    if (el.ocrRect != null) validateRect(el.ocrRect, el.name + '.ocrRect');
+    if (el.variants != null) validateVariantMap(el.variants, el.name);
+    if (el.parts !== undefined && !Array.isArray(el.parts)) throw new Error(`${el.name}.parts must be an array.`);
+    const parts = new Set<string>();
+    for (const part of el.parts || []) {
+      if (!part || typeof part !== 'object') throw new Error(`${el.name}: each part must be an object.`);
+      safeName(part.name, `${el.name} part`);
+      validateReadOptions(part, `${el.name}.${part.name}`);
+      if (parts.has(part.name)) throw new Error(`${el.name}: duplicate part ${part.name}.`);
+      parts.add(part.name);
+      if (part.boxId != null && !ids.has(part.boxId)) throw new Error(`${el.name}.${part.name}: unknown boxId ${part.boxId}.`);
+      if ((part.start != null || part.end != null) && !(Number.isFinite(part.start) && Number.isFinite(part.end) && part.start! >= 0 && part.end! <= 1 && part.start! < part.end!)) throw new Error(`${el.name}.${part.name}: invalid part span.`);
+      if (part.rect != null) validateRect(part.rect, `${el.name}.${part.name}.rect`);
+    }
+  }
+}
+
+/** Stage fully, then replace; roll back ordinary I/O/catalog failures as a unit. */
+function commitScreen(dir: string, stage: string, index: unknown, firstPass?: FirstPass, catalogDefaults?: Record<string, unknown>): void {
+  const templates = path.join(dir, 'templates');
+  const backup = path.join(stage, 'previous-templates');
+  const files = [path.join(dir, 'index.json'), path.join(dir, 'first-pass.json'), screenCatalogPath()];
+  const previous = files.map(file => fs.existsSync(file) ? fs.readFileSync(file) : undefined);
+  fs.writeFileSync(path.join(stage, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+  if (firstPass) fs.writeFileSync(path.join(stage, 'first-pass.json'), JSON.stringify(firstPass, null, 2) + '\n');
+  let movedOld = false, installed = false;
+  try {
+    if (fs.existsSync(templates)) { fs.renameSync(templates, backup); movedOld = true; }
+    fs.renameSync(path.join(stage, 'templates'), templates); installed = true;
+    fs.renameSync(path.join(stage, 'index.json'), files[0]!);
+    if (firstPass) fs.renameSync(path.join(stage, 'first-pass.json'), files[1]!);
+    writeScreenCatalog(undefined, undefined, catalogDefaults);
+  } catch (error) {
+    if (installed) fs.rmSync(templates, { recursive: true, force: true });
+    if (movedOld) fs.renameSync(backup, templates);
+    files.forEach((file, i) => { const bytes = previous[i]; if (bytes) fs.writeFileSync(file, bytes); else fs.rmSync(file, { force: true }); });
+    throw error;
+  }
+}
+
 /**
  * Turn first-pass.json (boxIds) into templates/ + index.json.
  * Pass `firstPass` to write that file first if you're generating it programmatically.
  */
-export function applyScreen(name: string, firstPass?: FirstPass): ApplyScreenResult {
+export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyScreenOptions = {}): ApplyScreenResult {
   const dir = screenDir(name);
   const firstPassPath = path.join(dir, 'first-pass.json');
-  if (firstPass) {
-    fs.writeFileSync(firstPassPath, `${JSON.stringify(firstPass, null, 2)}\n`);
-  }
   const blankPath = path.join(dir, 'blank.png');
   const boxesPath = path.join(dir, 'boxes.json');
-  if (!fs.existsSync(blankPath)) {
-    throw new Error(`applyScreen('${name}'): no blank.png at ${blankPath}`);
-  }
-  if (!fs.existsSync(boxesPath)) {
-    throw new Error(`applyScreen('${name}'): no boxes.json — call detectScreen('${name}') first`);
-  }
-  if (!fs.existsSync(firstPassPath)) {
-    throw new Error(`applyScreen('${name}'): no first-pass.json — pass the AI naming result as the second argument`);
-  }
-
+  if (!fs.existsSync(blankPath)) throw new Error(`applyScreen('${name}'): no blank.png at ${blankPath}`);
+  if (!fs.existsSync(boxesPath)) throw new Error(`applyScreen('${name}'): no boxes.json — use detectScreen() or writeBoxes() first`);
+  if (!firstPass && !fs.existsSync(firstPassPath)) throw new Error(`applyScreen('${name}'): no first-pass.json — supply box-ID authoring data`);
   const blank = fs.readFileSync(blankPath);
   const png = PNG.sync.read(blank);
   const boxesFile = JSON.parse(fs.readFileSync(boxesPath, 'utf8')) as BoxesFile;
+  const pass = firstPass ?? JSON.parse(fs.readFileSync(firstPassPath, 'utf8')) as FirstPass;
+  validateInputs(pass, boxesFile, png.width, png.height);
   const { boxes } = boxesFile;
   const labels = boxesFile.labels || [];
-  const pass = JSON.parse(fs.readFileSync(firstPassPath, 'utf8')) as FirstPass;
   const previous = readPreviousIndex(dir);
+  const oldIndex = fs.existsSync(path.join(dir, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')) as { ready?: AuthoringReady } : {};
   const byId = new Map(boxes.map((box) => [box.id, box]));
   const byLabel = new Map(labels.map((label) => [label.id, label]));
-  const tmplDir = path.join(dir, 'templates');
-  fs.rmSync(tmplDir, { recursive: true, force: true });
-  fs.mkdirSync(tmplDir, { recursive: true });
-
+  const originalTemplates = path.join(dir, 'templates');
+  const stage = fs.mkdtempSync(path.join(dir, '.apply-'));
+  const tmplDir = path.join(stage, 'templates');
+  const warnings: string[] = [];
+  fs.mkdirSync(tmplDir);
+  try {
   // Sections whose members should be merged into a single parent element with named parts.
   // A section is absorbed when it has at least one member element; the parent name is the
   // section name with the trailing "Section" suffix stripped.
@@ -310,22 +469,45 @@ export function applyScreen(name: string, firstPass?: FirstPass): ApplyScreenRes
   for (const sec of pass.sections || []) {
     const members = membersBySection.get(sec.name);
     if (!members?.length) continue;
-    absorbedSections.add(sec.name);
     const parentName = sec.name.replace(/Section$/, '') || sec.name;
-    if (usedParentNames.has(parentName)) continue; // skip duplicates silently
+    if (usedParentNames.has(parentName)) throw new Error(`Sections generate the same parent name: ${parentName}. Rename one section.`);
     usedParentNames.add(parentName);
+    absorbedSections.add(sec.name);
     const allLabelIds = [...new Set(members.flatMap((m) => m.labelIds ?? []))];
-    syntheticElements.push({
+    const synthetic: FirstPassElement = {
       name: parentName,
       type: 'other',
+      ...(sec.ocrRect !== undefined ? { ocrRect: sec.ocrRect } : {}),
+      ...(sec.variants !== undefined ? { variants: sec.variants } : {}),
       boxIds: sec.boxIds,
       labelIds: allLabelIds,
       parts: members.map((m) => ({
         name: m.name,
         ...(m.type ? { type: m.type } : {}),
+        ...(m.read ? { read: m.read } : {}),
+        ...(m.charset ? { charset: m.charset } : {}),
+        ...(m.swaps ? { swaps: m.swaps } : {}),
+        ...(m.overflow ? { overflow: m.overflow } : {}),
         ...((m.boxIds ?? [])[0] != null ? { boxId: (m.boxIds ?? [])[0] } : {}),
       })),
-    });
+    };
+    const parentCropRaw = cropForElement(synthetic, boxes, sec.boxIds.map(id => byId.get(id)!), allLabelIds.map(id => byLabel.get(id)!), png);
+    const parentCrop = parentCropRaw && clampRect(parentCropRaw, png.width, png.height);
+    for (const member of members) {
+      if (member.variants !== undefined) throw new Error(`${sec.name}.${member.name}: variants belong on the section parent, not an absorbed member.`);
+      if (member.parts?.length) throw new Error(`${sec.name}.${member.name}: nested parts are not supported for absorbed members.`);
+      if (member.ocrRect !== undefined) {
+        const part = synthetic.parts!.find(part => part.name === member.name)!;
+        if (member.ocrRect === null) part.rect = null;
+        else {
+          const memberCropRaw = cropForElement(member, boxes, member.boxIds.map(id => byId.get(id)!), (member.labelIds || []).map(id => byLabel.get(id)!), png);
+          if (!parentCrop || !memberCropRaw) throw new Error(`No crop for section member ${member.name}.`);
+          const memberCrop = clampRect(memberCropRaw, png.width, png.height);
+          part.rect = { ...member.ocrRect, x: memberCrop.x + member.ocrRect.x - parentCrop.x, y: memberCrop.y + member.ocrRect.y - parentCrop.y };
+        }
+      }
+    }
+    syntheticElements.push(synthetic);
   }
 
   const indexSections: AppliedSection[] = [];
@@ -339,7 +521,7 @@ export function applyScreen(name: string, firstPass?: FirstPass): ApplyScreenRes
       .filter((el) => el.section === sec.name)
       .flatMap((el) => (el.labelIds || []).map((id) => byLabel.get(id)).filter((l): l is DetectedLabel => Boolean(l)));
     const union = unionRects([...secBoxes, ...memberLabels]);
-    const crop = padRect(union, memberLabels.length ? 4 : 2);
+    const crop = clampRect(padRect(union, memberLabels.length ? 4 : 2), png.width, png.height);
     const filename = `section-${kebab(sec.name)}.png`;
     fs.writeFileSync(path.join(tmplDir, filename), cropPng(blank, crop.x, crop.y, crop.width, crop.height));
     indexSections.push({ name: sec.name, filename, ...crop });
@@ -352,14 +534,24 @@ export function applyScreen(name: string, firstPass?: FirstPass): ApplyScreenRes
     ...(pass.elements || []).filter((el) => !el.section || !absorbedSections.has(el.section)),
   ];
 
+  const owners = new Map<string, string>();
+  for (const [filename, owner] of [
+    ...indexSections.map(section => [section.filename, `section ${section.name}`]),
+    ...allElements.map(el => [`${kebab(el.name)}.png`, el.name]),
+  ] as Array<[string, string]>) {
+    if (owners.has(filename)) throw new Error(`Generated filename collision: ${filename}. Rename the conflicting elements/sections.`);
+    owners.set(filename, owner);
+  }
   const elements: AppliedElement[] = [];
   for (const el of allElements) {
     const fieldBoxes = (el.boxIds || []).map((id) => byId.get(id)).filter((b): b is DetectedBox => Boolean(b));
     const labelRects = (el.labelIds || []).map((id) => byLabel.get(id)).filter((l): l is DetectedLabel => Boolean(l));
     const extraBoxes = el.section ? (sectionBoxesByName.get(el.section) || []) : [];
-    const overlay = cropForElement(el, boxes, fieldBoxes, labelRects, png);
-    const match = cropForElement(el, boxes, fieldBoxes, labelRects, png, extraBoxes);
-    if (!match) continue;
+    const overlayRaw = cropForElement(el, boxes, fieldBoxes, labelRects, png);
+    const matchRaw = cropForElement(el, boxes, fieldBoxes, labelRects, png, extraBoxes);
+    const overlay = overlayRaw && clampRect(overlayRaw, png.width, png.height);
+    const match = matchRaw && clampRect(matchRaw, png.width, png.height);
+    if (!match) throw new Error(`No crop can be generated for "${el.name}".`);
     const filename = `${kebab(el.name)}.png`;
     fs.writeFileSync(path.join(tmplDir, filename), cropPng(blank, match.x, match.y, match.width, match.height));
     const prev = previous.get(el.name);
@@ -385,7 +577,8 @@ export function applyScreen(name: string, firstPass?: FirstPass): ApplyScreenRes
     if (swaps) applied.swaps = swaps;
     if (overflow) applied.overflow = overflow;
     if (read) applied.read = read;
-    if (el.options?.length) applied.options = el.options;
+    const choices = pickOption(el.options, prev?.options);
+    if (choices?.length) applied.options = choices;
     if (el.section) applied.section = sectionFile.get(el.section) || el.section;
     if (el.type !== 'other') {
       const ocrBoxes = parts.length
@@ -399,13 +592,79 @@ export function applyScreen(name: string, firstPass?: FirstPass): ApplyScreenRes
       if (ocrBoxes.length) applied.ocrRect = ocrRectFromBoxes(match, ocrBoxes, el.type || 'field');
     }
     if (parts.length) applied.parts = parts;
+    const orderedRects = (rects: AuthoringRect[]) => rects.map(rect => relativeToCrop(rect, match)).sort((a, b) => a.x - b.x || a.y - b.y || a.width - b.width || a.height - b.height);
+    const layout = JSON.stringify({
+      width: match.width, height: match.height,
+      fields: orderedRects(fieldBoxes),
+      labels: orderedRects(labelRects),
+      extra: orderedRects(extraBoxes),
+      parts: parts.map(part => ({ name: part.name, rect: rectOnly(part) })).sort((a, b) => a.name.localeCompare(b.name)),
+    });
+    const generatedParts = parts.map(part => ({ name: part.name, rect: rectOnly(part) }));
+    const generatedOcrRect = applied.ocrRect;
+    const inheritedOcr = prev?.ocrRect && !sameRect(prev.ocrRect, prev.authoring ? prev.authoring.generatedOcrRect : generatedOcrRect) ? prev.ocrRect : undefined;
+    const refinedParts = parts.flatMap(part => {
+      const spec = (el.parts || []).find(p => p.name === part.name);
+      const old = prev?.parts?.find(p => p.name === part.name);
+      const baseline = prev?.authoring?.generatedParts.find(p => p.name === part.name)?.rect ?? rectOnly(part);
+      const inherited = old && !sameRect(old, baseline) ? rectOnly(old) : undefined;
+      return spec?.rect || (spec?.rect !== null && inherited) ? [{ part, rect: spec?.rect || inherited! }] : [];
+    });
+    const variants = el.variants !== undefined ? el.variants : prev?.variants;
+    const explicitOcr = el.ocrRect !== undefined ? el.ocrRect : inheritedOcr;
+    const hasRefinements = Boolean(explicitOcr || refinedParts.length || (variants && Object.keys(variants).length));
+    const sameLayout = prev?.authoring ? prev.authoring.layout === layout : prev?.width === shown.width && prev?.height === shown.height;
+    if (prev && hasRefinements && !sameLayout && !options.confirmLayoutChange) {
+      throw new Error(`Layout changed for "${el.name}". Review its variants/value regions, then apply with { confirmLayoutChange: true }, or explicitly clear obsolete refinements.`);
+    }
+    if (explicitOcr) {
+      validateRelativeRect(explicitOcr, match, png.width, png.height, `${el.name}.ocrRect`);
+      applied.ocrRect = explicitOcr;
+    }
+    for (const { part, rect } of refinedParts) {
+      validateRelativeRect(rect, match, png.width, png.height, `${el.name}.${part.name}.rect`);
+      Object.assign(part, rect);
+    }
+    applied.authoring = { layout, generatedParts, ...(generatedOcrRect ? { generatedOcrRect } : {}) };
+    if (variants && Object.keys(variants).length) {
+      validateVariantMap(variants, el.name);
+      for (const variant of Object.values(variants)) {
+        const filename = variant.filename;
+        if (owners.has(filename.toLowerCase()) && owners.get(filename.toLowerCase()) !== el.name) throw new Error(`Variant "${filename}" collides with a generated template.`);
+        const source = safeTemplatePath(originalTemplates, filename);
+        const destination = safeTemplatePath(tmplDir, filename);
+        if (filename !== applied.filename && fs.existsSync(destination)) throw new Error(`Variant "${filename}" collides with a generated template.`);
+        if (fs.existsSync(source)) {
+          PNG.sync.read(fs.readFileSync(source));
+          fs.mkdirSync(path.dirname(destination), { recursive: true });
+          fs.copyFileSync(source, destination);
+        } else if (filename !== applied.filename) throw new Error(`Missing variant image "${filename}" for "${el.name}".`);
+      }
+      if (prev?.filename && prev.variants) warnings.push(`${el.name}: normalized combined filename/variants to a variant-only definition.`);
+      applied.variants = variants;
+      delete applied.filename;
+    }
     elements.push(applied);
   }
 
   const folder = pass.screen?.name || name;
   const indexPath = path.join(dir, 'index.json');
-  fs.writeFileSync(indexPath, `${JSON.stringify(toIndex(folder, elements, indexSections), null, 2)}\n`);
-  writeScreenCatalog();
+  const ready = pass.ready !== undefined ? pass.ready ?? undefined : oldIndex.ready;
+  validateReady(ready, elements.map(el => el.name));
+  const index = toIndex(folder, elements, indexSections, ready);
+  if (!options.dryRun) commitScreen(dir, stage, index, firstPass, options.catalogDefaults);
+  return { dir, indexPath, firstPassPath, elements, warnings };
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
 
-  return { dir, indexPath, firstPassPath, elements };
+/** Full read-only authoring preflight, including generated crops and referenced state images. */
+export function validateScreenAuthoring(name: string, firstPass?: FirstPass, options: Omit<ApplyScreenOptions, 'dryRun'> = {}) {
+  try {
+    const result = applyScreen(name, firstPass, { ...options, dryRun: true });
+    return { valid: true, errors: [] as string[], warnings: result.warnings, elements: result.elements.map(el => el.name) };
+  } catch (error) {
+    return { valid: false, errors: [error instanceof Error ? error.message : String(error)], warnings: [] as string[], elements: [] as string[] };
+  }
 }

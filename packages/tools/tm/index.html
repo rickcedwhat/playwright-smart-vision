@@ -1624,8 +1624,10 @@ async function copyText(text, ok) {
   setStatus(ok);
 }
 
+let screenLoadGeneration = 0;
 async function loadScreen(name, opts = {}) {
   if (!name) return;
+  const generation = ++screenLoadGeneration;
   selectedScreen = name;
   if (!opts.keepFile) selectedFile = '';
   if (!opts.keepFile) treeCursorPath = 'screens/' + name;
@@ -1635,7 +1637,12 @@ async function loadScreen(name, opts = {}) {
   stageBaseW = 0;
   const _stEl = document.getElementById('stage');
   if (_stEl) { _stEl.style.width = ''; _stEl.style.minWidth = ''; }
+  // Do not let an old screen's controls accept edits while its replacement loads.
+  state = { name, elements: [], sections: [], boxes: [], labels: [], width: 0, height: 0, names: {}, firstPass: null };
+  hidePop(); overlays.replaceChildren();
+  if (typeof syncWorkspace === 'function') syncWorkspace();
   const data = await api('/api/screen?name=' + encodeURIComponent(name));
+  if (generation !== screenLoadGeneration) return;
   state = {
     name,
     elements: data.elements || [],
@@ -1646,6 +1653,7 @@ async function loadScreen(name, opts = {}) {
     height: data.height || 0,
     names: {},
     firstPass: data.firstPass || null,
+    authoringValidation: data.authoringValidation || null,
   };
   for (const el of state.elements) {
     for (const id of el.boxIds || []) state.names[id] = el.name;
@@ -1655,7 +1663,8 @@ async function loadScreen(name, opts = {}) {
       for (const id of el.boxIds || []) state.names[id] = el.name;
     }
   }
-  if (!data.hasBlank) setStatus(name + ' has no local blank.png', true);
+  if (data.authoringValidation && !data.authoringValidation.valid && data.authoringValidation.errors.length) setStatus('Authoring incomplete: ' + data.authoringValidation.errors.join(' '), true);
+  else if (!data.hasBlank) setStatus(name + ' has no local blank.png', true);
   else if (data.applied) setStatus((opts.status || name) + ' — applied first-pass.json');
   else setStatus(opts.status || name);
   updateMeta();
@@ -1930,7 +1939,7 @@ function paint() {
 
 blank.addEventListener('load', () => {
   paint();
-  if (view === 'catalog') renderPop();
+  if (view === 'catalog' && (typeof hasUnsavedEdits !== 'function' || !hasUnsavedEdits())) renderPop();
 });
 blank.addEventListener('error', () => {
   overlays.innerHTML = '';
