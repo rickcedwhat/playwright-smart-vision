@@ -1,9 +1,8 @@
 # Template Manager workspace redesign
 
 This branch replaces the main Template Manager view with a real workspace using
-the existing authoring engine. It keeps the original UI at the same URL with
-`?legacy=1` for comparison. Neither variant contains an embedded LLM or proposal
-approval workflow.
+the existing authoring engine. It contains no embedded LLM or proposal approval
+workflow.
 
 ## Run locally
 
@@ -12,8 +11,7 @@ pnpm install
 pnpm tm:workspace
 ```
 
-The redesigned workspace is at `http://localhost:2024/template-manager`. Its
-**Original UI** link opens the preserved editor against the same library.
+The workspace is at `http://localhost:2024/template-manager`.
 `pnpm tm` continues to work on the normal port. Use `SMART_VISION_SCREENS` when
 launching the tools server directly to select another library.
 
@@ -60,8 +58,16 @@ pnpm test:unit
 
 The Playwright UI suite creates an isolated temporary library and tests first
 run, PNG import/detection, persisted read options, rename consistency, parts and
-unsaved-edit guards, recording guidance, matching a capture, the legacy route,
+unsaved-edit guards, recording guidance, matching a capture, authoring control availability,
 and new mutation-origin/import validation. No test changes the real library.
 
 Screen discovery, ranked identity candidates, and other deterministic agent tools
 are deferred to GitHub issue #140.
+
+## Retained controls
+
+Project defaults and custom charsets are under **Project settings**. Detection,
+drawing, erasing and reset actions remain in the toolbar or **Tools** menu.
+File rename/delete and recording operations remain under **Source files &
+recordings**, including its context menus. Parts, appearance states and recording
+variant extraction use the existing authoring engine.

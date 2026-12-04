@@ -266,8 +266,7 @@ async function handleInternal(req, res, url) {
 
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    const htmlFile = url.searchParams.has('legacy') ? path.join(TOOLS_DIR, 'legacy.html') : HTML_FILE;
-    res.end(fs.readFileSync(htmlFile));
+    res.end(fs.readFileSync(HTML_FILE));
     return;
   }
 

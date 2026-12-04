@@ -78,10 +78,20 @@ test('can inspect a saved template against an uploaded capture', async ({ page }
   await expect(page.locator('#probeResult')).toContainText('Best image score:', { timeout: 20000 });
 });
 
-test('keeps the original UI available for comparison', async ({ page }) => {
+test('old bookmarks use the current workspace and authoring controls remain available', async ({ page }) => {
   await page.goto('/template-manager?legacy=1');
-  await expect(page.locator('#appName')).toHaveText('TM');
-  await expect(page.locator('#workspaceToolbar')).toHaveCount(0);
+  await expect(page.locator('#workspaceToolbar')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Original UI' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Project settings', exact: true }).click();
+  await expect(page.locator('#defaultRead')).toBeVisible();
+  await expect(page.locator('#charsetAdd')).toBeVisible();
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  for (const id of ['toolDraw', 'toolErase', 'resetOne', 'resetAll']) {
+    await expect(page.locator('#' + id)).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await page.locator('#sourceFiles > summary').click();
+  await expect(page.locator('#tree')).toBeVisible();
 });
 
 test('guards unsaved edits before detection and part selection', async ({ page }) => {
