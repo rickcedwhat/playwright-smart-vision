@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "scenario": "recording-crm",
+  "interactionMode": "unassisted",
+  "trial": "creation-002/recording-crm__WJ3iimC",
+  "versions": {
+    "harbor": "0.28.0",
+    "codex": "0.174.0",
+    "model": "openai/gpt-6-sol",
+    "playwright": "1.63.0"
+  },
+  "setup": {
+    "coldImageSmokeHit900SecondTimeout": true,
+    "finalizedSmokeCompletedWithoutInfrastructureException": true,
+    "explicitExistingLoginSelectionRequired": true,
+    "warmEnvironmentSetupSeconds": 2.49,
+    "agentInstallationSeconds": 22.45
+  },
+  "agent": {
+    "executionLimitSeconds": 900,
+    "exception": "AgentTimeoutError",
+    "screens": 7,
+    "logicalTargets": 51,
+    "reportProduced": false,
+    "inputTokensIncludingCached": 5122964,
+    "cachedInputTokens": 5044096,
+    "uncachedInputTokens": 78868,
+    "outputTokens": 16978,
+    "harborPricingEstimateUSD": 1.3363,
+    "pricingIsNotABillingReceipt": true
+  },
+  "independentValidation": {
+    "authoringValid": 7,
+    "roundtripsPreserved": 7,
+    "executionsPassed": 0,
+    "executionsTotal": 3,
+    "commonFailure": "Text Save not found within 15000ms",
+    "sourceFlags": 2,
+    "overallStatus": "automated-checks-failed",
+    "humanCoverageApproval": false
+  },
+  "regrade": {
+    "newAuthoringAgentLaunched": false,
+    "evaluationExactlyMatchesOriginal": true,
+    "executionsPassed": 0,
+    "executionsTotal": 3,
+    "originalTimeoutExceptionRetained": true
+  },
+  "assessment": "Harness infrastructure and independent grading/regrading work. This authoring attempt is incomplete and is not a successful recording-to-test benchmark.",
+  "followUps": [
+    "Stateful Save template/variant guidance; page-wide OCR miss tracked separately.",
+    "Explicit deadline and progressive reporting/question handoff.",
+    "Collaborative proxy-user mode and independent repeat trials.",
+    "Maintenance begins only after a creation attempt satisfies behavior and review gates."
+  ]
+}

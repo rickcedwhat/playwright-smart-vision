@@ -1,0 +1,70 @@
+# Recording-to-test agent benchmark
+
+Experimental Harbor adoption for #154. This is developer tooling, not a dependency of the published library. The first scenario is the existing 40-second CRM recording from #135, with an empty authored library and an independently hosted canvas app.
+
+## Prepare
+
+Requires Docker with Compose, Node/pnpm, Python 3.12+ and uv. The first run downloads the Playwright browser image and can take substantially longer than later cached runs. Run from the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+uv venv benchmarks/.venv --python 3.12
+uv pip install --python benchmarks/.venv/bin/python -r benchmarks/requirements.txt
+node benchmarks/prepare.mjs
+```
+
+Preparation copies only the built library/public docs and authoring tools into the consumer image. Demo source is mounted read-only into a separate app container. No demo tests, screen assets or evaluator checklist are supplied to the agent. The recording is committed here; preparation writes a provenance manifest with the library commit and video/app hashes. Generated payloads and run results are ignored by git.
+
+## Check infrastructure, then run a fresh agent
+
+```sh
+benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a nop -n 1 -o benchmarks/jobs --job-name smoke
+CODEX_FORCE_AUTH_JSON=1 benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a codex -m openai/gpt-6-sol --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name creation-001
+```
+
+The no-agent run should finish with failed automated checks (empty submission), not an infrastructure exception. Use `-k 3` for three independent fresh authoring trials. Each trial's verifier separately runs its generated suite three times; those repetitions are not independent authoring attempts. Use a new job name to preserve previous attempts. Harbor stores the run configuration, agent trajectory, usage where available, artifacts and verifier evidence. The example uses this machine's configured model, gpt-6-sol. Specify another supported model with `-m` and pin the agent CLI using `--ak version=...` when comparing configurations; record both rather than assuming parity with desktop subagents.
+
+Harbor defaults to API-key authentication, even when a Codex login file exists. The example explicitly sets `CODEX_FORCE_AUTH_JSON=1` to use `~/.codex/auth.json`; use `CODEX_AUTH_JSON_PATH` for a different login file. Omit that flag when deliberately using an API key. Do not commit credentials or include them in the task payload. Harbor's Codex ACP bridge currently rejects auth.json authentication, so the initial task is deliberately unassisted. Questions go to submission/questions.json. A later collaborative scenario must record proxy answers and escalate unknown product decisions to Cedrick, rather than inventing user approval.
+
+## Review and regrade
+
+```sh
+python3 benchmarks/report.py benchmarks/jobs/creation-001
+python3 -m http.server 2031 --bind 127.0.0.1 --directory benchmarks/jobs
+```
+
+Open `/creation-001/review.html` on that server. The report links the independent evaluations, agent reports/questions/trajectory and screenshots. Notes persist in that browser and can be exported as JSON; this does not replace #150's server-backed feedback or send comments automatically.
+
+Verification runs in a fresh container using the trusted image and test scripts, with only submission artifacts transferred. It validates runtime image references/bounds, canonical authoring preflight, preservation of semantics/images through Apply, repeated regeneration and three executions under a trusted Playwright config. Static source flags are review hints, not proof of compliance. Generated code executes in the verifier container: this is not a hardened adversarial evaluation. The visual-only app access restriction is an instruction, not a mechanism preventing HTTP source inspection.
+
+The reward has separate `automated_checks` and `coverage_reviewed` dimensions. Coverage stays zero/pending until independently reviewed: a passing weak test must not be mistaken for benchmark success. Review `tests/expected-behavior.json` against the recording, assertions, table targeting, transient states, source flags and template decisions. Preserve unassisted results before any feedback.
+
+Regrade collected artifacts without launching another authoring agent using `benchmarks/.venv/bin/harbor trials regrade benchmarks/jobs/creation-001/<trial-directory> -p benchmarks/recording-crm -o benchmarks/jobs/regrades --trial-name creation-001-regrade`. The source trial is preserved. Maintenance (#147), automated transition evidence (#146), interactive escalation and report-comment synchronization remain subsequent stages after this creation path is proven.
+
+CI runs the report regression tests and JavaScript syntax checks without Docker, model credentials or agent usage. Full authoring trials remain explicitly launched local experiments.
+
+Harbor's dollar figure is a LiteLLM pricing estimate, not a billing receipt (including when using a subscription login). Cached input tokens are included in the input-token total; do not add them together. The report labels both explicitly.
+
+The initial adoption results are recorded in [results/README.md](results/README.md). Harbor 0.28.0 regrading preserves the source trial's agent-timeout exception and can return exit code 1 even after producing a fresh, valid verifier result. Inspect `verifier/evaluation.json` and the regrade's verifier timestamps; do not equate this retained source exception with a failed regrade setup.
+
+## Write a briefing, not just a data export
+
+After a trial, the supervising agent should review the verified results, final test, selected screenshots and relevant attempt history, then write a short narrative for the human reviewer. The generator alone cannot explain causality or judge the agent's choices. Do not promote the authoring agent's claims to verified conclusions.
+
+Use `results/adoption-001-briefing.json` as a format example. A new briefing must name its own real trial ID; the renderer rejects a briefing for another trial. Write the outcome, assignment, useful work, blocking failure, interpretation and recommended next action in plain language. Distinguish observations from hypotheses and select only the images that help explain a point. Do not copy conclusions from the example into a different run.
+
+```sh
+python3 benchmarks/report.py benchmarks/jobs/creation-002 \
+  --briefing benchmarks/results/adoption-001-briefing.json
+```
+
+The briefing is saved beside the job for subsequent regeneration. Its image paths must stay inside the referenced trial. Section IDs provide stable feedback keys and navigation anchors. An optional `recording-poster.jpg` beside the job can show a frame extracted from that job's original recording. The full recording, coverage checklist, validation, inventory and usage remain in expandable technical evidence. Existing whole-trial notes are preserved; new section notes use the same browser storage/export mechanism.
+
+Without a reviewer briefing, the page shows a conservative factual summary across the job's trials. It does not invent an explanation for a failure. Agent artifact folders are never searched for a reviewer briefing.
+
+### Verification time and historical inputs
+
+The verifier has 300 seconds overall. Its three complete Playwright invocations share 270 wall-clock seconds, including process startup and inter-run bookkeeping; the remaining 30 seconds allow setup, asset validation and final reporting. Each invocation may use the remaining shared budget, rather than an undocumented per-run limit. Exhausted budgets produce an incomplete/failed execution, never a pass. `PSV_PLAYWRIGHT_BUDGET_MS` in task.toml records that execution allowance.
+
+Reports prefer a saved input video when one is available. If it is absent, the current source recording may be copied only when its SHA-256 matches the trial provenance. Missing or conflicting input identity produces an explicit unavailable-recording notice. A mismatching preserved file is left untouched and is not displayed as the original.

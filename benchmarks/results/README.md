@@ -1,0 +1,11 @@
+# Initial adoption evidence
+
+`adoption-001.json` is a compact, checked-in summary of the first authenticated Harbor agent trial. Full generated assets, transcripts, traces, screenshots, human review and reports remain in ignored `benchmarks/jobs/` locally.
+
+The harness worked; this agent attempt did not complete the flow. It reached the 15-minute deadline with seven canonical screen definitions and 51 logical targets. All seven passed authoring validation and repeated Apply preservation. All three independent executions failed at `getByText('Save')`, and a separate regrade reproduced the exact evaluation with three more failures and no new authoring agent.
+
+The failure screenshot visibly contains Save. A post-run probe of the saved OCR screenshot produced no Save word candidate. The suite also lacks explicit pre-edit/post-edit/post-save disabled/enabled state assertions, uses a limited blue-pixel checkbox helper, and did not produce its required report before timing out. These are reasons to preserve a failed baseline, not report a successful test-writing benchmark. Different template counts are acceptable; count alone is not a correctness criterion.
+
+The output demonstrates that the merged safe-Apply work (#153) supports real newly authored assets without restoration sidecars. It does not prove full recording coverage, robustness across themes/apps, or a working maintenance pass.
+
+Before the next loop, improve state-variant guidance, give the agent an explicit deadline/progressive-reporting requirement, and make user-question handoff workable. Keep assisted recovery distinct from this unassisted baseline. Track the OCR failure in #156 and use #143 for versioned authoring guidance; maintenance (#147) remains gated on a successful creation pass. Interactive ACP mode with subscription auth and server-backed review feedback (#150) are still unproven/deferred.

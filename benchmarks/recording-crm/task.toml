@@ -1,0 +1,31 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/app/submission", destination = "submission" },
+  { source = "/app/provenance.json", destination = "provenance.json" },
+  { source = "/app/package-lock.json", destination = "consumer-package-lock.json" },
+]
+
+[task]
+name = "playwright-smart-vision/recording-crm"
+description = "Author maintainable visual tests from a CRM recording, starting with an empty template library."
+
+[metadata]
+scenario_version = 1
+interaction_mode = "unassisted"
+coverage_requires_human_review = true
+
+[agent]
+timeout_sec = 900
+
+[verifier]
+timeout_sec = 300
+environment_mode = "separate"
+env = { PSV_PLAYWRIGHT_BUDGET_MS = "270000" }
+
+[environment]
+build_timeout_sec = 1800
+cpus = 2
+memory_mb = 4096
+
+[environment.healthcheck]
+command = "node -e \"fetch('http://demo:3456').then(r=>process.exit(r.ok?0:1))\""

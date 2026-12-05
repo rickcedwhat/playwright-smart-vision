@@ -1,0 +1,186 @@
+import importlib.util
+import json
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+spec = importlib.util.spec_from_file_location('report', Path(__file__).parents[1] / 'report.py')
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+
+class ReportTests(unittest.TestCase):
+    def test_incomplete_trial_is_not_shown_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'; (job / 'trial').mkdir(parents=True)
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('Infrastructure incomplete or failed', output)
+            self.assertIn('not performed', output)
+
+    def test_agent_text_is_escaped_and_coverage_gate_visible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'; evidence = job / 'trial/verifier';evidence.mkdir(parents=True)
+            (evidence / 'evaluation.json').write_text(json.dumps({'overallStatus':'awaiting-human-coverage-review','coverageReview':'pending-human-review','errors':['<script>alert(1)</script>']}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('pending-human-review', output)
+            self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', output)
+            self.assertNotIn('<script>alert(1)</script>', output)
+
+    def test_agent_evaluation_cannot_impersonate_independent_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'; artifact = job / 'trial/artifacts/submission';artifact.mkdir(parents=True)
+            (artifact / 'evaluation.json').write_text(json.dumps({'overallStatus':'FAKE SUCCESS','coverageReview':'approved'}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('Infrastructure incomplete or failed', output)
+            self.assertNotIn('FAKE SUCCESS', output)
+
+    def test_regeneration_preserves_the_jobs_original_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';job.mkdir()
+            recording = job / 'original-recording.mp4';recording.write_bytes(b'historical input')
+            report.render(job, job / 'review.html')
+            self.assertEqual(recording.read_bytes(), b'historical input')
+
+    def test_usage_distinguishes_unknown_cost_from_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)
+            (trial / 'result.json').write_text(json.dumps({'agent_result': {'n_input_tokens': 123, 'cost_usd': None}, 'agent_execution': {'started_at': '2026-12-04T12:00:00+00:00', 'finished_at': '2026-12-04T12:00:05+00:00'}}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('input tokens (includes cached): 123', output)
+            self.assertIn('estimated cost USD (Harbor): not available', output)
+            self.assertIn('Agent execution phase: 5s', output)
+
+    def test_nested_playwright_failures_are_visible_and_escaped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'; verifier = job / 'trial/verifier';verifier.mkdir(parents=True)
+            (verifier / 'evaluation.json').write_text(json.dumps({'executions': [{'run': 1, 'passed': False}]}))
+            (verifier / 'run-1.json').write_text(json.dumps({'suites': [{'specs': [{'tests': [{'results': [{'errors': [{'message': '<script>fake</script>'}]}]}]}]}]}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('Run 1: &lt;script&gt;fake&lt;/script&gt;', output)
+            self.assertNotIn('<script>fake</script>', output)
+
+    def test_evidence_links_follow_nested_report_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)
+            (trial / 'questions.json').write_text('[]')
+            output = report.render(job, Path(tmp) / 'reports/review.html').read_text()
+            self.assertIn('../job/trial/questions.json', output)
+
+    def test_briefing_cannot_be_applied_to_another_trial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)
+            (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
+            brief = job/'briefing.json';brief.write_text(json.dumps({'trialId':'other-trial'}))
+            output = job/'review.html';output.write_text('previous report')
+            with self.assertRaises(ValueError): report.render(job, output)
+            self.assertEqual(output.read_text(),'previous report')
+
+    def test_agent_artifact_cannot_supply_the_reviewer_story(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)/'job';artifact=job/'trial/artifacts/submission';artifact.mkdir(parents=True)
+            (artifact/'briefing.json').write_text(json.dumps({'title':'FAKE NARRATIVE'}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('FAKE NARRATIVE',output)
+            self.assertIn('Original recording unavailable',output)
+            self.assertNotIn('<video',output)
+            self.assertIn('Human coverage checklist',output)
+
+    def test_generic_summary_includes_failed_trials_after_a_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job'
+            for name,passed in [('first',True),('second',False)]:
+                verifier=job/name/'verifier';verifier.mkdir(parents=True)
+                (verifier/'evaluation.json').write_text(json.dumps({'automatedChecksPassed':passed,'executions':[{'run':1,'passed':passed}]}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('The generated tests passed. Coverage still needs review.',output)
+            self.assertIn('1/2</strong>',output)
+
+    def test_briefing_rejects_control_ids_and_outside_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';trial=job/'trial';trial.mkdir(parents=True)
+            (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
+            outside=job/'outside.png';outside.write_bytes(b'not read as an image')
+            for section in [{'id':'lightbox','title':'Bad'}, {'id':'good','title':'Bad','images':[{'path':'outside.png'}]}]:
+                brief=job/'briefing.json';brief.write_text(json.dumps({'trialId':'real-trial','sections':[section]}))
+                with self.assertRaises(ValueError): report.render(job,job/'review.html')
+
+    def test_reviewer_prose_is_escaped_and_feedback_keys_are_stable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';trial=job/'trial';trial.mkdir(parents=True)
+            (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
+            brief={'trialId':'real-trial','title':'<script>bad</script>','lead':'Observed','takeaway':'__CHAPTERS__','sections':[{'id':'stopped','title':'Where','paragraphs':['<img src=x onerror=alert(1)>'],'code':[{'label':'Example code','text':'<script>snippet</script>'}]}]}
+            (job/'briefing.json').write_text(json.dumps(brief))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('<script>bad</script>',output)
+            self.assertIn('&lt;script&gt;bad&lt;/script&gt;',output)
+            self.assertIn('data-trial="trial:stopped"',output)
+            self.assertIn('__CHAPTERS__',output)
+            self.assertIn('&lt;script&gt;snippet&lt;/script&gt;',output)
+            self.assertNotIn('<script>snippet</script>',output)
+
+    def test_import_errors_without_suites_are_visible_and_escaped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';verifier=job/'trial/verifier';verifier.mkdir(parents=True)
+            (verifier/'evaluation.json').write_text(json.dumps({'executions':[{'run':1,'passed':False}]}))
+            (verifier/'run-1.json').write_text(json.dumps({'suites':[],'errors':[{'message':'Import failed: <script>bad</script>'},{'value':'Thrown value: <img src=x onerror=alert(1)>'}]}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertIn('Run 1: Import failed: &lt;script&gt;bad&lt;/script&gt;',output)
+            self.assertIn('Run 1: Thrown value: &lt;img src=x onerror=alert(1)&gt;',output)
+            self.assertNotIn('<script>bad</script>',output)
+
+    def test_historical_saved_input_wins_over_a_changed_current_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';(artifacts/'input').mkdir(parents=True)
+            old=b'historical recording';current=Path(tmp)/'current.mp4';current.write_bytes(b'new recording')
+            (artifacts/'input/demo-flow.mp4').write_bytes(old)
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':hashlib.sha256(old).hexdigest()}))
+            chosen,warning=report.recording_for_job(job,current)
+            self.assertEqual(chosen.read_bytes(),old);self.assertFalse(warning)
+
+    def test_changed_current_input_is_not_substituted_for_missing_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':'0'*64}))
+            current=Path(tmp)/'current.mp4';current.write_bytes(b'new recording')
+            chosen,warning=report.recording_for_job(job,current)
+            self.assertIsNone(chosen);self.assertIn('not been substituted',warning)
+            output=report.render(job,job/'review.html').read_text()
+            self.assertIn('Original recording unavailable',output);self.assertNotIn('<video',output)
+            self.assertFalse((job/'original-recording.mp4').exists())
+
+    def test_current_input_can_be_used_when_its_hash_matches_the_trial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            current=Path(tmp)/'current.mp4';current.write_bytes(b'correct input')
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':hashlib.sha256(current.read_bytes()).hexdigest()}))
+            chosen,warning=report.recording_for_job(job,current)
+            self.assertEqual(chosen.read_bytes(),current.read_bytes());self.assertFalse(warning)
+
+    def test_wrong_preserved_input_is_not_displayed_or_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':'0'*64}))
+            old=job/'original-recording.mp4';old.write_bytes(b'wrong historical copy')
+            chosen,warning=report.recording_for_job(job)
+            self.assertIsNone(chosen);self.assertIn('left untouched',warning)
+            self.assertEqual(old.read_bytes(),b'wrong historical copy')
+
+    def test_unverified_old_copy_is_not_accepted_without_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';job.mkdir()
+            old=job/'original-recording.mp4';old.write_bytes(b'unverified earlier copy')
+            chosen,warning=report.recording_for_job(job)
+            self.assertIsNone(chosen);self.assertIn('left untouched',warning)
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('<video',output)
+            self.assertEqual(old.read_bytes(),b'unverified earlier copy')
+
+    def test_saved_input_precedes_an_old_wrong_copy_without_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';archive=job/'trial/artifacts/input';archive.mkdir(parents=True)
+            saved=archive/'demo-flow.mp4';saved.write_bytes(b'authentic saved input')
+            old=job/'original-recording.mp4';old.write_bytes(b'wrong prior copy')
+            chosen,warning=report.recording_for_job(job)
+            self.assertEqual(chosen,saved);self.assertFalse(warning)
+            self.assertEqual(old.read_bytes(),b'wrong prior copy')
+
+if __name__ == '__main__': unittest.main()
