@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { inspectCoverage } from './coverage.mjs';
 import { createSuiteRunner } from './budget.mjs';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
@@ -65,6 +66,11 @@ for (let i = 0; i < 3 && testFiles.length; i++) {
   try { const report = JSON.parse(run.stdout); tests = (report.stats?.expected || 0) + (report.stats?.unexpected || 0); skipped = report.stats?.skipped || 0; } catch {}
   result.executions.push({ run: i+1, exitCode: run.status, error: run.error?.message, tests, skipped, passed: run.status === 0 && tests > 0 && skipped === 0 });
 }
+try {
+  const contract=JSON.parse(fs.readFileSync('/tests/acceptance-contract.json'));
+  let manifest;try {manifest=JSON.parse(fs.readFileSync('/app/submission/coverage.json'));} catch {}
+  result.acceptance=inspectCoverage(contract,manifest,'/app/submission');
+} catch (error) { result.acceptance={coverageAccepted:false,humanApproval:'pending',errors:[error.message]}; }
 const automated = !result.errors.length && result.executions.length === 3 && result.executions.every(r => r.passed);
 result.automatedChecksPassed = automated;
 result.overallStatus = automated ? 'awaiting-human-coverage-review' : 'automated-checks-failed';
