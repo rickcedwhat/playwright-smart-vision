@@ -4,7 +4,7 @@ Experimental Harbor adoption for #154. This is developer tooling, not a dependen
 
 ## Prepare
 
-Requires Docker with Compose, Node/pnpm, Python 3.12+ and uv. Run from the repository root:
+Requires Docker with Compose, Node/pnpm, Python 3.12+ and uv. The first run downloads the Playwright browser image and can take substantially longer than later cached runs. Run from the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -41,3 +41,5 @@ Verification runs in a fresh container using the trusted image and test scripts,
 The reward has separate `automated_checks` and `coverage_reviewed` dimensions. Coverage stays zero/pending until independently reviewed: a passing weak test must not be mistaken for benchmark success. Review `tests/expected-behavior.json` against the recording, assertions, table targeting, transient states, source flags and template decisions. Preserve unassisted results before any feedback.
 
 Regrade collected artifacts without launching another authoring agent using `benchmarks/.venv/bin/harbor trials regrade benchmarks/jobs/creation-001/<trial-directory> -p benchmarks/recording-crm -o benchmarks/jobs/regrades --trial-name creation-001-regrade`. The source trial is preserved. Maintenance (#147), automated transition evidence (#146), interactive escalation and report-comment synchronization remain subsequent stages after this creation path is proven.
+
+CI runs the report regression tests and JavaScript syntax checks without Docker, model credentials or agent usage. Full authoring trials remain explicitly launched local experiments.

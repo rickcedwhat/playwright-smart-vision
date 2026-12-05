@@ -15,6 +15,7 @@ jobs:
     outputs:
       core: ${{ steps.filter.outputs.core }}
       tools: ${{ steps.filter.outputs.tools }}
+      benchmarks: ${{ steps.filter.outputs.benchmarks }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -29,6 +30,9 @@ jobs:
               - 'package.json'
             tools:
               - 'packages/tools/**'
+            benchmarks:
+              - 'benchmarks/**'
+              - '.github/workflows/pr-checks.yml'
 
   lint:
     name: Static Analysis
@@ -113,3 +117,22 @@ jobs:
         with:
           name: template-manager-test-results
           path: packages/tools/test-results
+
+  benchmark-tooling:
+    name: Benchmark Tooling Tests
+    needs: changes
+    if: needs.changes.outputs.benchmarks == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m unittest discover -s benchmarks/tests -v
+      - run: node --check benchmarks/prepare.mjs
+      - run: node --check benchmarks/recording-crm/tests/verify.mjs

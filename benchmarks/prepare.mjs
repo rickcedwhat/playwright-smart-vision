@@ -21,7 +21,7 @@ fs.writeFileSync(path.join(payload, 'playwright.config.mjs'), `export default { 
 const demo = path.join(environment, 'demo');fs.mkdirSync(demo, { recursive: true });
 for (const file of ['index.html','server.mjs']) fs.copyFileSync(path.join(repo, 'packages/demo-app', file), path.join(demo, file));
 const hash = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-const manifest = { schemaVersion: 1, scenario: 'recording-crm', interactionMode: 'unassisted', libraryCommit: execFileSync('git', ['rev-parse','HEAD'], { cwd: repo, encoding: 'utf8' }).trim(), instructionSha256: hash(path.join(task, 'instruction.md')), taskSha256: hash(path.join(task, 'task.toml')), videoSha256: hash(path.join(task,'input/demo-flow.mp4')), appSha256: hash(path.join(demo,'index.html')), harborVersion: '0.28.0', playwrightVersion:'1.63.0', preparedAt: new Date().toISOString() };
-fs.writeFileSync(path.join(payload, 'provenance.json'), JSON.stringify(manifest, null, 2)+'\n');
 execFileSync('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: payload, stdio: 'inherit' });
+const manifest = { schemaVersion: 1, scenario: 'recording-crm', interactionMode: 'unassisted', libraryCommit: execFileSync('git', ['rev-parse','HEAD'], { cwd: repo, encoding: 'utf8' }).trim(), instructionSha256: hash(path.join(task, 'instruction.md')), taskSha256: hash(path.join(task, 'task.toml')), consumerLockSha256: hash(path.join(payload, 'package-lock.json')), videoSha256: hash(path.join(task,'input/demo-flow.mp4')), appSha256: hash(path.join(demo,'index.html')), harborVersion: '0.28.0', playwrightVersion:'1.63.0', preparedAt: new Date().toISOString() };
+fs.writeFileSync(path.join(payload, 'provenance.json'), JSON.stringify(manifest, null, 2)+'\n');
 console.log(JSON.stringify(manifest, null, 2));

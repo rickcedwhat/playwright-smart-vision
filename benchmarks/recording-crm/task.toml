@@ -22,7 +22,7 @@ timeout_sec = 300
 environment_mode = "separate"
 
 [environment]
-build_timeout_sec = 900
+build_timeout_sec = 1800
 cpus = 2
 memory_mb = 4096
 
