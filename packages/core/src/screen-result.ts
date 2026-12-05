@@ -148,6 +148,8 @@ export class ScreenResult {
     if (swaps) match.swaps = swaps;
     if (overflow) match.overflow = overflow;
     if (read) match.read = read;
+    const ocrSource = part?.ocrSource ?? config.ocrSource;
+    if (ocrSource) match.ocrSource = ocrSource;
     return match;
   }
 
@@ -229,8 +231,8 @@ export class ScreenResult {
           const conf = located.confidence ?? 0;
           if (conf > bestConf) { bestConf = conf; bestName = name; }
           if ((conf >= VISIBLE_CONFIDENCE) === visible) {
-            await this.loadExtracted(shot);
-            this.dirty = false;
+            if (visible) { await this.loadExtracted(shot);this.dirty = false; }
+            else this.cacheHidden(located);
             return name;
           }
         }
@@ -272,8 +274,8 @@ export class ScreenResult {
         const located = await this.host.extractor.locateOnScreenshot(shot, config);
         last = located.confidence ?? 0;
         if ((last >= VISIBLE_CONFIDENCE) === visible) {
-          await this.loadExtracted(shot);
-          this.dirty = false;
+          if (visible) { await this.loadExtracted(shot);this.dirty = false; }
+          else this.cacheHidden(located);
           return;
         }
       } catch {
@@ -301,6 +303,14 @@ export class ScreenResult {
       await this.loadExtracted(shot);
       this.dirty = false;
     });
+  }
+
+  private cacheHidden(located: ElementResult): void {
+    // Hidden-state waits must not try to read a value from the missing anchor.
+    const elements = [...this.comparison.elements.filter(e => e.name !== located.name), located];
+    this.comparison = { elements, totalElements: elements.length,
+      filledElements: elements.filter(e => !e.isEmpty).length, emptyElements: elements.filter(e => e.isEmpty).length };
+    this.dirty = true;
   }
 
   private async captureLive(shot: string): Promise<void> {

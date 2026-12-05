@@ -634,6 +634,14 @@
           <option value="clipboard">clipboard</option>
         </select>
       </label>
+      <label id="ocrSourceLabel">OCR image
+        <select id="popOcrSource">
+          <option value="">default (changed ink)</option>
+          <option value="changes">Changes against reference</option>
+          <option value="live">Current value region</option>
+        </select>
+      </label>
+      <div id="ocrSourcePreview" hidden><p class="property-help">Value region in reference</p><canvas id="ocrValueCanvas" aria-label="OCR value region preview"></canvas></div>
       <p id="readHelp" class="property-help"></p>
       <label id="charsetLabel">Character set
         <select id="popCharset"></select>
@@ -1399,6 +1407,7 @@ function syncOcrFields() {
   const effective = val || parentRead || projectDefaults.read || 'ocr';
   document.getElementById('popRead').options[0].textContent = 'default (' + (parentRead || projectDefaults.read || 'ocr') + ')';
   const isClipboard = effective === 'clipboard';
+  document.getElementById('ocrSourceLabel').hidden = isClipboard;
   document.getElementById('overflowLabel').hidden = isClipboard;
   document.getElementById('charsetLabel').hidden = isClipboard;
   if (isClipboard) document.getElementById('popCharsetInline').hidden = true;
@@ -1433,6 +1442,7 @@ function updatePartFocus(partsEl, info, parent, el) {
     // Part-level options
     fillCharsetSelect(document.getElementById('popCharset'), rawPart?.charset ?? '');
     document.getElementById('popRead').value = rawPart?.read ?? '';
+    document.getElementById('popOcrSource').value = rawPart?.ocrSource ?? '';
     document.getElementById('popOverflow').value = (rawPart && rawPart.overflow) || '';
     syncOcrFields();
     elSwapRender(document.getElementById('popSwaps'), rawPart && rawPart.swaps);
@@ -1448,6 +1458,7 @@ function updatePartFocus(partsEl, info, parent, el) {
     // Restore parent options
     fillCharsetSelect(document.getElementById('popCharset'), el.charset ?? '');
     document.getElementById('popRead').value = el.read ?? '';
+    document.getElementById('popOcrSource').value = el.ocrSource ?? '';
     document.getElementById('popOverflow').value = el.overflow || '';
     syncOcrFields();
     elSwapRender(document.getElementById('popSwaps'), el.swaps);
@@ -1475,6 +1486,7 @@ function renderPop() {
   fillCharsetSelect(document.getElementById('popCharset'), el.charset ?? '');
   applyDefaultsToUI();
   document.getElementById('popRead').value = el.read ?? '';
+    document.getElementById('popOcrSource').value = el.ocrSource ?? '';
   document.getElementById('popOverflow').value = el.overflow ?? '';
   syncOcrFields();
   elSwapRender(document.getElementById('popSwaps'), el.swaps);
@@ -1583,6 +1595,7 @@ document.getElementById('popSaveOpts').addEventListener('click', async () => {
         })()
       : (charsetSel || null);
     const read = document.getElementById('popRead').value || null;
+    const ocrSource = document.getElementById('popOcrSource').value || null;
     const overflow = document.getElementById('popOverflow').value || null;
     const swaps = elSwapToObj(document.getElementById('popSwaps'));
     const out = await api('/api/element-options?name=' + encodeURIComponent(state.name), {
@@ -1594,6 +1607,7 @@ document.getElementById('popSaveOpts').addEventListener('click', async () => {
         type: document.getElementById('popType').value,
         charset,
         read,
+        ocrSource,
         overflow,
         swaps,
       }),

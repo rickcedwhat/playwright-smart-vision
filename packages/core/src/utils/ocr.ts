@@ -200,6 +200,9 @@ export type OcrOverflow = 'start' | 'end' | 'both';
 /** How to read a field's value. `clipboard` is click / select-all / copy. */
 export type FieldRead = 'ocr' | 'clipboard';
 
+/** OCR pixels: changed ink against the reference, or the full current value region. */
+export type OcrSource = 'changes' | 'live';
+
 const DEFAULT_OVERFLOW_SLOP = 2;
 
 function allowedActuals(expectedChar: string, swaps?: OcrSwaps): Set<string> {

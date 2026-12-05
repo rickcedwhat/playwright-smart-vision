@@ -536,6 +536,7 @@ async function handleInternal(req, res, url) {
       ...('swaps' in body && { swaps: body.swaps }),
       ...('overflow' in body && { overflow: body.overflow }),
       ...('read' in body && { read: body.read }),
+      ...('ocrSource' in body && { ocrSource: body.ocrSource }),
     };
     if (body.part) {
       const result = patchPartOptions(assertScreenName(name), element, String(body.part), patch);

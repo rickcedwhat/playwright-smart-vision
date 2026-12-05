@@ -586,3 +586,25 @@ test('drawing is blocked during reload and after a failed reload', async ({ page
   const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
   expect(after.boxes).toEqual(before.boxes);
 });
+
+test('edits live OCR source and preserves the value read mode through Apply', async ({page,request}) => {
+  const before=await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const target=before.elements.find(e=>['phone','contactPhone'].includes(e.name)).name;
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="'+target+'"]').click();
+  await page.locator('#textSettings').evaluate(el => {el.open=true;});
+  await page.locator('#popRead').selectOption('ocr');
+  await page.locator('#popOcrSource').selectOption('live');
+  await expect(page.locator('#readHelp')).toContainText('unchanged defaults');
+  await expect(page.locator('#ocrValueCanvas')).toBeVisible();
+  await page.locator('#popSaveOpts').click();
+  await expect(page.locator('#status')).toContainText('Saved options for '+target);
+  for (let i=0;i<2;i++) {
+    const applied=await request.post('/template-manager/api/apply?name=customer-information');
+    expect(applied.ok(),await applied.text()).toBe(true);
+  }
+  const data=await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(data.firstPass.elements.find(e=>e.name===target).ocrSource).toBe('live');
+  expect(data.elements.find(e=>e.name===target).ocrSource).toBe('live');
+});

@@ -112,6 +112,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @rickcedwhat/playwright-smart-vision-tools exec playwright install --with-deps chromium
       - run: pnpm test:tm
+      - name: Canvas dropdown value regressions
+        if: needs.changes.outputs.core == 'true'
+        run: pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

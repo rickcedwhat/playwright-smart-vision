@@ -1,4 +1,7 @@
-import type { FieldRead, OcrOverflow, OcrSwaps } from './utils/ocr.js';
+import type { FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js';
+
+/** A transient missing visual anchor; value assertions may retry, never accept stale text. */
+export class LiveValueUnavailableError extends Error {}
 
 /**
  * Types of UI elements that can be extracted
@@ -127,7 +130,7 @@ export interface ElementConfig {
   /** Deprecated: Use type: ElementType.CHECKBOX instead */
   isCheckbox?: boolean | undefined;
 
-  /** Optional dropdown choices. When set, OCR is snapped to the closest option. */
+  /** Legacy choices for changed-ink OCR. Live OCR returns raw text without snapping. */
   options?: string[] | undefined;
 
   /** Value box inside the match crop (label stays in the template, OCR reads this). */
@@ -146,6 +149,8 @@ export interface ElementConfig {
 
   /** How to read the value. Default `ocr`. `clipboard` is click / select-all / copy. */
   read?: FieldRead | undefined;
+  /** Read the full current value region (including unchanged defaults). Default: changes. */
+  ocrSource?: OcrSource | undefined;
 
   /**
    * Inner boxes to OCR separately after one parent match.
@@ -161,6 +166,8 @@ export interface FieldPart extends Rect {
   swaps?: OcrSwaps | undefined;
   overflow?: OcrOverflow | undefined;
   read?: FieldRead | undefined;
+  /** Read the full current value region (including unchanged defaults). Default: changes. */
+  ocrSource?: OcrSource | undefined;
 }
 
 /**

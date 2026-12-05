@@ -102,12 +102,14 @@ interface StorageElement {
     swaps?: Record<string, string[]>;
     overflow?: string;
     read?: string;
+    ocrSource?: ElementConfig['ocrSource'];
   }>;
   charset?: string;
   options?: string[];
   overflow?: string;
   swaps?: Record<string, string[]>;
   read?: string;
+  ocrSource?: ElementConfig['ocrSource'];
   variants?: Record<string, { filename: string }>;
   animated?: boolean;
 }
@@ -151,6 +153,7 @@ export function loadScreen(name: string): ScreenConfig {
     if (el.overflow) cfg.overflow = el.overflow as ElementConfig['overflow'];
     if (el.swaps) cfg.swaps = el.swaps;
     if (el.read) cfg.read = el.read as ElementConfig['read'];
+    if (el.ocrSource) cfg.ocrSource = el.ocrSource;
     if (el.parts?.length) {
       cfg.parts = el.parts.map((p): FieldPart => {
         const part: FieldPart = {
@@ -164,6 +167,7 @@ export function loadScreen(name: string): ScreenConfig {
         if (p.swaps) part.swaps = p.swaps;
         if (p.overflow) part.overflow = p.overflow as FieldPart['overflow'];
         if (p.read) part.read = p.read as FieldPart['read'];
+        if (p.ocrSource) part.ocrSource = p.ocrSource;
         return part;
       });
     }

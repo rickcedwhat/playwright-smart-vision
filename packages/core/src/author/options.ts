@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { AppliedElement, FirstPass, FirstPassElement, FirstPassPart } from './apply.js';
 import { writeScreenCatalog } from './catalog.js';
 import { screenDir } from './storage.js';
-import type { Charset } from '../utils/ocr.js';
+import type { Charset, OcrSource } from '../utils/ocr.js';
 
 export interface ElementOptionsPatch {
   type?: string | null;
@@ -11,6 +11,7 @@ export interface ElementOptionsPatch {
   swaps?: Record<string, string | string[]> | null;
   overflow?: string | null;
   read?: string | null;
+  ocrSource?: OcrSource | null;
 }
 
 function normalizeSwaps(
@@ -33,6 +34,13 @@ function applyPatchToRecord(
   target: Record<string, unknown>,
   patch: ElementOptionsPatch,
 ): void {
+  if ('ocrSource' in patch) {
+    if (patch.ocrSource == null) delete target.ocrSource;
+    else {
+      if (!['changes', 'live'].includes(patch.ocrSource)) throw new Error('ocrSource must be changes or live.');
+      target.ocrSource = patch.ocrSource;
+    }
+  }
   if ('type' in patch) {
     if (patch.type == null || patch.type === '') {
       delete target.type;

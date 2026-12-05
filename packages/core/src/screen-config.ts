@@ -118,6 +118,7 @@ export function defineScreen(config: {
     swaps?: ElementConfig['swaps'];
     overflow?: ElementConfig['overflow'];
     read?: ElementConfig['read'];
+    ocrSource?: ElementConfig['ocrSource'];
     parts?: FieldPart[];
   }>;
   debug?: boolean;
@@ -166,6 +167,7 @@ export function defineScreen(config: {
     if (el.overflow) {
       elementConfig.overflow = el.overflow;
     }
+    if (el.ocrSource) elementConfig.ocrSource = el.ocrSource;
     if (el.read) {
       elementConfig.read = el.read;
     }
@@ -209,7 +211,8 @@ export function defineScreen(config: {
           ocrRect?: ElementConfig['ocrRect'];
           options?: string[];
           charset?: string;
-          parts?: Array<{ name?: string; x: number; y: number; width: number; height: number; charset?: string }>;
+          ocrSource?: ElementConfig['ocrSource'];
+          parts?: Array<{ name?: string; x: number; y: number; width: number; height: number; charset?: string; ocrSource?: ElementConfig['ocrSource'] }>;
         }>;
       };
       const extra = new Map((manager.elements || []).map((row) => [row.name, row]));
@@ -218,6 +221,7 @@ export function defineScreen(config: {
         if (!row) continue;
         if (!el.ocrRect && row.ocrRect) el.ocrRect = row.ocrRect;
         if (!el.options?.length && row.options?.length) el.options = row.options;
+        if (!el.ocrSource && row.ocrSource) el.ocrSource = row.ocrSource;
         if (!el.charset && row.charset) el.charset = row.charset;
         if (row.parts?.length) {
           const crop = {
@@ -230,6 +234,7 @@ export function defineScreen(config: {
             el.parts = row.parts.map((part) => ({
               name: part.name ?? '',
               charset: part.charset,
+              ocrSource: part.ocrSource,
               ...relativePartRect(part, crop),
             }));
           } else if (el.parts.length === row.parts.length) {
@@ -237,6 +242,7 @@ export function defineScreen(config: {
             el.parts = el.parts.map((configPart, i) => ({
               ...configPart,
               ...relativePartRect(row.parts![i]!, crop),
+              ...(configPart.ocrSource === undefined && row.parts![i]!.ocrSource ? { ocrSource: row.parts![i]!.ocrSource } : {}),
             }));
           }
         }

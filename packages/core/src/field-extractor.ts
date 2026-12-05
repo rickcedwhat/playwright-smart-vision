@@ -1,8 +1,8 @@
 import { VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
-import { OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset } from './utils/ocr.js';
+import { OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
 import * as fs from 'fs/promises';
-import { ElementType } from './types.js';
+import { ElementType, LiveValueUnavailableError } from './types.js';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
@@ -12,7 +12,11 @@ function offsetRect(
   inner: Rect | undefined,
   maxWidth: number,
   maxHeight: number,
+  strict = false,
 ): Rect {
+  if (strict && inner && (!['x','y','width','height'].every(key => Number.isFinite(inner[key as keyof Rect])) || inner.width <= 0 || inner.height <= 0 || base.x + inner.x < 0 || base.y + inner.y < 0 || base.x + inner.x + inner.width > maxWidth || base.y + inner.y + inner.height > maxHeight)) {
+    throw new Error('Live OCR value region extends outside the screenshot or has invalid geometry.');
+  }
   if (!inner) return base;
   const x = Math.max(0, Math.round(base.x + inner.x));
   const y = Math.max(0, Math.round(base.y + inner.y));
@@ -45,7 +49,7 @@ function templateRectAt(match: MatchResult, template: { cols: number; rows: numb
 
 /**
  * Extracts UI element values from filled screens by comparing them to blank templates
- * 
+ *
  * @deprecated Class name is outdated. Functionality remains the same but considers renaming to ElementExtractor.
  */
 export class FieldExtractor {
@@ -131,6 +135,10 @@ export class FieldExtractor {
       throw new Error('Forms not loaded. Call loadForms() first.');
     }
 
+    for (const entry of [config, ...(config.parts || [])]) {
+      if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new Error(`Element "${config.name}": ocrSource must be changes or live.`);
+    }
+
     if (config.customMatcher) {
       return await this.extractWithCustomMatcher(config);
     }
@@ -166,153 +174,163 @@ export class FieldExtractor {
     }
 
     const templateBuffer = await fs.readFile(templatePath);
-    const template = this.visionUtil.toGrayscale(
-      this.visionUtil.loadImage(templateBuffer)
-    );
+    const templateColor = this.visionUtil.loadImage(templateBuffer);
+    const template = this.visionUtil.toGrayscale(templateColor);
+    templateColor.delete();
 
-    const located = await this.locateOnBoth(template, config);
-    const blankRect = located.blankRect;
-    const filledRect = located.filledRect;
+    let releaseLocation: (() => void) | undefined;
+    let filledROI: any;
+    let blankROI: any;
+    try {
+      const located = await this.locateOnBoth(template, config);
+      releaseLocation = located.cleanup;
+      const blankRect = located.blankRect;
+      const filledRect = located.filledRect;
 
-    const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows);
-    if (options.locateOnly) {
-      const parts = (config.parts || []).map((part) => {
-        const loc = offsetRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows);
+      let readRect: Rect;
+        if (config.ocrSource === 'live' && !config.ocrRect && !config.parts?.length) throw new Error(`Element "${config.name}": live OCR requires an explicit ocrRect excluding labels, borders and menu options.`);
+        if ((config.ocrSource === 'live' || config.parts?.some(p => p.ocrSource === 'live')) && located.filledConfidence < 0.7) throw new LiveValueUnavailableError(`Element "${config.name}": live OCR anchor was not located (confidence ${located.filledConfidence.toFixed(3)}).`);
+        readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows, config.ocrSource === 'live');
+      if (options.locateOnly) {
+        const parts = (config.parts || []).map((part) => {
+          const loc = offsetRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows, (part.ocrSource ?? config.ocrSource) === 'live');
+          return {
+            name: part.name,
+            value: '',
+            confidence: located.filledConfidence,
+            location: loc,
+            ocrLocation: loc,
+            isEmpty: true,
+            type: config.type,
+          };
+        });
         return {
-          name: part.name,
+          name: config.name,
           value: '',
           confidence: located.filledConfidence,
-          location: loc,
-          ocrLocation: loc,
+          location: filledRect,
+          ocrLocation: readRect,
+          blankLocation: blankRect,
           isEmpty: true,
           type: config.type,
+          variant: activeVariant,
+          parts: parts.length ? parts : undefined,
         };
-      });
-      template.delete();
-      located.cleanup();
+      }
+      const blankReadRect = offsetRect(blankRect, config.ocrRect, this.blankForm.cols, this.blankForm.rows);
+      filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
+      blankROI = config.ocrSource === 'live' ? filledROI.clone() : this.visionUtil.extractROI(this.blankForm, blankReadRect);
+
+      const threshold = config.animated ? 60 : 80;
+      const minDiffPixels = config.animated ? 5 : 10;
+
+      const comparison = this.visionUtil.compareRegions(
+        filledROI,
+        blankROI,
+        threshold,
+        minDiffPixels
+      );
+
+      if (this.debug) {
+        console.log(`Element "${config.name}" blank match:`, blankRect, located.blankConfidence);
+        console.log(`Element "${config.name}" live match:`, filledRect, located.filledConfidence);
+        console.log(
+          `Field "${config.name}" diff pixels:`,
+          comparison.diffPixelCount,
+          `(${comparison.diffPercentage.toFixed(2)}%)`
+        );
+      }
+
+      let value = '';
+      let isEmpty = !comparison.different;
+      let parts: ElementResult[] | undefined;
+      let traceImage: Buffer | undefined;
+      let traceName: string | undefined;
+      const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
+
+      if (isCheckbox) {
+        if (config.ocrRect) {
+          value = this.visionUtil.checkboxChecked(filledROI) ? 'checked' : 'unchecked';
+        } else {
+          const vsTemplate = this.visionUtil.compareRegions(filledROI, template, threshold, minDiffPixels);
+          value = vsTemplate.different ? 'checked' : 'unchecked';
+        }
+        traceImage = this.visionUtil.matToBuffer(filledROI);
+        traceName = `checkbox:${config.name} → ${value}`;
+        isEmpty = false;
+      } else if (config.animated) {
+        value = comparison.different ? 'visible' : 'hidden';
+        isEmpty = !comparison.different;
+      } else if (config.parts?.length) {
+        const ocrThreshold = options.ocrThreshold ?? 50;
+        parts = [];
+        for (const part of config.parts) {
+          const relative = { x: part.x, y: part.y, width: part.width, height: part.height };
+          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows, (part.ocrSource ?? config.ocrSource) === 'live');
+          const blankPart = offsetRect(blankRect, relative, this.blankForm.cols, this.blankForm.rows);
+          const read = await this.readChangedText(
+            filledPart,
+            blankPart,
+            part.name,
+            config.type,
+            part.charset || config.charset,
+            undefined,
+            ocrThreshold,
+            part.ocrSource ?? config.ocrSource,
+          );
+          parts.push({
+            name: part.name,
+            value: read.value,
+            confidence: located.filledConfidence,
+            location: filledPart,
+            ocrLocation: filledPart,
+            isEmpty: read.isEmpty,
+            type: config.type,
+            traceImage: read.traceImage,
+            traceName: read.traceName,
+          });
+        }
+        value = parts.map((part) => part.value).filter((text) => text.trim()).join(' ');
+        isEmpty = parts.every((part) => part.isEmpty);
+      } else {
+        const ocrThreshold = options.ocrThreshold ?? 50;
+        const read = await this.readChangedText(
+          readRect,
+          blankReadRect,
+          config.name,
+          config.type,
+          config.charset,
+          config.options,
+          ocrThreshold,
+          config.ocrSource,
+        );
+        value = read.value;
+        isEmpty = read.isEmpty;
+        traceImage = read.traceImage;
+        traceName = read.traceName;
+      }
+
+
       return {
         name: config.name,
-        value: '',
+        value,
         confidence: located.filledConfidence,
         location: filledRect,
         ocrLocation: readRect,
         blankLocation: blankRect,
-        isEmpty: true,
+        isEmpty,
         type: config.type,
         variant: activeVariant,
-        parts: parts.length ? parts : undefined,
+        parts,
+        traceImage,
+        traceName,
       };
+    } finally {
+      filledROI?.delete();
+      blankROI?.delete();
+      template.delete();
+      releaseLocation?.();
     }
-    const blankReadRect = offsetRect(blankRect, config.ocrRect, this.blankForm.cols, this.blankForm.rows);
-    const filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
-    const blankROI = this.visionUtil.extractROI(this.blankForm, blankReadRect);
-
-    const threshold = config.animated ? 60 : 80;
-    const minDiffPixels = config.animated ? 5 : 10;
-    
-    const comparison = this.visionUtil.compareRegions(
-      filledROI, 
-      blankROI, 
-      threshold, 
-      minDiffPixels
-    );
-
-    if (this.debug) {
-      console.log(`Element "${config.name}" blank match:`, blankRect, located.blankConfidence);
-      console.log(`Element "${config.name}" live match:`, filledRect, located.filledConfidence);
-      console.log(
-        `Field "${config.name}" diff pixels:`,
-        comparison.diffPixelCount,
-        `(${comparison.diffPercentage.toFixed(2)}%)`
-      );
-    }
-
-    let value = '';
-    let isEmpty = !comparison.different;
-    let parts: ElementResult[] | undefined;
-    let traceImage: Buffer | undefined;
-    let traceName: string | undefined;
-    const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
-
-    if (isCheckbox) {
-      if (config.ocrRect) {
-        value = this.visionUtil.checkboxChecked(filledROI) ? 'checked' : 'unchecked';
-      } else {
-        const vsTemplate = this.visionUtil.compareRegions(filledROI, template, threshold, minDiffPixels);
-        value = vsTemplate.different ? 'checked' : 'unchecked';
-      }
-      traceImage = this.visionUtil.matToBuffer(filledROI);
-      traceName = `checkbox:${config.name} → ${value}`;
-      isEmpty = false;
-    } else if (config.animated) {
-      value = comparison.different ? 'visible' : 'hidden';
-      isEmpty = !comparison.different;
-    } else if (config.parts?.length) {
-      const ocrThreshold = options.ocrThreshold ?? 50;
-      parts = [];
-      for (const part of config.parts) {
-        const relative = { x: part.x, y: part.y, width: part.width, height: part.height };
-        const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows);
-        const blankPart = offsetRect(blankRect, relative, this.blankForm.cols, this.blankForm.rows);
-        const read = await this.readChangedText(
-          filledPart,
-          blankPart,
-          part.name,
-          config.type,
-          part.charset || config.charset,
-          undefined,
-          ocrThreshold,
-        );
-        parts.push({
-          name: part.name,
-          value: read.value,
-          confidence: located.filledConfidence,
-          location: filledPart,
-          ocrLocation: filledPart,
-          isEmpty: read.isEmpty,
-          type: config.type,
-          traceImage: read.traceImage,
-          traceName: read.traceName,
-        });
-      }
-      value = parts.map((part) => part.value).filter((text) => text.trim()).join(' ');
-      isEmpty = parts.every((part) => part.isEmpty);
-    } else {
-      const ocrThreshold = options.ocrThreshold ?? 50;
-      const read = await this.readChangedText(
-        readRect,
-        blankReadRect,
-        config.name,
-        config.type,
-        config.charset,
-        config.options,
-        ocrThreshold,
-      );
-      value = read.value;
-      isEmpty = read.isEmpty;
-      traceImage = read.traceImage;
-      traceName = read.traceName;
-    }
-
-    filledROI.delete();
-    blankROI.delete();
-    template.delete();
-    located.cleanup();
-
-    return {
-      name: config.name,
-      value,
-      confidence: located.filledConfidence,
-      location: filledRect,
-      ocrLocation: readRect,
-      blankLocation: blankRect,
-      isEmpty,
-      type: config.type,
-      variant: activeVariant,
-      parts,
-      traceImage,
-      traceName,
-    };
   }
 
   /**
@@ -379,6 +397,9 @@ export class FieldExtractor {
   }
 
   private labelNeedle(template: any, config: ElementConfig): any {
+    // A detached value region can be anchored to a title above it. In that case
+    // the whole template is stable; a tiny left strip would lose its identity.
+    if (config.ocrRect && (config.ocrRect.y >= template.rows || config.ocrRect.y + config.ocrRect.height <= 0 || config.ocrRect.x >= template.cols)) return template;
     const labelWidth = config.ocrRect?.x;
     if (labelWidth === undefined || labelWidth < 8 || labelWidth >= template.cols) {
       return template;
@@ -399,37 +420,37 @@ export class FieldExtractor {
     charsetPreset: string | undefined,
     options: string[] | undefined,
     ocrThreshold: number,
+    source: OcrSource = 'changes',
   ): Promise<{ value: string; isEmpty: boolean; traceImage: Buffer; traceName: string }> {
     const filledROI = this.visionUtil.extractROI(this.filledForm!, filledRect);
-    const blankROI = this.visionUtil.extractROI(this.blankForm!, blankRect);
-    const ocrImage = this.visionUtil.isolateChangedForOcr(filledROI, blankROI, ocrThreshold);
-    let value = '';
-    let isEmpty = true;
-    let traceImage: Buffer;
-    let traceName: string;
-    if (this.visionUtil.hasEnoughInk(ocrImage, 3)) {
-      const resolvedPreset = charsetPreset ?? resolveOcrCharset(name);
-      const charset = charsetForField(name, type, resolvedPreset);
-      const charsetOpt = charset !== undefined ? { charset } : {};
-      const prep = this.visionUtil.ocrPrepOptions(ocrImage, charsetOpt);
-      const prepared = this.visionUtil.prepareForOcr(ocrImage, prep.scale, { ...prep, ...charsetOpt });
-      const ocrBuffer = this.visionUtil.matToBuffer(prepared);
-      value = pickFromOptions(
-        await this.ocrUtil.extractText(ocrBuffer, charsetOpt),
-        options,
-      );
-      prepared.delete();
-      isEmpty = !value.trim();
-      traceImage = ocrBuffer;
-      traceName = `ocr:${name} → ${value || '(empty)'}`;
-    } else {
-      traceImage = this.visionUtil.matToBuffer(ocrImage);
-      traceName = `ocr:${name} (not sent)`;
+    const blankROI = source === 'live' ? undefined : this.visionUtil.extractROI(this.blankForm!, blankRect);
+    const ocrImage = source === 'live' ? filledROI.clone() : this.visionUtil.isolateChangedForOcr(filledROI, blankROI, ocrThreshold);
+    try {
+      let value = '';
+      let traceImage: Buffer;
+      if (this.visionUtil.hasEnoughInk(ocrImage, 3)) {
+        const resolvedPreset = charsetPreset ?? resolveOcrCharset(name);
+        const charset = charsetForField(name, type, resolvedPreset);
+        const charsetOpt = charset !== undefined ? { charset } : {};
+        const prep = this.visionUtil.ocrPrepOptions(ocrImage, charsetOpt);
+        const prepared = this.visionUtil.prepareForOcr(ocrImage, prep.scale, { ...prep, ...charsetOpt });
+        try {
+          traceImage = this.visionUtil.matToBuffer(prepared);
+          // A uniform/empty crop can become all white during thresholding.
+          // Do not let OCR hallucinate a letter from a blank selected value.
+          if (this.visionUtil.hasEnoughInk(prepared, 3)) {
+            value = pickFromOptions(await this.ocrUtil.extractText(traceImage, charsetOpt), source === 'live' ? undefined : options);
+          }
+        } finally { prepared.delete(); }
+      } else {
+        traceImage = this.visionUtil.matToBuffer(ocrImage);
+      }
+      return { value, isEmpty: !value.trim(), traceImage, traceName: `ocr-${source}:${name} → ${value || '(empty)'}` };
+    } finally {
+      ocrImage.delete();
+      filledROI.delete();
+      blankROI?.delete();
     }
-    ocrImage.delete();
-    filledROI.delete();
-    blankROI.delete();
-    return { value, isEmpty, traceImage, traceName };
   }
 
   /**
@@ -484,7 +505,7 @@ export class FieldExtractor {
     if (!config.customMatcher) {
       throw new Error('customMatcher is required');
     }
-    
+
     if (!config.templatePath) {
       throw new Error(`Element "${config.name}" with customMatcher requires templatePath to locate the element`);
     }
@@ -505,13 +526,13 @@ export class FieldExtractor {
       location: located.filledRect,
       config,
       utils: {
-        createDiffImage: (roi1: any, roi2: any, threshold = 80) => 
+        createDiffImage: (roi1: any, roi2: any, threshold = 80) =>
           this.visionUtil.createDiffImage(roi1, roi2, threshold),
         isolateChangedForOcr: (filled: any, blank: any, threshold = 50) =>
           this.visionUtil.isolateChangedForOcr(filled, blank, threshold),
-        matToBuffer: (mat: any) => 
+        matToBuffer: (mat: any) =>
           this.visionUtil.matToBuffer(mat),
-        compareRegions: (roi1: any, roi2: any, threshold = 80, minDiffPixels = 10) => 
+        compareRegions: (roi1: any, roi2: any, threshold = 80, minDiffPixels = 10) =>
           this.visionUtil.compareRegions(roi1, roi2, threshold, minDiffPixels),
       },
     };

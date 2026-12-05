@@ -528,3 +528,61 @@ MIT
 ## Related Projects
 
 Part of the [@rickcedwhat/playwright-smart-*](https://github.com/rickcedwhat) suite for advanced Playwright testing scenarios.
+
+### Assert a canvas dropdown's selected value
+
+Locating a control, reading its value, and choosing an option are separate jobs.
+For a dropdown whose reference already contains a default selection, use
+`ocrSource: 'live'` in its canonical `first-pass.json` element. This reads the
+**whole current value region**, rather than only ink that changed against
+`blank.png`. The existing default, `ocrSource: 'changes'`, remains useful for
+empty-reference text fields.
+
+```json
+{
+  "name": "contactMethod",
+  "type": "dropdown",
+  "boxIds": [17],
+  "ocrSource": "live",
+  "ocrRect": { "x": 160, "y": 458, "width": 81, "height": 17 }
+}
+```
+
+These example numbers are illustrative: derive your box ID and rectangle from
+**your own capture and boxes**. Here box 17 is a stable, unique form-title anchor,
+and `ocrRect` points to the selected text relative to that anchor. The value
+rectangle may lie outside the template crop, provided it stays inside the
+screenshot. A stable label can also serve as the anchor. Keep borders, arrows,
+labels and the option list outside the value rectangle. Apply preserves this
+configuration; Template Manager's **Read text → OCR image → Current value
+region** setting exposes it and previews the value region from the reference.
+
+```js
+await form.element('contactMethod').click();
+await menu.element('phoneOption').click(); // A named visual menu option.
+await form.element('contactMethod').toHaveValue('phone');
+```
+
+Live-value assertions take a fresh screenshot even when a different screen
+object or direct page input changed the control. They return raw OCR text:
+`options` does not snap partial/unknown text to a guessed choice in this mode.
+Empty, missing-anchor and out-of-bounds regions cannot establish a selected
+nonempty value. Assertion traces include the exact OCR crop.
+
+Check the assertion with a negative control: deliberately select `email` and
+confirm that the expected `phone` assertion fails. A page-wide `getByText('phone')`
+can find a label or menu option elsewhere and does not establish selection.
+Whole-control variants dominated by unchanged background can likewise be a poor
+way to distinguish small selected text.
+
+`selectOption(value)` currently implements click → type → Enter. It suits some
+keyboard-driven controls; mouse-only menus still need explicit visual option
+clicks followed by the selected-value assertion above. Automatic retries across
+different selection mechanisms are not provided. Future keyboard, visual-menu
+and app-specific strategies should be explicit and verify their result.
+
+For other stateful controls, capture the appearances required by the recorded
+behavior. For example, author one Save element with disabled, enabled and loading
+variants, then assert disabled → edit → enabled → click → loading → disabled.
+Do not replace behavior assertions with image-presence checks just to obtain a
+passing run.

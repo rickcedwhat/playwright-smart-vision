@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import type { Charset } from '../utils/ocr.js';
+import type { Charset, OcrSource } from '../utils/ocr.js';
 import {
   cellRunsToRects,
   evenHorizontalSlices,
@@ -53,6 +53,7 @@ export interface FirstPassPart {
   swaps?: Record<string, string | string[]>;
   overflow?: string;
   read?: string;
+  ocrSource?: OcrSource;
 }
 
 export interface FirstPassElement extends AuthoringRefinements {
@@ -68,6 +69,7 @@ export interface FirstPassElement extends AuthoringRefinements {
   overflow?: string;
   /** How to read the value: `ocr` (default) or `clipboard`. */
   read?: string;
+  ocrSource?: OcrSource;
   options?: string[];
   /** If true and labelIds is empty, grow the crop left (legacy). Default is box-only. */
   includeLabel?: boolean;
@@ -117,6 +119,7 @@ export interface AppliedElement {
   swaps?: Record<string, string | string[]>;
   overflow?: string;
   read?: string;
+  ocrSource?: OcrSource;
   options?: string[];
   section?: string;
   ocrRect?: { x: number; y: number; width: number; height: number };
@@ -131,6 +134,7 @@ export interface AppliedElement {
     swaps?: Record<string, string | string[]>;
     overflow?: string;
     read?: string;
+  ocrSource?: OcrSource;
   }>;
 }
 
@@ -266,11 +270,13 @@ function resolveParts(
     const swaps = part.swaps ?? prev?.swaps;
     const overflow = part.overflow ?? prev?.overflow;
     const read = part.read ?? prev?.read;
+    const ocrSource = part.ocrSource ?? prev?.ocrSource;
     if (type) row.type = type;
     if (charset) row.charset = charset;
     if (swaps) row.swaps = swaps;
     if (overflow) row.overflow = overflow;
     if (read) row.read = read;
+    if (ocrSource) row.ocrSource = ocrSource;
     out.push(row);
   }
   return out;
@@ -332,8 +338,9 @@ function validateReady(ready: AuthoringReady | undefined, names: string[]): void
   const required = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready && Array.isArray(ready.any) ? ready.any : [];
   if (!required.length || required.some(name => typeof name !== 'string' || !names.includes(name))) throw new Error('ready must reference existing element names (string, array, or { any: [...] }).');
 }
-function validateReadOptions(record: { type?: unknown; charset?: unknown; swaps?: unknown; read?: unknown; overflow?: unknown; options?: unknown }, label: string): void {
+function validateReadOptions(record: { type?: unknown; charset?: unknown; swaps?: unknown; read?: unknown; ocrSource?: unknown; overflow?: unknown; options?: unknown }, label: string): void {
   if (record.type !== undefined && (typeof record.type !== 'string' || !record.type)) throw new Error(`${label}.type must be a nonempty string.`);
+  if (record.ocrSource !== undefined && !['changes', 'live'].includes(record.ocrSource as string)) throw new Error(`${label}.ocrSource must be changes or live.`);
   if (record.read !== undefined && !['ocr', 'clipboard'].includes(record.read as string)) throw new Error(`${label}.read must be ocr or clipboard.`);
   if (record.overflow !== undefined && !['none', 'left', 'right', 'start', 'end', 'both'].includes(record.overflow as string)) throw new Error(`${label}.overflow is invalid.`);
   if (record.options !== undefined && (!Array.isArray(record.options) || record.options.some(value => typeof value !== 'string'))) throw new Error(`${label}.options must be an array of strings.`);
@@ -488,6 +495,7 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
         name: m.name,
         ...(m.type ? { type: m.type } : {}),
         ...(m.read ? { read: m.read } : {}),
+        ...(m.ocrSource ? { ocrSource: m.ocrSource } : {}),
         ...(m.charset ? { charset: m.charset } : {}),
         ...(m.swaps ? { swaps: m.swaps } : {}),
         ...(m.overflow ? { overflow: m.overflow } : {}),
@@ -576,10 +584,12 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
     const swaps = pickOption(el.swaps, prev?.swaps);
     const overflow = pickOption(el.overflow, prev?.overflow);
     const read = pickOption(el.read, prev?.read);
+    const ocrSource = pickOption(el.ocrSource, prev?.ocrSource);
     if (charset) applied.charset = charset;
     if (swaps) applied.swaps = swaps;
     if (overflow) applied.overflow = overflow;
     if (read) applied.read = read;
+    if (ocrSource) applied.ocrSource = ocrSource;
     const choices = pickOption(el.options, prev?.options);
     if (choices?.length) applied.options = choices;
     if (el.section) applied.section = sectionFile.get(el.section) || el.section;
