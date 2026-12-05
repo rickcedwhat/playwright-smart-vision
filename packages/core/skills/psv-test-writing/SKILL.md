@@ -55,8 +55,9 @@ For a mouse-driven dropdown with a known menu region, use
 The rectangle is relative to the top left of the matched value region (or the
 template bounds if no value region exists). Include the menu rows and exclude
 the control itself and unrelated labels. The recipe opens the control, clicks
-only a unique text match inside the region, and verifies the actual selected
-value. Configure a bounded live OCR value region for this verification.
+only a unique text match inside the region on the first capture, and verifies the actual selected
+value. Explicit recipes require a bounded live OCR value region and do not
+use clipboard reads for verification.
 Use `Strategies.SelectOption.keyboard()` for controls that support typing and
 Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe

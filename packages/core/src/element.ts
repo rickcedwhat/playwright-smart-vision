@@ -549,17 +549,23 @@ export class ScreenElement {
       const strategy = options?.strategy ?? getSelectOptionStrategy(page, this.live?.actionStrategies?.());
       await this.ensureLocated(options?.timeout);
       const rect = this.result.ocrLocation ?? this.result.location;
+      if (strategy) {
+        const match = this.resolvedMatch();
+        if (match.ocrSource !== 'live' || match.read === 'clipboard' || !this.result.ocrLocation) {
+          throw new Error(`Element "${this.label}" needs a bounded live OCR value region for verified selection.`);
+        }
+      }
       try {
-        await this.withOverlay(() => (strategy ?? Strategies.SelectOption.keyboard()).select({
+        await (strategy ?? Strategies.SelectOption.keyboard()).select({
           page,
           rect,
           value,
-          open: () => this.clickRect(rect),
+          open: async () => { await this.withOverlay(() => this.clickRect(rect)); },
           findText: query => {
             if (!this.live?.getAllByText) throw new Error('Visual menu selection requires a live screen.');
             return this.live.getAllByText(query);
           },
-        }));
+        });
       } finally {
         this.live?.markDirty();
       }
