@@ -29,6 +29,8 @@ Explicit part geometry uses authoring `rect` relative to the parent crop; a part
 
 `variants` maps appearance names to `{ "filename": "state.png" }` inside templates/. Capture real disabled/enabled/loading or other legitimate appearances. Keep the sources and reference images; do not add a variant to bless an unconfirmed product defect. Section-parent variants belong on the section; nested part variants are unsupported.
 
-Omitted refinements preserve supported existing runtime edits on an unchanged layout; explicit values take precedence and null clears inherited refinements. This covers readiness, variants, OCR regions, charset, swaps, read and overflow. Generated authoring metadata records geometry baselines; do not hand-edit it or use a sidecar to restore discarded options after Apply.
+Omitted refinements preserve supported existing runtime edits on an unchanged layout; explicit values take precedence. In `first-pass.json`, `null` supports clearing `ready` and `variants`, or requesting generated geometry for `ocrRect` and a part's `rect`.
+
+Do not set `read`, `charset`, `swaps`, `overflow` or `ocrSource` to `null` in `first-pass.json`; validation rejects those values. On an already applied screen, clear these options with `patchElementOptions()` or `patchPartOptions()`, passing `null` for each option to remove (for example, `{ read: null, charset: null }`). These APIs delete the properties from both the canonical first-pass and runtime definitions. Generated authoring metadata records geometry baselines; do not hand-edit it or use a sidecar to restore discarded options after Apply.
 
 Use validateScreenAuthoring() before Apply, then Apply twice and inspect preservation. Relative layout changes with retained refinements can require explicit reviewed confirmation; translation alone is supported. A confirmation does not validate product intent or the correctness of matching state images.

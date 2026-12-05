@@ -20,6 +20,8 @@ Reviewer-owned negative controls copied each frozen submission, omitted only the
 
 Both consumers included the same Intent dependency to hold tool availability and lockfiles constant. The plain agent used direct file reads; a plain consumer does not otherwise require Intent. These samples demonstrate usable installed guidance, not that either route causes better authoring. The evaluated tarball's recorded hash identifies the exact input; a later README pointer was added after preparation, without changing the skills or runtime source.
 
+After these trials, review identified an overbroad null-clearing statement in the authoring reference. The packaged reference now distinguishes supported first-pass JSON nulls from patch-API clearing. Historical inputs/results are preserved; the agent trials were not rerun for this documentation correction.
+
 ## What is shared
 
 `packages/core/skills/` contains three focused skills: test writing, canonical authoring, and debugging/maintenance. The authoring skill directly links its packaged first-pass reference. Both routes read the same installed files; Intent normalizes relative reference links in loaded output.
