@@ -21,6 +21,8 @@ test('only three intended assertion failures qualify; green, timeout and unrelat
  const control={id:'wrong-selection',requirementId:'ada-contact',description:'select email',errorIncludes:['Expected phone','Actual email']};
  assert.equal(assessControl(evaluation,[report,report,report],control).rejectedAsExpected,true);
  assert.equal(assessControl(evaluation,[{...report,errors:[{message:'global teardown failed'}]},report,report],control).rejectedAsExpected,false);
+ const mixedErrors=structuredClone(report);mixedErrors.suites[0].specs[0].tests[0].results[0].errors.push({message:'teardown crashed'});
+ assert.equal(assessControl(evaluation,[mixedErrors,report,report],control).rejectedAsExpected,false);
  const interrupted=structuredClone(report);interrupted.suites[0].specs[0].tests[0].results.push({status:'timedOut',errors:[]});
  assert.equal(assessControl(evaluation,[interrupted,report,report],control).rejectedAsExpected,false);
  assert.equal(assessControl(evaluation,[report,null,report],control).rejectedAsExpected,false);

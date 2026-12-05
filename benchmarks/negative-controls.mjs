@@ -34,12 +34,12 @@ export function assessControl(evaluation,reports,control) {
     const walk=(suites,parent=[])=>{for(const suite of suites||[]) {
       for(const spec of suite.specs||[]) for(const test of spec.tests||[]) for(const result of test.results||[]) {
         if (!['passed','failed'].includes(result.status)) invalidResult=true;
-        if(result.status==='failed') failures.push({title:[...parent,suite.title,spec.title].filter(Boolean).join(' > '),messages:(result.errors||[]).map(error=>error.message||'').join('\n').replace(/\x1b\[[0-9;]*m/g,'')});
+        if(result.status==='failed') failures.push({errorCount:(result.errors||[]).length,title:[...parent,suite.title,spec.title].filter(Boolean).join(' > '),messages:(result.errors||[]).map(error=>error.message||'').join('\n').replace(/\x1b\[[0-9;]*m/g,'')});
       }
       walk(suite.suites,[...parent,suite.title]);
     }};
     walk(reports[index]?.suites);
-    const intended=failures.length>0&&!invalidResult&&!(reports[index]?.errors||[]).length&&!(reports[index]?.stats?.skipped)&&failures.every(f=>(!control.testTitle||f.title.includes(control.testTitle))&&control.errorIncludes.every(text=>f.messages.includes(text)));
+    const intended=failures.length>0&&!invalidResult&&!(reports[index]?.errors||[]).length&&!(reports[index]?.stats?.skipped)&&failures.every(f=>f.errorCount===1&&(!control.testTitle||f.title.includes(control.testTitle))&&control.errorIncludes.every(text=>f.messages.includes(text)));
     return {run:run.run,outcome:run.passed?'wrong-state-passed':run.exitCode===1&&!run.error&&intended?'rejected-as-expected':'unrelated-or-incomplete-failure',failures};
   });
   const validAssets=!(evaluation.errors||[]).length&&evaluation.screens?.length>0&&evaluation.screens.every(screen=>screen.valid&&screen.roundtrip);

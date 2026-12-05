@@ -9,3 +9,9 @@ The failure screenshot visibly contains Save. A post-run probe of the saved OCR 
 The output demonstrates that the merged safe-Apply work (#153) supports real newly authored assets without restoration sidecars. It does not prove full recording coverage, robustness across themes/apps, or a working maintenance pass.
 
 Before the next loop, improve state-variant guidance, give the agent an explicit deadline/progressive-reporting requirement, and make user-question handoff workable. Keep assisted recovery distinct from this unassisted baseline. Track the OCR failure in #156 and use #143 for versioned authoring guidance; maintenance (#147) remains gated on a successful creation pass. Interactive ACP mode with subscription auth and server-backed review feedback (#150) are still unproven/deferred.
+
+## Acceptance-contract regression evidence (#160)
+
+`acceptance-contract-local-controls.json` records no-agent replays of the frozen dropdown-creation submission, rather than new authoring attempts. The correct suite passed 3/3, but its missing coverage manifest kept the new acceptance status incomplete. Leaving email selected rejected 3/3 at the expected-phone assertion. Entering an incorrect Ada phone area still passed 3/3 because the old suite did not assert it. That deliberately retained false positive demonstrates why execution success is separate from coverage approval.
+
+The exact independent mutations are in `benchmarks/controls/crm-previous-submission/`. Full prepared tasks, positive/negative jobs and the interim reviewer report are archived locally under `artifacts/harbor-benchmark/acceptance-contract-001/`. This evidence is distinct from the subsequent fresh contract-based creation trial; neither is Cedrick's coverage approval.
