@@ -2,11 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { configure } from '../src/configure.js';
+import { addScreenHandler } from '../src/screen-handler.js';
 import { ensureOcrRuntime } from '../src/screen.js';
 import { getOCRUtil, cleanupOCR } from '../src/utils/ocr.js';
 import { FieldExtractor } from '../src/field-extractor.js';
 import { ScreenResult } from '../src/screen-result.js';
-import { ElementType, type ElementConfig } from '../src/types.js';
+import { ValueReadConfigurationError, ElementType, type ElementConfig } from '../src/types.js';
 
 // Evaluator-owned canvas fixture. Runtime assertions only receive screenshots.
 async function draw(page: Page, value: string, x = 60, y = 40, disabled = false, title = 'Customer Preferences') {
@@ -59,13 +61,37 @@ test('live value reads defaults and changed selections, rejecting other labels a
     await expect(invalid({ocrRect:{x:2000,y:0,width:80,height:20}}).toHaveValue('email',{timeout:0})).rejects.toThrow(/outside the screenshot/);
     await draw(page,'email',220,180);
     await result.refresh();
+    const clipboard=ScreenResult.bind(page,extractor,{name:'clipboard',blankScreenPath:blank,elementConfigs:[{...config,read:'clipboard',ocrRect:undefined}]},root);
+    await expect(clipboard.refresh()).resolves.toBeUndefined();
+    await expect(invalid({animated:true}).toHaveValue('email',{timeout:0})).rejects.toThrow(/animated presence detection cannot use live OCR/);
+    const aggregate=ScreenResult.bind(page,extractor,{name:'parts',blankScreenPath:blank,elementConfigs:[{...config,ocrSource:'changes',parts:[{name:'choice',x:14,y:82,width:130,height:22,ocrSource:'live'}]}]},root);
+    await aggregate.element('contactMethod').toHaveValue('email');
+    await draw(page,'phone',220,180);
+    await expect(aggregate.element('contactMethod').toHaveValue('email',{timeout:0})).rejects.toThrow(/Actual: "phone"/);
+    await draw(page,'email',220,180);
+    await result.refresh();
     const parts=await extractor.extractElement({...config,ocrSource:'changes',parts:[{name:'selected',x:14,y:82,width:130,height:22,ocrSource:'live'}]},{locateOnly:true});
     expect(parts.parts?.[0]?.location.width).toBe(130);
+    expect(parts.ocrLocation).toMatchObject({width:130,height:22});
     await draw(page,'email',220,180,false,'Different window');
     await field.toBeHidden({timeout:2000});
+    const hiddenShot=path.join(root,'hidden.png');await page.screenshot({path:hiddenShot});await extractor.loadForms(blank,hiddenShot);
+    const overlay=await extractor.extractElements([{...config,ocrRect:undefined},{...config,name:'other',ocrRect:{x:9000,y:0,width:40,height:20}}],{locateOnly:true});
+    expect(overlay.elements).toHaveLength(2);expect(overlay.elements[0]!.ocrLocation).toBeUndefined();expect(overlay.elements[1]!.ocrLocation).toBeUndefined();expect(overlay.elements[0]!.confidence).toBeLessThan(0.7);
+    await expect(extractor.extractElement({...config,ocrSource:'live',ocrRect:undefined,parts:[{name:'choice',x:14,y:82,width:130,height:22,ocrSource:'changes'}]})).resolves.toHaveProperty('parts');
+    await expect(extractor.extractElement({...config,ocrSource:'changes',parts:[{name:'choice',x:14,y:82,width:130,height:22,ocrSource:'live'}]})).rejects.toThrow(/anchor was not located/);
     await expect(field.toHaveValue('email',{timeout:0})).rejects.toThrow(/anchor was not located/);
     const appears=(async()=>{await new Promise(r=>setTimeout(r,250));await draw(page,'email',220,180);})();
     await field.toHaveValue('email',{timeout:3000});
     await appears;
+    // A handler callback may refresh the same extractor; capture must not hold
+    // its frame queue while dispatching that callback.
+    const handlerDir=path.join(root,'handler');fs.mkdirSync(path.join(handlerDir,'templates'),{recursive:true});
+    fs.copyFileSync(blank,path.join(handlerDir,'blank.png'));fs.copyFileSync(template,path.join(handlerDir,'templates/title.png'));
+    fs.writeFileSync(path.join(handlerDir,'index.json'),JSON.stringify({elements:[{name:'contactMethod',filename:'title.png',type:'dropdown',ocrSource:'live',ocrRect:config.ocrRect}]}));
+    await configure({storage:{root}});let handled=0;
+    const remove=addScreenHandler('handler',async matched=>{handled++;await matched.element('contactMethod').toHaveValue('email');},{times:1,noWaitAfter:true});
+    try {await field.toHaveValue('email');expect(handled).toBe(1);} finally {remove();}
+
   } finally {extractor.cleanup();await cleanupOCR();fs.rmSync(root,{recursive:true,force:true});}
 });

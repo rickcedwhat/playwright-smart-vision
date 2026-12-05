@@ -69,12 +69,14 @@ function syncInspectorProperties() {
   const parentSource = selectedPartName ? catalogElement(pinnedKey)?.ocrSource : null;
   $('popOcrSource').options[0].textContent = 'default (' + (parentSource === 'live' ? 'current value' : 'changed ink') + ')';
   const source = $('popOcrSource').value || parentSource || 'changes';
-  $('ocrSourcePreview').hidden = clipboard || source !== 'live';
   const element = catalogElement(pinnedKey);
-  if (!clipboard && source === 'live' && element) drawSourceRect($('ocrValueCanvas'), clickTargetRect(element, selectedPartName), 280, []);
+  const selectedPart = selectedPartName ? element?.parts?.find(p => p.name === selectedPartName) : null;
+  const hasRegion = !!selectedPart || !!element?.ocrRect;
+  $('ocrSourcePreview').hidden = clipboard || source !== 'live' || !hasRegion;
+  if (!clipboard && source === 'live' && hasRegion && element) drawSourceRect($('ocrValueCanvas'), clickTargetRect(element, selectedPartName), 280, []);
   $('readHelp').textContent = clipboard
     ? 'Reads through the clipboard. The test page needs clipboard permissions; OCR settings are not used.'
-    : source === 'live' ? 'Reads all text inside the current value region, including unchanged defaults. Exclude labels, arrows and borders; use a stable template anchor. Choices are not guessed.' : 'Reads changed ink against the reference screenshot. Use Current value region for selected dropdown values.';
+    : source === 'live' && !hasRegion && element?.parts?.length ? 'Reads configured parts. Select a part to preview its value region.' : source === 'live' && !hasRegion ? 'Current value reading needs an explicit value region. Add ocrRect or select an authored part; the template is only an anchor.' : source === 'live' ? 'Reads all text inside the current value region, including unchanged defaults. Exclude labels, arrows and borders; use a stable template anchor. Choices are not guessed.' : 'Reads changed ink against the reference screenshot. Use Current value region for selected dropdown values.';
   $('ocrCorrections').hidden = clipboard;
 }
 

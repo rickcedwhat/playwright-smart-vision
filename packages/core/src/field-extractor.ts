@@ -2,10 +2,17 @@ import { VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
 import { OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
 import * as fs from 'fs/promises';
-import { ElementType, LiveValueUnavailableError } from './types.js';
+import { ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from './types.js';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
+
+function boundedValueRect(base: Rect, inner: Rect, width: number, height: number): boolean {
+  if (!['x','y','width','height'].every(key => Number.isFinite(inner[key as keyof Rect]))) return false;
+  const x = Math.round(base.x + inner.x), y = Math.round(base.y + inner.y);
+  const w = Math.round(inner.width), h = Math.round(inner.height);
+  return w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= width && y + h <= height;
+}
 
 function offsetRect(
   base: Rect,
@@ -14,8 +21,8 @@ function offsetRect(
   maxHeight: number,
   strict = false,
 ): Rect {
-  if (strict && inner && (!['x','y','width','height'].every(key => Number.isFinite(inner[key as keyof Rect])) || inner.width <= 0 || inner.height <= 0 || base.x + inner.x < 0 || base.y + inner.y < 0 || base.x + inner.x + inner.width > maxWidth || base.y + inner.y + inner.height > maxHeight)) {
-    throw new Error('Live OCR value region extends outside the screenshot or has invalid geometry.');
+  if (strict && inner && !boundedValueRect(base, inner, maxWidth, maxHeight)) {
+    throw new ValueReadConfigurationError('Live OCR value region extends outside the screenshot or has invalid geometry.');
   }
   if (!inner) return base;
   const x = Math.max(0, Math.round(base.x + inner.x));
@@ -135,8 +142,8 @@ export class FieldExtractor {
       throw new Error('Forms not loaded. Call loadForms() first.');
     }
 
-    for (const entry of [config, ...(config.parts || [])]) {
-      if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new Error(`Element "${config.name}": ocrSource must be changes or live.`);
+    if (!options.locateOnly) for (const entry of [config, ...(config.parts || [])]) {
+      if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new ValueReadConfigurationError(`Element "${config.name}": ocrSource must be changes or live.`);
     }
 
     if (config.customMatcher) {
@@ -187,39 +194,41 @@ export class FieldExtractor {
       const blankRect = located.blankRect;
       const filledRect = located.filledRect;
 
-      let readRect: Rect;
-        if (config.ocrSource === 'live' && !config.ocrRect && !config.parts?.length) throw new Error(`Element "${config.name}": live OCR requires an explicit ocrRect excluding labels, borders and menu options.`);
-        if ((config.ocrSource === 'live' || config.parts?.some(p => p.ocrSource === 'live')) && located.filledConfidence < 0.7) throw new LiveValueUnavailableError(`Element "${config.name}": live OCR anchor was not located (confidence ${located.filledConfidence.toFixed(3)}).`);
-        readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows, config.ocrSource === 'live');
+      const source = config.read === 'clipboard' ? 'changes' : config.ocrSource;
+      const partSource = (part: NonNullable<ElementConfig['parts']>[number]) =>
+        (part.read ?? config.read) === 'clipboard' ? 'changes' : part.ocrSource ?? config.ocrSource;
       if (options.locateOnly) {
-        const parts = (config.parts || []).map((part) => {
-          const loc = offsetRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows, (part.ocrSource ?? config.ocrSource) === 'live');
-          return {
-            name: part.name,
-            value: '',
-            confidence: located.filledConfidence,
-            location: loc,
-            ocrLocation: loc,
-            isEmpty: true,
-            type: config.type,
-          };
+        // An overlay needs locations even when a value cannot be read. Reading
+        // validation and anchor-confidence gates belong below this branch.
+        const validRegion = config.ocrRect && boundedValueRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows);
+        const readLocation = validRegion ? offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows) : undefined;
+        const parts = (config.parts || []).map(part => {
+          const validPart = boundedValueRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows);
+          const loc = validPart ? offsetRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows) : {x:0,y:0,width:0,height:0};
+          return { name: part.name, value: '', confidence: validPart ? located.filledConfidence : 0,
+            location: loc, ...(validPart ? {ocrLocation:loc} : {}), isEmpty: true, type: config.type };
         });
-        return {
-          name: config.name,
-          value: '',
-          confidence: located.filledConfidence,
-          location: filledRect,
-          ocrLocation: readRect,
-          blankLocation: blankRect,
-          isEmpty: true,
-          type: config.type,
-          variant: activeVariant,
-          parts: parts.length ? parts : undefined,
-        };
+        return { name: config.name, value: '', confidence: located.filledConfidence,
+          location: filledRect, ...(readLocation ? {ocrLocation:readLocation} : {}), blankLocation: blankRect, isEmpty: true, type: config.type,
+          variant: activeVariant, parts: parts.length ? parts : undefined };
       }
+      const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
+      const hasLive = config.parts?.length
+        ? config.parts.some(part => partSource(part) === 'live') : source === 'live';
+      if (config.animated && (source === 'live' || config.parts?.some(part => partSource(part) === 'live'))) {
+        throw new ValueReadConfigurationError(`Element "${config.name}": animated presence detection cannot use live OCR. Use changes or disable animated.`);
+      }
+      if (!isCheckbox && source === 'live' && !config.ocrRect && !config.parts?.length) {
+        throw new ValueReadConfigurationError(`Element "${config.name}": live OCR requires an explicit ocrRect excluding labels, borders and menu options.`);
+      }
+      if (!isCheckbox && hasLive && located.filledConfidence < 0.7) {
+        throw new LiveValueUnavailableError(`Element "${config.name}": live OCR anchor was not located (confidence ${located.filledConfidence.toFixed(3)}).`);
+      }
+      const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
+        !config.parts?.length && !isCheckbox && source === 'live');
       const blankReadRect = offsetRect(blankRect, config.ocrRect, this.blankForm.cols, this.blankForm.rows);
       filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
-      blankROI = config.ocrSource === 'live' ? filledROI.clone() : this.visionUtil.extractROI(this.blankForm, blankReadRect);
+      blankROI = source === 'live' && !config.parts?.length ? filledROI.clone() : this.visionUtil.extractROI(this.blankForm, blankReadRect);
 
       const threshold = config.animated ? 60 : 80;
       const minDiffPixels = config.animated ? 5 : 10;
@@ -246,8 +255,6 @@ export class FieldExtractor {
       let parts: ElementResult[] | undefined;
       let traceImage: Buffer | undefined;
       let traceName: string | undefined;
-      const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
-
       if (isCheckbox) {
         if (config.ocrRect) {
           value = this.visionUtil.checkboxChecked(filledROI) ? 'checked' : 'unchecked';
@@ -266,7 +273,7 @@ export class FieldExtractor {
         parts = [];
         for (const part of config.parts) {
           const relative = { x: part.x, y: part.y, width: part.width, height: part.height };
-          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows, (part.ocrSource ?? config.ocrSource) === 'live');
+          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows, partSource(part) === 'live');
           const blankPart = offsetRect(blankRect, relative, this.blankForm.cols, this.blankForm.rows);
           const read = await this.readChangedText(
             filledPart,
@@ -276,7 +283,7 @@ export class FieldExtractor {
             part.charset || config.charset,
             undefined,
             ocrThreshold,
-            part.ocrSource ?? config.ocrSource,
+            partSource(part),
           );
           parts.push({
             name: part.name,
@@ -302,7 +309,7 @@ export class FieldExtractor {
           config.charset,
           config.options,
           ocrThreshold,
-          config.ocrSource,
+          source,
         );
         value = read.value;
         isEmpty = read.isEmpty;

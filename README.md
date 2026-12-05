@@ -588,3 +588,10 @@ behavior. For example, author one Save element with disabled, enabled and loadin
 variants, then assert disabled → edit → enabled → click → loading → disabled.
 Do not replace behavior assertions with image-presence checks just to obtain a
 passing run.
+
+Hidden-state waits update locator observations without publishing a partial value
+comparison. `count()` and `allElements()` describe the last complete extraction
+(initially empty); call `refresh()` when you need a new complete value snapshot.
+A missing live anchor is unreadable rather than an empty value. Animated presence
+detection and live OCR are separate modes and cannot be combined; clipboard
+reads ignore the OCR image-source setting.

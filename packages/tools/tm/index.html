@@ -1595,7 +1595,9 @@ document.getElementById('popSaveOpts').addEventListener('click', async () => {
         })()
       : (charsetSel || null);
     const read = document.getElementById('popRead').value || null;
-    const ocrSource = document.getElementById('popOcrSource').value || null;
+    const parentRead = part ? catalogElement(pinnedKey)?.read : null;
+    const effectiveRead = read || parentRead || projectDefaults.read || 'ocr';
+    const ocrSource = effectiveRead === 'clipboard' ? null : document.getElementById('popOcrSource').value || null;
     const overflow = document.getElementById('popOverflow').value || null;
     const swaps = elSwapToObj(document.getElementById('popSwaps'));
     const out = await api('/api/element-options?name=' + encodeURIComponent(state.name), {

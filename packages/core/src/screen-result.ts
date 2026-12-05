@@ -1,3 +1,6 @@
+import { ValueReadConfigurationError } from './types.js';
+import { withExtractorFrame } from './extractor-queue.js';
+import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
@@ -26,6 +29,8 @@ export type ScreenExtractor = {
     emptyFields: number;
   }>;
 };
+
+type CapturedFrame = { sequence: number; revision: number };
 
 export type ScreenHost = {
   extractor: ScreenExtractor;
@@ -57,12 +62,27 @@ async function extractComparison(
   };
 }
 
+function extractionConfigs(host: ScreenHost): ElementConfig[] {
+  const globalRead = getOcrStrategy()?.read;
+  return host.screen.elementConfigs.map(config => ({ ...config,
+    read: host.initRead ?? config.read ?? globalRead,
+    ...(config.parts && { parts: config.parts.map(part => ({ ...part,
+      read: part.read ?? host.initRead ?? config.read ?? globalRead })) }),
+  }));
+}
+
 /**
  * Playwright-style screen result wrapper
  * Provides chainable access to elements with assertions
  */
 export class ScreenResult {
   private dirty = false;
+  private revision = 0;
+  private nextFrame = 0;
+  private completedFrame = 0;
+  private refreshing: Promise<void> | undefined;
+  // Locator-only observations never replace a completed value comparison.
+  private locationOverrides = new Map<string, {result:ElementResult; frame:number}>();
 
   constructor(
     private comparison: ScreenComparison,
@@ -75,8 +95,10 @@ export class ScreenResult {
    * Used by screen handler dispatch — avoids an extra screenshot round-trip.
    */
   static async fromShot(shot: string, page: Page, host: ScreenHost): Promise<ScreenResult> {
-    await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-    const comparison = await extractComparison(host.extractor, host.screen.elementConfigs);
+    const comparison = await withExtractorFrame(host.extractor, async () => {
+      await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+      return extractComparison(host.extractor, extractionConfigs(host));
+    });
     return new ScreenResult(comparison, page, host);
   }
 
@@ -110,7 +132,7 @@ export class ScreenResult {
    * Returns a ScreenElement with chainable assertions
    */
   element(name: string): ScreenElement {
-    const found = this.comparison.elements.find(e => e.name === name);
+    const found = this.elementResult(name);
     if (found) {
       return new ScreenElement(found, this.page, this.host ? this : undefined);
     }
@@ -129,7 +151,7 @@ export class ScreenResult {
   }
 
   elementResult(name: string, partName?: string): ElementResult | undefined {
-    const found = this.comparison.elements.find(e => e.name === name);
+    const found = this.locationOverrides.get(name)?.result ?? this.comparison.elements.find(e => e.name === name);
     if (!found) return undefined;
     if (!partName) return found;
     return found.parts?.find(part => part.name === partName);
@@ -148,19 +170,25 @@ export class ScreenResult {
     if (swaps) match.swaps = swaps;
     if (overflow) match.overflow = overflow;
     if (read) match.read = read;
-    const ocrSource = part?.ocrSource ?? config.ocrSource;
+    const ocrSource = read === 'clipboard' ? 'changes' : partName
+      ? part?.ocrSource ?? config.ocrSource
+      : config.parts?.length ? (config.parts.some(p =>
+        (p.read ?? this.host?.initRead ?? config.read ?? strategy?.read) !== 'clipboard'
+        && (p.ocrSource ?? config.ocrSource) === 'live') ? 'live' : 'changes')
+      : config.ocrSource;
     if (ocrSource) match.ocrSource = ocrSource;
     return match;
   }
 
   markDirty(): void {
     this.dirty = true;
+    this.revision++;
   }
 
   async ensureFresh(): Promise<void> {
     if (!this.host || !this.page) return;
     if (!this.dirty && this.comparison.elements.length) return;
-    await this.refresh();
+    do { await this.refresh(); } while (this.dirty);
   }
 
   /**
@@ -217,27 +245,29 @@ export class ScreenResult {
       );
     }
 
-    fs.mkdirSync(this.host.shotDir, { recursive: true });
-    const shot = path.join(this.host.shotDir, `${this.host.screen.name}-live.png`);
     const deadline = Date.now() + timeout;
     let bestName = names[0];
     let bestConf = 0;
 
     while (Date.now() < deadline) {
       try {
-        await this.captureLive(shot);
-        for (const { name, config } of entries) {
-          const located = await this.host.extractor.locateOnScreenshot(shot, config);
-          const conf = located.confidence ?? 0;
-          if (conf > bestConf) { bestConf = conf; bestName = name; }
-          if ((conf >= VISIBLE_CONFIDENCE) === visible) {
-            if (visible) { await this.loadExtracted(shot);this.dirty = false; }
-            else this.cacheHidden(located);
-            return name;
+        const matched = await this.withLiveShot(async (shot, frame) => {
+          for (const { name, config } of entries) {
+            const located = await this.host!.extractor.locateOnScreenshot(shot, config);
+            const conf = located.confidence ?? 0;
+            if (conf > bestConf) { bestConf = conf; bestName = name; }
+            if ((conf >= VISIBLE_CONFIDENCE) === visible) {
+              if (visible) { await this.loadExtracted(shot, frame); }
+              else this.cacheHidden(located, frame.sequence);
+              return name;
+            }
           }
-        }
-      } catch {
-        // navigation / partial screenshot
+          return undefined;
+        });
+        if (matched) return matched;
+      } catch (error) {
+        if (error instanceof ValueReadConfigurationError) throw error;
+        // navigation / partial screenshot / recoverable anchor misses
       }
       await new Promise((r) => setTimeout(r, 150));
     }
@@ -263,23 +293,23 @@ export class ScreenResult {
       throw new Error(`Element "${name}" is not in screen "${this.host.screen.name}"`);
     }
 
-    fs.mkdirSync(this.host.shotDir, { recursive: true });
-    const shot = path.join(this.host.shotDir, `${this.host.screen.name}-live.png`);
     const deadline = Date.now() + timeout;
     let last = 0;
 
     while (Date.now() < deadline) {
       try {
-        await this.captureLive(shot);
-        const located = await this.host.extractor.locateOnScreenshot(shot, config);
-        last = located.confidence ?? 0;
-        if ((last >= VISIBLE_CONFIDENCE) === visible) {
-          if (visible) { await this.loadExtracted(shot);this.dirty = false; }
-          else this.cacheHidden(located);
-          return;
-        }
-      } catch {
-        // Navigation and half-written screenshots are expected while waiting.
+        const matched = await this.withLiveShot(async (shot, frame) => {
+          const located = await this.host!.extractor.locateOnScreenshot(shot, config);
+          last = located.confidence ?? 0;
+          if ((last >= VISIBLE_CONFIDENCE) !== visible) return false;
+          if (visible) { await this.loadExtracted(shot, frame); }
+          else this.cacheHidden(located, frame.sequence);
+          return true;
+        });
+        if (matched) return;
+      } catch (error) {
+        if (error instanceof ValueReadConfigurationError) throw error;
+        // Navigation, partial screenshots and recoverable anchor misses retry.
       }
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
@@ -296,21 +326,37 @@ export class ScreenResult {
     if (!this.host || !this.page) {
       throw new Error('refresh requires ScreenResult.bind(page, extractor, screen, shotDir)');
     }
-    return ocrStep(`screen('${this.host.screen.name}').refresh()`, async () => {
-      fs.mkdirSync(this.host!.shotDir, { recursive: true });
-      const shot = path.join(this.host!.shotDir, `${this.host!.screen.name}-live.png`);
-      await this.captureLive(shot);
-      await this.loadExtracted(shot);
-      this.dirty = false;
+    if (this.refreshing) return this.refreshing;
+    const pending = ocrStep(`screen('${this.host.screen.name}').refresh()`, async () => {
+      await this.withLiveShot(async (shot, frame) => { await this.loadExtracted(shot, frame); });
     });
+    this.refreshing = pending;
+    try { await pending; }
+    finally { if (this.refreshing === pending) this.refreshing = undefined; }
   }
 
-  private cacheHidden(located: ElementResult): void {
-    // Hidden-state waits must not try to read a value from the missing anchor.
-    const elements = [...this.comparison.elements.filter(e => e.name !== located.name), located];
-    this.comparison = { elements, totalElements: elements.length,
-      filledElements: elements.filter(e => !e.isEmpty).length, emptyElements: elements.filter(e => e.isEmpty).length };
-    this.dirty = true;
+  private cacheHidden(located: ElementResult, frame: number): void {
+    if (frame < this.completedFrame || frame < (this.locationOverrides.get(located.name)?.frame ?? 0)) return;
+    const config = this.host?.screen.elementConfigs.find(c => c.name === located.name);
+    const known = this.elementResult(located.name)?.parts || [];
+    const names = new Set([...(config?.parts || []).map(p => p.name), ...known.map(p => p.name)]);
+    const parts = [...names].map(name => ({ name, value: '', location: {x:0,y:0,width:0,height:0},
+      confidence: 0, isEmpty: true, type: known.find(p => p.name === name)?.type ?? config?.type }));
+    this.markDirty();
+    this.locationOverrides.set(located.name, { result: { ...located, parts }, frame });
+  }
+
+  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>): Promise<T> {
+    const host = this.host!;
+    fs.mkdirSync(host.shotDir, {recursive:true});
+    const frame = {sequence:++this.nextFrame, revision:this.revision};
+    // Unique per capture: bindings cannot overwrite a queued frame or handler input.
+    const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
+    try { await this.captureLive(shot); return await read(shot, frame); }
+    finally {
+      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
+      fs.rmSync(shot, {force:true});
+    }
   }
 
   private async captureLive(shot: string): Promise<void> {
@@ -319,12 +365,23 @@ export class ScreenResult {
     if (this.host) await runHandlers(shot, this.host, this.page!);
   }
 
-  private async loadExtracted(shot: string): Promise<void> {
+  private async loadExtracted(shot: string, frame: CapturedFrame): Promise<void> {
     if (!this.host) {
       throw new Error('loadExtracted requires ScreenResult.bind(...)');
     }
-    await this.host.extractor.loadForms(this.host.screen.blankScreenPath, shot);
-    this.comparison = await extractComparison(this.host.extractor, this.host.screen.elementConfigs);
+    const host = this.host;
+    const comparison = await withExtractorFrame(host.extractor, async () => {
+      await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+      return extractComparison(host.extractor, extractionConfigs(host));
+    });
+    if (frame.sequence >= this.completedFrame) {
+      this.comparison = comparison;
+      this.completedFrame = frame.sequence;
+      this.dirty = this.revision !== frame.revision;
+      for (const [name, observed] of this.locationOverrides) {
+        if (observed.frame <= frame.sequence) this.locationOverrides.delete(name);
+      }
+    }
   }
 
   async paintOverlay(result: ElementResult, label?: string): Promise<void> {

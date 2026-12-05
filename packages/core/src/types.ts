@@ -3,6 +3,9 @@ import type { FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js
 /** A transient missing visual anchor; value assertions may retry, never accept stale text. */
 export class LiveValueUnavailableError extends Error {}
 
+/** Permanent read configuration errors must not be hidden by visibility retries. */
+export class ValueReadConfigurationError extends Error {}
+
 /**
  * Types of UI elements that can be extracted
  */
