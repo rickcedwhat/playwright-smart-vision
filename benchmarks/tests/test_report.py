@@ -164,4 +164,23 @@ class ReportTests(unittest.TestCase):
             self.assertIsNone(chosen);self.assertIn('left untouched',warning)
             self.assertEqual(old.read_bytes(),b'wrong historical copy')
 
+    def test_unverified_old_copy_is_not_accepted_without_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';job.mkdir()
+            old=job/'original-recording.mp4';old.write_bytes(b'unverified earlier copy')
+            chosen,warning=report.recording_for_job(job)
+            self.assertIsNone(chosen);self.assertIn('left untouched',warning)
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('<video',output)
+            self.assertEqual(old.read_bytes(),b'unverified earlier copy')
+
+    def test_saved_input_precedes_an_old_wrong_copy_without_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';archive=job/'trial/artifacts/input';archive.mkdir(parents=True)
+            saved=archive/'demo-flow.mp4';saved.write_bytes(b'authentic saved input')
+            old=job/'original-recording.mp4';old.write_bytes(b'wrong prior copy')
+            chosen,warning=report.recording_for_job(job)
+            self.assertEqual(chosen,saved);self.assertFalse(warning)
+            self.assertEqual(old.read_bytes(),b'wrong prior copy')
+
 if __name__ == '__main__': unittest.main()

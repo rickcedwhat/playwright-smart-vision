@@ -40,14 +40,17 @@ def recording_for_job(job: Path, current_recording: Path | None = None):
     expected = next(iter(hashes), None)
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     recording = job/'original-recording.mp4'
-    if recording.exists():
-        if expected and digest(recording) != expected:
-            return None, 'Original recording unavailable: the preserved file does not match the recorded input hash. It was left untouched.'
-        return recording, ''
     for candidate in saved:
         if expected is None or digest(candidate) == expected:
+            if recording.exists():
+                # Earlier report versions could have cached an unrelated video.
+                return (recording if digest(recording) == digest(candidate) else candidate), ''
             shutil.copyfile(candidate, recording)
             return recording, ''
+    if recording.exists():
+        if expected and digest(recording) == expected:
+            return recording, ''
+        return None, 'Original recording unavailable: the preserved file has no matching recorded input hash or saved trial input. It was left untouched.'
     current = current_recording or Path(__file__).parent/'recording-crm/input/demo-flow.mp4'
     if expected and current.is_file() and digest(current) == expected:
         shutil.copyfile(current, recording)
@@ -218,7 +221,7 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
         code = ''.join(f'<figure><figcaption>{esc(item["label"])}</figcaption><pre><code>{esc(item["text"])}</code></pre></figure>' for item in section.get('code', []))
         if code:
             code = f'<div class="code-comparison">{code}</div>'
-        poster = f' poster="{url(job / "recording-poster.jpg")}"' if recording and (job / 'recording-poster.jpg').exists() else ''
+        poster = f' poster="{url(job / "recording-poster.jpg")}"' if recording == job/'original-recording.mp4' and (job / 'recording-poster.jpg').exists() else ''
         video = ''
         if section.get('video'):
             video = f'<figure><video controls preload="metadata"{poster} src="{url(recording)}"></video><figcaption>The original 40-second input recording—not a replay of the generated test.</figcaption></figure>' if recording else f'<p class="takeaway">{esc(recording_warning)}</p>'
