@@ -93,3 +93,16 @@ test('a symlink invocation still enters the preparation lock before building',()
     });
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('acceptance destination aliases cannot nest output in source inputs',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-acceptance-alias-'));
+  try {
+    fs.mkdirSync(path.join(root,'benchmarks/recovery'),{recursive:true});
+    fs.mkdirSync(path.join(root,'benchmarks/recording-crm'),{recursive:true});
+    for(const file of ['prepare-acceptance.mjs','prepare.mjs','recovery/preparation-lock.mjs','recovery/fingerprint.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
+    fs.symlinkSync(path.join(root,'benchmarks/recording-crm'),path.join(root,'source-alias'));
+    const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-acceptance.mjs'),path.join(root,'source-alias/nested')],{encoding:'utf8'});
+    assert.notEqual(result.status,0);assert.match(result.stderr,/outside source inputs/);
+    assert.equal(fs.existsSync(path.join(root,'benchmarks/recording-crm/nested')),false);
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});

@@ -1,0 +1,16 @@
+{
+  "id": "previous-wrong-phone-area",
+  "requirementId": "ada-phone",
+  "description": "Enter 999 instead of area 555, retaining all existing assertions. This older submission has no area assertion, so this control should expose a false positive.",
+  "patches": [
+    {
+      "file": "tests/demo-flow.spec.ts",
+      "before": "  await typeInto(form, 'phoneArea', '555', page);",
+      "after": "  await typeInto(form, 'phoneArea', '999', page);"
+    }
+  ],
+  "errorIncludes": [
+    "phoneArea",
+    "Actual: \"999\""
+  ]
+}

@@ -6,7 +6,13 @@ import { execFileSync } from 'node:child_process';
 import { prepareTask } from './prepare.mjs';
 import { withPreparationLock, reserveDestination } from './recovery/preparation-lock.mjs';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const destination = path.resolve(process.argv[2] || path.join(repo,'benchmarks/.prepared/acceptance-creation-001'));
+let destination = path.resolve(process.argv[2] || path.join(repo,'benchmarks/.prepared/acceptance-creation-001'));
+let ancestor=destination;const suffix=[];
+while(!fs.existsSync(ancestor)){suffix.unshift(path.basename(ancestor));ancestor=path.dirname(ancestor);}
+destination=path.join(fs.realpathSync(ancestor),...suffix);
+for(const source of [path.join(repo,'benchmarks/recording-crm'),path.join(repo,'packages/core')]) {
+  if(destination===source||destination.startsWith(source+path.sep)) throw new Error('Acceptance destination must be outside source inputs');
+}
 withPreparationLock(repo, () => {
   reserveDestination(destination);
   execFileSync('pnpm',['--filter','@rickcedwhat/playwright-smart-vision','build'],{cwd:repo,stdio:'inherit'});

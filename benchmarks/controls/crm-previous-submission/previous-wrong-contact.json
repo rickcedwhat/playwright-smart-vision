@@ -1,0 +1,16 @@
+{
+  "id": "previous-wrong-contact",
+  "requirementId": "ada-contact",
+  "description": "Leave email selected while phone remains visible in the open menu; retain the expected-phone assertion.",
+  "patches": [
+    {
+      "file": "tests/demo-flow.spec.ts",
+      "before": "  await menu.element('phoneOption').click();",
+      "after": "  // Diagnostic: leave email selected with the menu open."
+    }
+  ],
+  "errorIncludes": [
+    "does not have value \"phone\"",
+    "Actual: \"email\""
+  ]
+}
