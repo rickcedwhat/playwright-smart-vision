@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "trialId": "16d96620-bfeb-4363-8503-e1ee8c4fcf08",
+  "title": "Intent loaded the skills. The handoff was unfinished.",
+  "lead": "A fresh agent used Intent to load the same installed skills, authored three editable screens, and produced a CRM suite that passed all three independent runs. It hit the 15-minute cutoff before saving the required report and coverage map.",
+  "takeaway": "Ship one set of standard Markdown skills. Plain project pointers work; Intent is a useful optional discovery layer. One attempt per route cannot establish which produces better agents.",
+  "sections": [
+    {
+      "id": "assignment",
+      "nav": "The assignment",
+      "title": "The recording and library were enough to begin",
+      "paragraphs": [
+        "The agent started with this 40-second CRM recording, an observable acceptance contract and a real npm tarball of PSV. It received no old screen library, demo tests, repository checkout or separate authoring-tool directory.",
+        "The assignment covered creating Ada, phone segments, Active Customer, the selected contact method, Save’s state cycle, VIN search and John’s visible details. Persistence and an app-v2 maintenance pass were excluded. A user proxy was available, but neither agent asked a question or received implementation hints."
+      ],
+      "video": true
+    },
+    {
+      "id": "guidance",
+      "nav": "What it read",
+      "title": "The loading route was observed, not inferred",
+      "paragraphs": [
+        "The trajectory records successful npm exec --no -- intent load commands for all three installed skills. The generated AGENTS mapping led to the package-owned files. There was no guidance-evidence.json at cutoff, so these observations come from the command log rather than an agent claim.",
+        "Both routes used byte-identical skills from the same tarball. Intent’s three load outputs totalled 10,945 characters, versus 10,874 for the plain reads; the difference includes normalized reference links. These are output character counts, not token usage or an efficiency ranking.",
+        "This tested explicit Codex project guidance. We did not test native automatic skill selection, Cursor, Claude or Copilot integrations. The plain trial had Intent installed to keep dependency locks equal, but did not use it to load its skills."
+      ],
+      "code": [
+        {
+          "label": "Observed loading route",
+          "text": "/bin/bash -lc 'npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-authoring'"
+        }
+      ]
+    },
+    {
+      "id": "built",
+      "nav": "What it built",
+      "title": "The assets remain editable through normal Apply",
+      "paragraphs": [
+        "The saved library has 3 screen definitions and 22 named targets. Every screen passed canonical validation and survived two Apply passes. The independent verifier then ran the generated suite three times; all three passed.",
+        "The agent reused one customer form for blank and populated states. It added custom OCR helpers for some reads, using current target bounds and screenshot crops. Phone/date helpers check that recognized text lies inside the intended named part. These are additional code to review and maintain, even though this sample passed.",
+        "This screenshot is an authoring reference captured by the agent, not a screenshot of an independently passed assertion. The independent traces and run reports are retained below."
+      ],
+      "images": [
+        {
+          "path": "intent__MRgxtaQ/artifacts/submission/screens/customer-form/blank.png",
+          "caption": "Agent-captured authoring reference for the customer form."
+        }
+      ]
+    },
+    {
+      "id": "challenge",
+      "nav": "Wrong-state check",
+      "title": "The open menu could not fool the selected-value check",
+      "paragraphs": [
+        "In a separate diagnostic copy, I omitted only the phone-option click. Email stayed selected while phone remained visible in the menu. The expected-phone assertion was unchanged.",
+        "All three runs failed at contactMethod: expected phone, actual email. Canonical validation and Apply still passed. This challenges the selected-value assertion specifically; it does not prove every assertion is sensitive or approve the whole suite. The original submission was fingerprinted and preserved."
+      ],
+      "images": [
+        {
+          "path": "intent__MRgxtaQ/review-evidence/wrong-contact.png",
+          "caption": "Reviewer-owned negative control, not the positive run: phone is visible in the menu, but email remains selected and the test correctly fails."
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "nav": "What is incomplete",
+      "title": "A passing saved test is different from a finished agent task",
+      "paragraphs": [
+        "Both authoring sessions reached the 900-second limit and Harbor recorded AgentTimeoutError. Their saved outputs were then graded independently. We have not hidden the timeout or edited either agent’s implementation.",
+        "This agent did not save AUTHORING-REPORT.md, coverage.json or guidance-evidence.json before cutoff. The verifier therefore reports automated-passed-coverage-incomplete. We have not filled in those files on its behalf.",
+        "The two agents made different screen and OCR choices despite receiving identical skill content. This is a one-sample comparison, not evidence that Intent caused either result. Other agent hosts, maintenance changes and general-purpose table handling remain untested."
+      ]
+    },
+    {
+      "id": "decision",
+      "nav": "What to adopt",
+      "title": "Keep the content portable; make discovery optional",
+      "paragraphs": [
+        "The PR ships three standard skills in the same npm package as the runtime, with a README pointing agents and humans to them. Projects can use direct installed paths or opt into Intent’s explicit allowlist and generated mapping. PSV tests acquire no runtime dependency or model credential requirement.",
+        "For maintainers, pinned Intent validation and an actual pack/install smoke test check the artifact, examples, references and version stamps in CI. The strict consumer example caught a real fixture declaration bug, which is fixed without changing runtime behavior.",
+        "The full Intent maintainer workflow was probed in a disposable copy. It adds planning records, review state and a generated workflow. We are deferring that overhead. Version stamping proves which release the guidance belongs to; it does not prove semantic freshness. The comparison and limits are documented in the PR."
+      ]
+    }
+  ]
+}

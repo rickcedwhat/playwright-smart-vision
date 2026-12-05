@@ -1,0 +1,17 @@
+{
+  "id": "intent-wrong-contact",
+  "requirementId": "ada-contact",
+  "description": "Leave email selected while phone remains visible in the open menu; retain the expected-phone assertion.",
+  "patches": [
+    {
+      "file": "tests/crm.spec.mjs",
+      "before": "await option.click();",
+      "after": "// Diagnostic: leave the phone option unselected."
+    }
+  ],
+  "errorIncludes": [
+    "contactMethod",
+    "value \"phone\"",
+    "Actual: \"email\""
+  ]
+}

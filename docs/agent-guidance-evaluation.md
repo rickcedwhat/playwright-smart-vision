@@ -4,7 +4,21 @@
 
 Ship one set of standard package-owned `SKILL.md` files. Support plain project pointers and optional TanStack Intent discovery over those same files. Keep Intent pinned as a **development** validator; do not add a runtime dependency, consumer hooks, or the full managed maintainer workflow by default.
 
-The fresh-agent results are being collected separately under `benchmarks/results/`. This recommendation concerns packaging and tooling; one authoring attempt per route cannot establish a reliable performance ranking.
+The [paired fresh-agent results](../benchmarks/results/installed-guidance-001.json) support both loading routes. This recommendation concerns packaging and tooling; one authoring attempt per route cannot establish a reliable performance ranking.
+
+## Fresh installed-package exercise
+
+Two fresh Codex agents received the same CRM recording, observable acceptance contract, installed tarball and dependency lock, starting without screens or tests. One project pointed directly to installed skill files; the other used Intent's generated mapping. Both actually loaded all three skills successfully, as verified against their command trajectories. Plain reads returned 10,874 characters in total; Intent loads returned 10,945, including normalized reference links. These figures describe guidance output only, not total context, tokens, cost or performance.
+
+The plain submission authored five screens and 43 named targets; the Intent submission authored three screens and 22 targets. All eight definitions passed canonical validation and survived two Apply passes. Each saved suite passed three independent executions. Different screen counts are implementation choices, not quality scores: the plain agent separated new/existing forms, while the Intent agent reused one form.
+
+Both authoring sessions reached their 900-second limit and are recorded as `AgentTimeoutError`, even though the verifier subsequently passed their saved suites. The plain agent saved its 16-observation coverage map, report and guidance evidence before cutoff. The Intent agent did not save those handoff files; its status remains `automated-passed-coverage-incomplete`. Neither received debugging hints or asked a product question. We have preserved these differences rather than completing the agent's deliverables ourselves.
+
+Source review found ordinary named-field assertions in the plain suite. The Intent suite added custom bounded OCR helpers and live text/bounds checks for some segmented values. Those helpers deserve review even with green runs; a source scan reporting no flags is not coverage approval. Human approval remains pending, and backend persistence, app-v2 maintenance and general table support are outside this trial.
+
+Reviewer-owned negative controls copied each frozen submission, omitted only the phone-option click and retained its expected-phone assertion. With email still selected and phone visible in the open menu, both suites failed at the intended `contactMethod` mismatch in all three diagnostic runs. Assets remained valid and regenerable. These six rejected runs challenge selected-value coverage specifically; they do not validate every other assertion or count as fresh authoring attempts. The exact patches and results are preserved under `benchmarks/controls/installed-guidance-001/` and the paired result summary.
+
+Both consumers included the same Intent dependency to hold tool availability and lockfiles constant. The plain agent used direct file reads; a plain consumer does not otherwise require Intent. These samples demonstrate usable installed guidance, not that either route causes better authoring. The evaluated tarball's recorded hash identifies the exact input; a later README pointer was added after preparation, without changing the skills or runtime source.
 
 ## What is shared
 
