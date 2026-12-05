@@ -39,6 +39,24 @@ class ReportTests(unittest.TestCase):
             report.render(job, job / 'review.html')
             self.assertEqual(recording.read_bytes(), b'historical input')
 
+    def test_usage_distinguishes_unknown_cost_from_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)
+            (trial / 'result.json').write_text(json.dumps({'agent_result': {'n_input_tokens': 123, 'cost_usd': None}, 'agent_execution': {'started_at': '2026-12-04T12:00:00+00:00', 'finished_at': '2026-12-04T12:00:05+00:00'}}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('input tokens (includes cached): 123', output)
+            self.assertIn('estimated cost USD (Harbor): not available', output)
+            self.assertIn('Agent execution phase: 5s', output)
+
+    def test_nested_playwright_failures_are_visible_and_escaped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'; verifier = job / 'trial/verifier';verifier.mkdir(parents=True)
+            (verifier / 'evaluation.json').write_text(json.dumps({'executions': [{'run': 1, 'passed': False}]}))
+            (verifier / 'run-1.json').write_text(json.dumps({'suites': [{'specs': [{'tests': [{'results': [{'errors': [{'message': '<script>fake</script>'}]}]}]}]}]}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('Run 1: &lt;script&gt;fake&lt;/script&gt;', output)
+            self.assertNotIn('<script>fake</script>', output)
+
     def test_evidence_links_follow_nested_report_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)

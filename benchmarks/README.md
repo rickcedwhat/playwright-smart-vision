@@ -43,3 +43,7 @@ The reward has separate `automated_checks` and `coverage_reviewed` dimensions. C
 Regrade collected artifacts without launching another authoring agent using `benchmarks/.venv/bin/harbor trials regrade benchmarks/jobs/creation-001/<trial-directory> -p benchmarks/recording-crm -o benchmarks/jobs/regrades --trial-name creation-001-regrade`. The source trial is preserved. Maintenance (#147), automated transition evidence (#146), interactive escalation and report-comment synchronization remain subsequent stages after this creation path is proven.
 
 CI runs the report regression tests and JavaScript syntax checks without Docker, model credentials or agent usage. Full authoring trials remain explicitly launched local experiments.
+
+Harbor's dollar figure is a LiteLLM pricing estimate, not a billing receipt (including when using a subscription login). Cached input tokens are included in the input-token total; do not add them together. The report labels both explicitly.
+
+The initial adoption results are recorded in [results/README.md](results/README.md). Harbor 0.28.0 regrading preserves the source trial's agent-timeout exception and can return exit code 1 even after producing a fresh, valid verifier result. Inspect `verifier/evaluation.json` and the regrade's verifier timestamps; do not equate this retained source exception with a failed regrade setup.
