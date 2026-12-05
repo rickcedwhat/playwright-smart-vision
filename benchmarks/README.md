@@ -20,12 +20,12 @@ Preparation copies only the built library/public docs and authoring tools into t
 
 ```sh
 benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a nop -n 1 -o benchmarks/jobs --job-name smoke
-benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a codex -m openai/gpt-6-sol --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name creation-001
+CODEX_FORCE_AUTH_JSON=1 benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a codex -m openai/gpt-6-sol --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name creation-001
 ```
 
 The no-agent run should finish with failed automated checks (empty submission), not an infrastructure exception. Use `-k 3` for three independent fresh authoring trials. Each trial's verifier separately runs its generated suite three times; those repetitions are not independent authoring attempts. Use a new job name to preserve previous attempts. Harbor stores the run configuration, agent trajectory, usage where available, artifacts and verifier evidence. The example uses this machine's configured model, gpt-6-sol. Specify another supported model with `-m` and pin the agent CLI using `--ak version=...` when comparing configurations; record both rather than assuming parity with desktop subagents.
 
-Harbor can use the existing Codex login or an API key; consult its agent authentication documentation. Do not commit credentials or include them in the task payload. Harbor's Codex ACP bridge currently rejects auth.json authentication, so the initial task is deliberately unassisted. Questions go to submission/questions.json. A later collaborative scenario must record proxy answers and escalate unknown product decisions to Cedrick, rather than inventing user approval.
+Harbor defaults to API-key authentication, even when a Codex login file exists. The example explicitly sets `CODEX_FORCE_AUTH_JSON=1` to use `~/.codex/auth.json`; use `CODEX_AUTH_JSON_PATH` for a different login file. Omit that flag when deliberately using an API key. Do not commit credentials or include them in the task payload. Harbor's Codex ACP bridge currently rejects auth.json authentication, so the initial task is deliberately unassisted. Questions go to submission/questions.json. A later collaborative scenario must record proxy answers and escalate unknown product decisions to Cedrick, rather than inventing user approval.
 
 ## Review and regrade
 
