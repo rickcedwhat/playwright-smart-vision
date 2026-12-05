@@ -1,0 +1,17 @@
+{
+  "id": "wrong-contact",
+  "requirementId": "ada-contact",
+  "description": "Leave email selected while the phone menu option is visible; retain expected selected phone.",
+  "patches": [
+    {
+      "file": "tests/crm-flow.spec.ts",
+      "before": "    await screen('contact-menu').element('phoneOption').click();",
+      "after": "    // Diagnostic: leave email selected with phone visible in the open menu."
+    }
+  ],
+  "errorIncludes": [
+    "contactSelected",
+    "value \"phone\"",
+    "Actual: \"email\""
+  ]
+}

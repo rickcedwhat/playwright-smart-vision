@@ -1,0 +1,17 @@
+{
+  "id": "wrong-john-birthdate",
+  "requirementId": "john-birthdate",
+  "description": "Change John\u2019s month to 04 through the same public input action; retain the expected 03 assertion.",
+  "patches": [
+    {
+      "file": "tests/crm-flow.spec.ts",
+      "before": "  await test.step('john-birthdate: assert month, day and year', async () => {",
+      "after": "  await test.step('john-birthdate: assert month, day and year', async () => {\n    await form.element('birthdate').part('month').fill('04');"
+    }
+  ],
+  "errorIncludes": [
+    "birthdate.month",
+    "value \"03\"",
+    "Actual: \"04\""
+  ]
+}

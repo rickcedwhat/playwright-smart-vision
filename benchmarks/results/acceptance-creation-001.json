@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "trialId": "7235e0ab-7655-42f0-88f8-6e339a566df6",
+  "trialName": "acceptance-creation-003__2vuNTcT",
+  "interactionMode": "supervised-creation",
+  "libraryCommit": "932d6936583399a40000fd3bc7830ae629d95b49",
+  "contractId": "crm-recording-v1",
+  "contractRevision": 1,
+  "submissionSha256": "df5a32b49d7aa8039148e2b7c4b40925d5c1227c754830ac1f76423c2c9a45a2",
+  "priorSubmission": false,
+  "screens": 5,
+  "targets": 26,
+  "validScreens": 5,
+  "applyRoundTrips": 5,
+  "independentRunsPassed": 3,
+  "requiredObservations": 16,
+  "supervisorReviewedMet": 16,
+  "unmet": [],
+  "unresolvedRequired": [],
+  "optionalNotClaimed": [
+    "filter-exclusion"
+  ],
+  "intentionallyExcluded": [
+    "persistence",
+    "maintenance",
+    "unrecorded-fields"
+  ],
+  "questions": 0,
+  "answers": 0,
+  "assistance": "Initial observable contract and public library inputs; user proxy available but no questions asked. No implementation coaching or root edits.",
+  "controls": [
+    {
+      "job": "acceptance-control-wrong-phone-area",
+      "trialId": "2b8b77a6-4c58-47be-b278-776e227bde49",
+      "schemaVersion": 1,
+      "controlId": "wrong-phone-area",
+      "requirementId": "ada-phone",
+      "mutation": "Type phone area 999 instead of 555 while retaining the expected 555 assertion.",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"phone.area\" does not have value \"555\". Actual: \"999\"\n"
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"phone.area\" does not have value \"555\". Actual: \"999\"\n"
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"phone.area\" does not have value \"555\". Actual: \"999\"\n"
+            }
+          ]
+        }
+      ],
+      "validAssets": true,
+      "rejectedAsExpected": true,
+      "coverageAccepted": false,
+      "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+    },
+    {
+      "job": "acceptance-control-unchecked-active",
+      "trialId": "00cc417a-30f7-4b69-bded-51b747b7e7f5",
+      "schemaVersion": 1,
+      "controlId": "unchecked-active",
+      "requirementId": "ada-active",
+      "mutation": "Omit checking Active Customer; retain both the initial unchecked and resulting checked assertions.",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"activeCustomer\" is not checked\n"
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"activeCustomer\" is not checked\n"
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"activeCustomer\" is not checked\n"
+            }
+          ]
+        }
+      ],
+      "validAssets": true,
+      "rejectedAsExpected": true,
+      "coverageAccepted": false,
+      "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+    },
+    {
+      "job": "acceptance-control-wrong-contact",
+      "trialId": "9ca7386d-f219-493f-92d4-3b8f8e586818",
+      "schemaVersion": 1,
+      "controlId": "wrong-contact",
+      "requirementId": "ada-contact",
+      "mutation": "Leave email selected while the phone menu option is visible; retain expected selected phone.",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"contactSelected\" does not have value \"phone\". Actual: \"email\"\n"
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"contactSelected\" does not have value \"phone\". Actual: \"email\"\n"
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"contactSelected\" does not have value \"phone\". Actual: \"email\"\n"
+            }
+          ]
+        }
+      ],
+      "validAssets": true,
+      "rejectedAsExpected": true,
+      "coverageAccepted": false,
+      "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+    },
+    {
+      "job": "acceptance-control-wrong-john-birthdate-backspace",
+      "trialId": "c2f736da-a79a-4dc0-a494-49e60585cb35",
+      "schemaVersion": 1,
+      "controlId": "wrong-john-birthdate-backspace",
+      "requirementId": "john-birthdate",
+      "mutation": "Replace the two-character recorded birth month with 04 using a named visual target and two explicit Backspace events, retaining expected 03. This avoids assuming select-all support in the canvas app.",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"birthdate.month\" does not have value \"03\". Actual: \"04\"\n"
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"birthdate.month\" does not have value \"03\". Actual: \"04\"\n"
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "errorCount": 1,
+              "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+              "messages": "Error: Element \"birthdate.month\" does not have value \"03\". Actual: \"04\"\n"
+            }
+          ]
+        }
+      ],
+      "validAssets": true,
+      "rejectedAsExpected": true,
+      "coverageAccepted": false,
+      "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+    }
+  ],
+  "excludedDiagnostic": {
+    "schemaVersion": 1,
+    "controlId": "wrong-john-birthdate",
+    "requirementId": "john-birthdate",
+    "mutation": "Change John\u2019s month to 04 through the same public input action; retain the expected 03 assertion.",
+    "runs": [
+      {
+        "run": 1,
+        "outcome": "unrelated-or-incomplete-failure",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+            "messages": "Error: Element \"birthdate.month\" does not have value \"03\". Actual: \"00\"\n"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "outcome": "unrelated-or-incomplete-failure",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+            "messages": "Error: Element \"birthdate.month\" does not have value \"03\". Actual: \"00\"\n"
+          }
+        ]
+      },
+      {
+        "run": 3,
+        "outcome": "unrelated-or-incomplete-failure",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+            "messages": "Error: Element \"birthdate.month\" does not have value \"03\". Actual: \"00\"\n"
+          }
+        ]
+      }
+    ],
+    "validAssets": true,
+    "rejectedAsExpected": false,
+    "coverageAccepted": false,
+    "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+  },
+  "coverageReview": "supervisor-audit-complete; pending-Cedrick-approval",
+  "humanApproval": "pending",
+  "limits": [
+    "One CRM app/version and one supervised fresh authoring attempt; no controlled A/B causality claim.",
+    "The filtered VIN read is a bounded region under a stable VIN header; general table rows, scrolling and pagination are not demonstrated (#142).",
+    "The actor used init plus clearAndType to configure fill; fixture-scoped strategy discoverability remains #159.",
+    "No product questions were asked in this trial; user-proxy availability is distinct from exercised Q&A.",
+    "Supervisor assessment does not approve product intent or replace Cedrick\u2019s coverage/design review."
+  ],
+  "report": "jobs/acceptance-creation-001/review.html",
+  "historicalTrialsUnchanged": true
+}

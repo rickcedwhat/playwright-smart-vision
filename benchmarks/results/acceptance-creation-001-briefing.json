@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "trialId": "7235e0ab-7655-42f0-88f8-6e339a566df6",
+  "title": "The missing phone assertion now catches the wrong input.",
+  "lead": "A fresh agent received the original CRM video, the merged library and an explicit acceptance contract, starting with empty screens and tests. It produced five editable screens and a complete required-check mapping. Independent execution and deliberate wrong inputs support the review below.",
+  "takeaway": "The correct flow passed 3/3. Four intended wrong-state controls failed at their expected assertions in all three runs each. My audit finds all 16 required observations demonstrated for this scenario; your approval of the contract and test design remains pending.",
+  "sections": [
+    {
+      "id": "assignment",
+      "nav": "The assignment",
+      "title": "We made the expected observations explicit",
+      "paragraphs": [
+        "The contract asks for all three Ada phone segments, the Active transition and selected contact, the four Save states, VIN lookup, and John\u2019s identity, phone, address, birthdate and visible control states. Entering a value is distinct from asserting it.",
+        "Filtering exclusion is optional and unclaimed. Backend persistence is explicitly excluded: the recording shows a Save UI cycle, not proof of a new database row. No unrecorded Ada values or app-v2 behavior were invented.",
+        "This is one supervised fresh creation. The user proxy was available, but the agent asked no questions and received no implementation coaching or code edits. Earlier submissions and their failed controls remain separate."
+      ],
+      "video": true
+    },
+    {
+      "id": "authored",
+      "nav": "What it built",
+      "title": "Five canonical screens, using the public library",
+      "paragraphs": [
+        "The actor authored desktop, customer-list, customer-form, contact-menu and filtered-list definitions with 26 named targets. Phone and birthdate cells are grouped into named parts. Detect plus manual box authoring produced editable source; all five definitions passed independent validation and stable Apply regeneration.",
+        "The final tests use exact customer/value assertions, live selected-contact and customer-number regions, disabled/enabled/loading Save variants and semantic checkbox assertions. They use init with the existing clearAndType strategy for empty-field input. No custom dropdown glyph classifier or checkbox pixel counter is shipped in the test.",
+        "The full VIN is read in a bounded region under a stable VIN header. The row click uses the verified value region returned by the library. This supports the single filtered result in the recording; it does not establish a general scrolling/table strategy."
+      ],
+      "code": [
+        {
+          "label": "Actual assertions in the frozen fresh submission",
+          "text": "await form.element('phone').part('area').toHaveValue('555');\nawait form.element('phone').part('prefix').toHaveValue('010');\nawait form.element('phone').part('line').toHaveValue('1234');\n\nawait form.element('contactSelected').toHaveValue('phone');"
+        }
+      ]
+    },
+    {
+      "id": "coverage",
+      "nav": "Coverage review",
+      "title": "All 16 required observations have assertions and execution evidence",
+      "paragraphs": [
+        "I reviewed the final source against each contract ID and its manifest references, then checked three successful executions from a separate verifier. The flow contains awaited assertions for all required observations, including the phone segments and John details missing from the prior submission. There are no required observations marked unmet or unresolved in this scenario.",
+        "The manifest alone did not earn that assessment. Its valid references remain author claims in the automatic result; the separate supervisor coverage-review.json records my audit. Human coverage approval and the coverage reward remain pending.",
+        "The screenshot below comes from the first independent verifier trace at the final John state. It supports inspection of the actual run; it is not a replacement for the assertions or the original recording."
+      ],
+      "images": [
+        {
+          "path": "acceptance-creation-003__2vuNTcT/review-evidence/verified-john.jpg",
+          "caption": "Actual independent run: John\u2019s phone, address, birthdate, contact and control states. The trace/frame identity is preserved beside this image."
+        }
+      ]
+    },
+    {
+      "id": "controls",
+      "nav": "Wrong-input proof",
+      "title": "The old phone-area gap is exposed, and the new suite rejects it",
+      "paragraphs": [
+        "A local replay of the previous frozen suite still passed after entering 999 instead of phone area 555. That was a genuine coverage gap, retained in the separate local-controls report. The fresh suite rejects the same wrong input with Actual: 999. This is a concrete before/after assertion difference, not a controlled claim that one prompt improves every agent.",
+        "Each diagnostic used a new copy of the frozen fresh output with an exact, recorded action/input mutation and unchanged expected assertion. All assets still validated and round-tripped. No authoring agent ran for these controls, and their failures are not counted as independent authoring attempts."
+      ],
+      "code": [
+        {
+          "label": "Independent results, three executions per scenario",
+          "text": "Correct recorded flow: 3/3 PASS\nPhone area 999, expected 555: 3/3 REJECTED\nEmail left selected, expected phone: 3/3 REJECTED\nActive left unchecked, expected checked: 3/3 REJECTED\nJohn month 04, expected 03: 3/3 REJECTED"
+        }
+      ],
+      "images": [
+        {
+          "path": "acceptance-creation-003__2vuNTcT/review-evidence/wrong-phone-area.png",
+          "caption": "Actual negative-control screenshot: area 999 is visible. The error reports expected 555, Actual: 999.",
+          "highlight": {
+            "x": 280,
+            "y": 235,
+            "width": 56,
+            "height": 29,
+            "imageWidth": 1200,
+            "imageHeight": 800
+          }
+        }
+      ]
+    },
+    {
+      "id": "diagnostic",
+      "nav": "A useful limitation",
+      "title": "Replacing existing text needs an app-compatible action strategy",
+      "paragraphs": [
+        "The first birthdate control tried clearAndType to replace existing 03 with 04. This canvas does not implement select-all, so the action produced 00 in all three runs. The month assertion failed, but the strict grader refused to count those as the intended 04 control. That diagnostic is preserved and excluded from the four successful controls above.",
+        "A new isolated control clicked the named month target, sent two Backspace events and typed 04. The screenshot and error then confirmed Actual: 04, and all three runs failed at the expected-03 assertion. The positive submission was unchanged.",
+        "The evidence is added to #159: successful empty-field entry does not prove replacement compatibility. This matters for maintenance and is a concrete next improvement to strategy configuration and guidance."
+      ]
+    },
+    {
+      "id": "review",
+      "nav": "Your review",
+      "title": "Review the scope and maintainability before accepting creation",
+      "paragraphs": [
+        "The proposed contract and this test demonstrate one CRM app/version and one fresh authoring attempt. Optional filtering exclusion, persistence, other apps and maintenance remain outside the result. No all-template or all-agent reliability claim is made.",
+        "Please review whether the 16 observations match your intent and whether the canonical templates/read regions are maintainable. Use the notes under each section to record feedback, then export it through the report. Those notes stay in your browser until shared.",
+        "The prior failed baseline, guided recoveries, earlier fresh creation and all diagnostic copies remain preserved. A later app-v2 maintenance pass remains #147; fixture-scoped action compatibility is #159 and general table targeting is #142."
+      ]
+    }
+  ]
+}

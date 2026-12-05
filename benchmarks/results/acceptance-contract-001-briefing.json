@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "trialId": "814b71c7-cec3-4ac5-bb9a-478dbe6f2bcd",
   "title": "Green tests still leave a coverage question. Now that question is explicit.",
-  "lead": "Issue 160 adds an observable acceptance contract and repeatable wrong-state challenges. This interim report uses no-agent replays of the previous CRM submission to validate the harness. A separate fresh authoring attempt with empty assets is now running after explicit approval; it is not included in these results.",
+  "lead": "Issue 160 adds an observable acceptance contract and repeatable wrong-state challenges. This report uses no-agent replays of the previous CRM submission to validate the harness. A separate fresh authoring trial is documented in the acceptance-creation-001 report; it is not included in these results.",
   "takeaway": "The frozen prior suite passed three times, but the verifier correctly reports coverage incomplete. No human approval or successful fresh-agent creation is claimed.",
   "sections": [
     {
@@ -51,10 +51,10 @@
     {
       "id": "next",
       "nav": "What remains",
-      "title": "A fresh author is now working against the contract",
+      "title": "The fresh trial has its own evidence",
       "paragraphs": [
-        "The user explicitly approved the same Harbor/OpenAI setup. A new gpt-6-sol authoring attempt starts with empty assets, the original recording, the merged library and the acceptance contract. This interim page does not include or predict its outcome.",
-        "When it finishes, audit the requirement mapping against source and execution, run controls against its own frozen output and write a separate narrative. Preserve this older-suite coverage failure so improvements remain reviewable."
+        "The user approved the same Harbor/OpenAI setup. A separate gpt-6-sol trial started with empty assets, the original recording, the merged library and the acceptance contract. It produced five canonical screens and passed three independent executions.",
+        "The fresh trial\u2019s own report audits all 16 requirements and preserves its independent wrong-state controls. This older-suite coverage failure stays intact for comparison; these no-agent replays are not additional authoring attempts."
       ]
     }
   ]

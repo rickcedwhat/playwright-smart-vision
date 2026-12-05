@@ -1,0 +1,15 @@
+{
+  "id": "unchecked-active",
+  "requirementId": "ada-active",
+  "description": "Omit checking Active Customer; retain both the initial unchecked and resulting checked assertions.",
+  "patches": [
+    {
+      "file": "tests/crm-flow.spec.ts",
+      "before": "    await form.element('activeCustomer').check();",
+      "after": "    // Diagnostic: leave Active Customer unchecked."
+    }
+  ],
+  "errorIncludes": [
+    "Element \"activeCustomer\" is not checked"
+  ]
+}
