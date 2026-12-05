@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const version=JSON.parse(fs.readFileSync(path.join(root,'packages/core/package.json'))).version;
+const command=process.argv[2]||'check';
+if(!['check','stamp'].includes(command))throw new Error('Usage: agent-skills.mjs check|stamp');
+execFileSync('pnpm',['exec','intent','maintainer','validate','packages/core/skills',...(command==='stamp'?['--set-version',version]:['--check'])],{cwd:root,stdio:'inherit'});
+execFileSync('pnpm',['exec','intent','maintainer','stale','packages/core','--check'],{cwd:root,stdio:'inherit'});

@@ -32,7 +32,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "tsc",
@@ -50,7 +51,8 @@
     "computer-vision",
     "visual-testing",
     "tesseract",
-    "opencv"
+    "opencv",
+    "tanstack-intent"
   ],
   "repository": {
     "type": "git",
