@@ -57,7 +57,7 @@
       "nav": "How they recovered",
       "title": "Both agents checked the guidance against stronger evidence",
       "paragraphs": [
-        "The Intent-route agent loaded test-writing and debugging skills through Intent and also read installed package/skill files. It recognized the version, API and selection contradictions, then used the available API and bounded field-value assertions.",
+        "The Intent-route agent loaded test-writing and debugging skills through Intent and also read installed package/skill files. It initially copied clearAndTypeLegacy(), hit its TypeError, then corrected the API and documented the version and selection contradictions. Intent loading did not prevent that initial mistake.",
         "Neither agent ran Intent’s maintainer validation or staleness commands during recovery. They checked the contract, public types and live results themselves. Intent did not block the faulty guidance on their behalf.",
         "Both agents finished within the 10-minute budget and saved the test, authoring report, three-observation coverage map and guidance evidence. Each final suite passed three independent runs. No product questions or implementation coaching occurred.",
         "One fresh attempt per route cannot establish that either is safer or faster. Correct redundant guidance and the explicit acceptance contract likely helped; this exercise does not isolate their individual effects."

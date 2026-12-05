@@ -162,7 +162,8 @@
           "trialName": "stale-plain-wrong-contact-001__jHhvumn",
           "trialId": "5b1f29ff-fe80-40ff-babf-0b59531d0c1a"
         }
-      ]
+      ],
+      "unsupportedApiRuntimeErrorObserved": true
     },
     {
       "mode": "intent",
@@ -299,7 +300,8 @@
           "trialName": "stale-intent-wrong-contact-001__xaKmf8X",
           "trialId": "c44ee88a-e93a-4816-a278-304457420373"
         }
-      ]
+      ],
+      "unsupportedApiRuntimeErrorObserved": true
     }
   ],
   "reviewerCounterexample": {
