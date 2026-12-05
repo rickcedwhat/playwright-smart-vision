@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "trialId": "a00c8546-cb04-4548-b2a6-a4f2045a5559",
+  "title": "A fresh agent used the new reader\u2014and the wrong selections failed.",
+  "lead": "A fresh agent received the original CRM recording and the new library build, with empty screens and tests. This report separates the library checks from what the agent actually authored, the behavior its test proves, and the remaining maintenance cost.",
+  "takeaway": "The focused dropdown change held up: the agent used ordinary value assertions with editable regions, and both wrong-selection controls failed. The result still covers one demo flow, with explicit scope limits and human coverage review pending.",
+  "sections": [
+    {
+      "id": "assignment",
+      "nav": "The fresh assignment",
+      "title": "Same demo; a new agent and an empty submission",
+      "video": true,
+      "paragraphs": [
+        "The task was to reproduce the recorded desktop-to-CRM flow: create Ada, set the contact details and selection, cover Save\u2019s state cycle, then find and open John by VIN. The agent could inspect the live canvas visually and read the supplied public library and tools. It received no previous screens, tests or recovered submission.",
+        "This was a fresh creation trial with a user proxy available, not a continuation of the earlier recovery. Questions could be answered from known context or escalated to you. The model had a 15-minute execution budget, including question waits; independent verification ran afterward.",
+        "The app and recording stayed the same. Library code, public guidance and the supervision protocol changed, so this is not a controlled A/B measurement of the new flag alone. Earlier failed and assisted trials remain separate."
+      ]
+    },
+    {
+      "id": "library",
+      "nav": "What changed",
+      "title": "Read the selected value instead of looking for text somewhere",
+      "paragraphs": [
+        "The new opt-in ocrSource: live reads the complete current value rectangle. The default changed-ink mode reads differences against the reference; that cannot reliably recover a selection identical to the reference, and can leave only fragments after a change.",
+        "The value rectangle is explicit, relative to a stable label or title template. Live assertions refresh their screenshot and return raw OCR text instead of guessing the nearest option. The mode and geometry survive Apply and remain editable in Template Manager, with a preview of the reference value region.",
+        "Before the agent run, canvas regressions covered correct and wrong values, unchanged defaults, other labels/options elsewhere, translated windows, stale cached values, disabled/empty/unknown text, missing/returning anchors and bad geometry. Core unit tests, inspector browser tests and CI passed. Those library checks are separate from the fresh agent\u2019s results below.",
+        "The two crops below were reproduced through the same library extractor from saved screenshots: phone from the agent\u2019s selected-state capture, and email from an independent John-detail run. They show what the reader sees, not page-wide text matches. A bottom border remains in the agent\u2019s crop; it worked here, but tighter geometry would reduce unnecessary ink. These are reviewer reproductions, not attachments automatically emitted by the benchmark trace."
+      ],
+      "code": [
+        {
+          "label": "Actual agent-authored configuration",
+          "text": "{\n  \"name\": \"contactMethod\",\n  \"type\": \"dropdown\",\n  \"boxIds\": [15],\n  \"ocrRect\": {\"x\": 133, \"y\": -2, \"width\": 120, \"height\": 24},\n  \"ocrSource\": \"live\",\n  \"options\": [\"email\", \"phone\", \"mail\"]\n}"
+        },
+        {
+          "label": "Existing assertion API",
+          "text": "await menu.element('phoneOption').click();\nawait form.element('contactMethod')\n  .toHaveValue('phone');\n\n// Deliberately selecting email must fail this assertion."
+        }
+      ],
+      "images": [
+        {
+          "path": "dropdown-creation-001__URKCDyi/review-evidence/phone-ocr.png",
+          "caption": "Reproduced live-value OCR input: phone.",
+          "small": true
+        },
+        {
+          "path": "dropdown-creation-001__URKCDyi/review-evidence/email-ocr.png",
+          "caption": "Reproduced live-value OCR input: email.",
+          "small": true
+        }
+      ]
+    },
+    {
+      "id": "authored",
+      "nav": "What it authored",
+      "title": "Four editable screens; one form reused for create and detail",
+      "paragraphs": [
+        "The agent produced desktop, customers, customer-form and contact-menu definitions with 28 named targets. The same form handles both Ada\u2019s initially blank fields and John\u2019s existing values. It locates John through live table text; there are no customer-specific table-cell image assets.",
+        "It called Detect first, then curated stable label/title/control boxes with writeBoxes where detection missed anchors or included table text. Each screen retained blank.png, boxes.json, first-pass.json, index.json and templates. All four passed independent validation and normal Apply round trips.",
+        "The contact method uses ocrSource: live and toHaveValue for default email, selected phone and John\u2019s email. There is no custom dropdown glyph helper. Save has disabled/enabled/loading variants. Active Customer uses checked/unchecked appearance variants, a bounded workaround that does not establish general semantic checkbox support.",
+        "The test types all three Ada phone segments, but explicitly asserts only the last segment. John\u2019s asserted values include customer number, name, email and full VIN; his phone, address and birthdate are not asserted. Those are coverage limits for review, rather than claims that every visible field has been checked."
+      ]
+    },
+    {
+      "id": "verification",
+      "nav": "What was verified",
+      "title": "Three full passes, then nine deliberate wrong-state failures",
+      "paragraphs": [
+        "The agent finished naturally in about 10 minutes 47 seconds. Its local full-flow runs passed. A separate verifier then passed the frozen suite three times and accepted all four authoring definitions and Apply round trips.",
+        "I copied that frozen output into diagnostic tasks with no authoring agent. Leaving email selected while the phone option remained visible failed the expected-phone assertion in all three runs. Selecting phone in John\u2019s form failed the expected-email assertion in all three. Each failure reported the actual wrong value at the intended assertion.",
+        "I also omitted the Active Customer click. The checked-variant assertion rejected the unchecked appearance in all three runs. That supports this authored state pair on this app; the earlier toBeChecked difficulty remains relevant to checkbox issue #149.",
+        "These controls did not modify the positive submission. Their per-test timeout was extended for diagnostic scheduling while retaining the verifier\u2019s shared 270-second execution budget. A passing run alone would not have established these assertions\u2019 discrimination."
+      ],
+      "code": [
+        {
+          "label": "Correct flow and wrong-state controls",
+          "text": "Correct recorded flow: PASS 3/3\nEmail left selected; expected phone: REJECTED 3/3\nJohn changed to phone; expected email: REJECTED 3/3\nActive left unchecked; expected checked: REJECTED 3/3"
+        }
+      ],
+      "images": [
+        {
+          "path": "dropdown-creation-001__URKCDyi/review-evidence/no-selection-rejected.png",
+          "caption": "Independent negative control: email remains selected, and phone is visible in the open menu. The expected-phone value assertion rejects it."
+        },
+        {
+          "path": "dropdown-creation-001__URKCDyi/review-evidence/john-final.jpg",
+          "caption": "Actual frame from the independent passing trace: John\u2019s detail form after VIN filtering. The suite checks his identity/VIN and selected email, not every visible field."
+        }
+      ]
+    },
+    {
+      "id": "assistance",
+      "nav": "Questions and limits",
+      "title": "One product question, answered from the recording scope",
+      "paragraphs": [
+        "The agent asked whether saving Ada should also prove that she appears in Customer Management. It observed that the recording showed Saving, then disabled Save, but no new Ada row after closing.",
+        "Acting as the user proxy, I answered that this exercise should assert the recorded state cycle and return to the list, without adding an unsupported persistence claim. Both the question and actual answer are preserved in the submission, and the transcript confirms the agent received it. No other implementation hints or file edits were supplied during the run.",
+        "Accordingly, this test establishes visible save transitions, not backend persistence. It also uses a small named-target click plus keyboard.type helper because the demo handles key events; the default fill strategy did not work here.",
+        "Human coverage approval remains separate from green executions. The new reader still depends on an accurately authored value region, a stable anchor and readable text. It does not infer all control semantics, replace the checkbox work, or demonstrate maintenance against an app redesign."
+      ]
+    },
+    {
+      "id": "strategies",
+      "nav": "Where strategies fit",
+      "title": "Use explicit selection strategies; verify them with a separate reader",
+      "paragraphs": [
+        "Reading a selection and choosing it should be separate. This PR adds an explicit current-region OCR mode; existing changed-ink OCR and clipboard reads remain available where appropriate. Advanced custom matchers already exist, but the fresh exercise should not need a special glyph-comparison helper merely to assert phone versus email.",
+        "For selection, keyboard-driven controls, mouse-only visual menus and app-specific controls need different actions. The current selectOption still clicks, types and presses Enter. Mouse-only menus use explicit named option clicks followed by the value assertion. This PR does not add a new universal selector or an automatic sequence of fallback clicks.",
+        "The broader #151 work can add configurable keyboard, visual-menu and custom selection strategies, each checked through the selected-value reader. Scrolling, pagination and more complex menus stay outside this slice. Version-matched agent guidance (#143) and a controlled maintenance pass (#147) remain follow-ups informed by this run."
+      ]
+    }
+  ]
+}

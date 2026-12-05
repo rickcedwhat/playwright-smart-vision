@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "trialId": "a00c8546-cb04-4548-b2a6-a4f2045a5559",
+  "trialName": "dropdown-creation-001__URKCDyi",
+  "interactionMode": "supervised-creation",
+  "libraryCommit": "889e0243b2223414b575d3d88afdb0d671c57575",
+  "priorSubmission": false,
+  "screens": 4,
+  "targets": 28,
+  "validScreens": 4,
+  "applyRoundTrips": 4,
+  "independentRunsPassed": 3,
+  "questionCount": 1,
+  "answerCount": 1,
+  "assistance": "One save-persistence scope answer from recording evidence; no runtime implementation coaching or edits.",
+  "dropdownReader": "ocrSource: live + explicit ocrRect + toHaveValue",
+  "controls": [
+    {
+      "kind": "no-selection",
+      "runsRejectedAtExpectedAssertion": 3,
+      "errors": [
+        "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+        "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+        "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\""
+      ],
+      "agent": "nop",
+      "diagnosticTestTimeoutMs": 120000,
+      "note": "Longer diagnostic per-test timeout isolates assertion behavior from concurrent verifier scheduling; positive submission unchanged."
+    },
+    {
+      "kind": "john-phone",
+      "runsRejectedAtExpectedAssertion": 3,
+      "errors": [
+        "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+        "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+        "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+      ],
+      "agent": "nop",
+      "diagnosticTestTimeoutMs": 120000,
+      "note": "Longer diagnostic per-test timeout isolates assertion behavior from concurrent verifier scheduling; positive submission unchanged."
+    },
+    {
+      "kind": "unchecked",
+      "runsRejectedAtExpectedAssertion": 3,
+      "errors": [
+        "Error: Element \"activeCustomer\" does not have variant \"checked\". Actual: \"unchecked\"",
+        "Error: Element \"activeCustomer\" does not have variant \"checked\". Actual: \"unchecked\"",
+        "Error: Element \"activeCustomer\" does not have variant \"checked\". Actual: \"unchecked\""
+      ],
+      "agent": "nop",
+      "diagnosticTestTimeoutMs": 120000,
+      "note": "Longer diagnostic per-test timeout isolates assertion behavior from concurrent verifier scheduling; positive submission unchanged."
+    }
+  ],
+  "coverageReview": "pending-Cedrick-review",
+  "coverageLimits": [
+    "Ada phone area/prefix entered but not explicitly asserted; last segment asserted",
+    "John phone/address/birthdate not asserted",
+    "Save persistence not established",
+    "Active uses appearance variants; general checkbox support remains #149",
+    "One app/version; no maintenance pass"
+  ],
+  "diagnosticCropEvidence": "Reproduced from saved screenshots through library extractor, not automatic trace attachments",
+  "report": "jobs/dropdown-creation-001/review.html",
+  "submissionSha256": "aa68c4f84ce56208ebf4f44422f7682a4567870c4c7f9d1ce9a0fa94908d0c19",
+  "customDropdownHelper": false,
+  "historicalTrialsUnmodified": true
+}

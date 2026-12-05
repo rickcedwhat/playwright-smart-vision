@@ -567,7 +567,9 @@ Live-value assertions take a fresh screenshot even when a different screen
 object or direct page input changed the control. They return raw OCR text:
 `options` does not snap partial/unknown text to a guessed choice in this mode.
 Empty, missing-anchor and out-of-bounds regions cannot establish a selected
-nonempty value. Assertion traces include the exact OCR crop.
+nonempty value. The extractor retains the prepared OCR crop in
+`ElementResult.traceImage` for diagnostic attachments; it is not automatically
+attached by the default benchmark configuration.
 
 Check the assertion with a negative control: deliberately select `email` and
 confirm that the expected `phone` assertion fails. A page-wide `getByText('phone')`
