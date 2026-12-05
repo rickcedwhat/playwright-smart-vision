@@ -27,15 +27,20 @@ export interface DblClickStrategy {
 
 /** Interaction recipes scoped to a fixture, screen, or initialized page. */
 export interface ActionStrategies {
-  click?: ClickStrategy;
-  fill?: FillStrategy;
-  hover?: HoverStrategy;
-  dblclick?: DblClickStrategy;
+  click?: ClickStrategy | undefined;
+  fill?: FillStrategy | undefined;
+  hover?: HoverStrategy | undefined;
+  dblclick?: DblClickStrategy | undefined;
+}
+
+/** Undefined overrides inherit; they never erase a configured action recipe. */
+export function mergeActionStrategies(base?: ActionStrategies, overrides?: ActionStrategies): ActionStrategies {
+  return { ...base, ...Object.fromEntries(Object.entries(overrides ?? {}).filter(([, value]) => value !== undefined)) };
 }
 
 let pageActions = new WeakMap<Page, ActionStrategies>();
 export function setPageActionStrategies(page: Page, actions: ActionStrategies): void {
-  pageActions.set(page, { ...pageActions.get(page), ...actions });
+  pageActions.set(page, mergeActionStrategies(pageActions.get(page), actions));
 }
 export function clearPageActionStrategies(): void { pageActions = new WeakMap(); }
 

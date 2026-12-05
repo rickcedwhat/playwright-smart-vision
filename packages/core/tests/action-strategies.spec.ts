@@ -37,7 +37,7 @@ test('fixture replacement, per-call override and simultaneous native/canvas page
     const canvasConfig=await canvas(page,root,'03','canvas');
     const nativeConfig=await html(second,root);
     const native=bindOcrScreen(second,nativeConfig,extractor,info.outputPath('native-shots'),{actions:presets.webview.strategies.actions});
-    const field=screen(canvasConfig).element('month');
+    const field=screen(canvasConfig,{actions:{fill:undefined}}).element('month');
     await Promise.all([field.fill('04'),native.element('month').fill('08')]);
     await Promise.all([field.toHaveValue('04'),native.element('month').toHaveValue('08')]);
     await field.fill('09',{strategy:Strategies.Fill.clearAndType()});await field.toHaveValue('00');
@@ -67,7 +67,9 @@ test('init page strategies keep an earlier binding stable when another page is i
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-actions-init-'));const second=await context.newPage();
   try {
     const a=await canvas(page,root,'03','init-a'),b=await html(second,root);
-    await init({page,strategies:{actions:{fill:Strategies.Fill.backspaceAndType({maxLength:2})}}});const first=initializedScreen(a,{wait:false});
+    await init({page,strategies:{actions:{fill:Strategies.Fill.backspaceAndType({maxLength:2})}}});
+    await init({page,strategies:{actions:{fill:undefined}}});
+    const first=initializedScreen(a,{wait:false});
     await init({page:second,...presets.webview});const other=initializedScreen(b,{wait:false});
     await Promise.all([first.element('month').fill('04'),other.element('month').fill('08')]);
     await Promise.all([first.element('month').toHaveValue('04'),other.element('month').toHaveValue('08')]);

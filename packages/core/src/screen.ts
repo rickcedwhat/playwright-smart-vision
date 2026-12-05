@@ -12,6 +12,7 @@ import { setUnhoverPoint } from './unhover.js';
 import { ensureCvReady } from './utils/vision.js';
 import {
   Strategies,
+  mergeActionStrategies,
   setPageActionStrategies,
   clearPageActionStrategies,
   type ActionStrategies,
@@ -326,7 +327,7 @@ export function createFixture(): TestType<ScreenFixtures, ScreenWorkerFixtures> 
           const config = typeof screenArg === 'string' ? loadScreen(screenArg) : screenArg;
           return bindOcrScreen(page, config, extractor, options.shotDir ?? shotDir, {
             overlay: ocrOverlay, ...options,
-            actions: { ...fixtureActions, ...options.actions },
+            actions: mergeActionStrategies(fixtureActions, options.actions),
           });
         });
       } finally {

@@ -407,7 +407,7 @@ Choose a recipe for the target application's input behavior:
 
 Always assert the resulting value. Strategies perform input; they do not establish that an application accepted it, and PSV does not silently cascade through fallback recipes.
 
-Action precedence is **per-call `strategy` → screen `actions` → fixture `actionStrategies` → initialized-page actions → legacy defaults → built-ins**. A screen override is partial:
+Action precedence is **per-call `strategy` → screen `actions` → fixture `actionStrategies` → initialized-page actions → legacy defaults → built-ins**. A screen override is partial: omitted or `undefined` action entries inherit the configured recipe. Pass an explicit built-in recipe to select a different behavior.
 
 ```ts
 const form = screen('customer-form', {

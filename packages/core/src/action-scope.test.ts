@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Page } from '@playwright/test';
 import { ScreenElement, type LiveScreen } from './element.js';
 import { TextElement } from './text-element.js';
-import { Strategies, setPageActionStrategies, clearPageActionStrategies, setClickStrategy, getClickStrategy, type ActionStrategies } from './strategies.js';
+import { Strategies, mergeActionStrategies, setPageActionStrategies, clearPageActionStrategies, setClickStrategy, getClickStrategy, type ActionStrategies } from './strategies.js';
 const rect={x:20,y:30,width:80,height:40};
 const result={name:'field',value:'',location:rect,isEmpty:true,confidence:1};
 const page=()=>({mouse:{click:vi.fn(),move:vi.fn(),dblclick:vi.fn()},keyboard:{press:vi.fn(),type:vi.fn(),insertText:vi.fn()}} as unknown as Page);
@@ -12,6 +12,15 @@ function element(p:Page,actions?:ActionStrategies) {
 }
 afterEach(()=>{clearPageActionStrategies();setClickStrategy(undefined);});
 describe('action strategy resolution',()=>{
+  it('undefined slots inherit every configured recipe while defined slots still override',()=>{
+    const base:ActionStrategies={click:Strategies.Click.offset({x:1,y:0}),fill:Strategies.Fill.backspaceAndType({maxLength:2}),hover:Strategies.Hover.default(),dblclick:Strategies.DblClick.default()};
+    const inherited=mergeActionStrategies(base,{click:undefined,fill:undefined,hover:undefined,dblclick:undefined});
+    expect(inherited).toEqual(base);
+    const replacement=Strategies.Click.center();
+    expect(mergeActionStrategies(base,{click:replacement,fill:undefined})).toEqual({...base,click:replacement});
+    const p=page();setPageActionStrategies(p,base);setPageActionStrategies(p,{click:undefined,fill:undefined});
+    expect(getClickStrategy(p).getPoint(rect)).toEqual({x:100,y:30});
+  });
   it('keeps page, binding, call and text-locator clicks independent from legacy defaults',async()=>{
     const a=page(),b=page();setClickStrategy(Strategies.Click.offset({x:0,y:0}));
     setPageActionStrategies(a,{click:Strategies.Click.offset({x:1,y:0})});setPageActionStrategies(b,{click:Strategies.Click.offset({x:1,y:1})});
