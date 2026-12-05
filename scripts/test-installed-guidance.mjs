@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const work=fs.mkdtempSync(path.join(os.tmpdir(),'psv-installed-guidance-'));
+const work=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'psv-installed-guidance-'));
 const pkg='@rickcedwhat/playwright-smart-vision';
 const names=['psv-authoring','psv-debugging','psv-test-writing'];
 const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:work,encoding:'utf8',maxBuffer:10*1024*1024,...options});
