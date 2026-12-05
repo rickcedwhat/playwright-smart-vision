@@ -20,6 +20,7 @@ timeout_sec = 900
 [verifier]
 timeout_sec = 300
 environment_mode = "separate"
+env = { PSV_PLAYWRIGHT_BUDGET_MS = "270000" }
 
 [environment]
 build_timeout_sec = 1800

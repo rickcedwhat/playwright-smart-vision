@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,7 +80,8 @@ class ReportTests(unittest.TestCase):
             (artifact/'briefing.json').write_text(json.dumps({'title':'FAKE NARRATIVE'}))
             output=report.render(job,job/'review.html').read_text()
             self.assertNotIn('FAKE NARRATIVE',output)
-            self.assertIn('<video',output)
+            self.assertIn('Original recording unavailable',output)
+            self.assertNotIn('<video',output)
             self.assertIn('Human coverage checklist',output)
 
     def test_generic_summary_includes_failed_trials_after_a_pass(self):
@@ -112,5 +114,52 @@ class ReportTests(unittest.TestCase):
             self.assertIn('&lt;script&gt;bad&lt;/script&gt;',output)
             self.assertIn('data-trial="trial:stopped"',output)
             self.assertIn('__CHAPTERS__',output)
+
+    def test_import_errors_without_suites_are_visible_and_escaped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';verifier=job/'trial/verifier';verifier.mkdir(parents=True)
+            (verifier/'evaluation.json').write_text(json.dumps({'executions':[{'run':1,'passed':False}]}))
+            (verifier/'run-1.json').write_text(json.dumps({'suites':[],'errors':[{'message':'Import failed: <script>bad</script>'},{'value':'Thrown value: <img src=x onerror=alert(1)>'}]}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertIn('Run 1: Import failed: &lt;script&gt;bad&lt;/script&gt;',output)
+            self.assertIn('Run 1: Thrown value: &lt;img src=x onerror=alert(1)&gt;',output)
+            self.assertNotIn('<script>bad</script>',output)
+
+    def test_historical_saved_input_wins_over_a_changed_current_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';(artifacts/'input').mkdir(parents=True)
+            old=b'historical recording';current=Path(tmp)/'current.mp4';current.write_bytes(b'new recording')
+            (artifacts/'input/demo-flow.mp4').write_bytes(old)
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':hashlib.sha256(old).hexdigest()}))
+            chosen,warning=report.recording_for_job(job,current)
+            self.assertEqual(chosen.read_bytes(),old);self.assertFalse(warning)
+
+    def test_changed_current_input_is_not_substituted_for_missing_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':'0'*64}))
+            current=Path(tmp)/'current.mp4';current.write_bytes(b'new recording')
+            chosen,warning=report.recording_for_job(job,current)
+            self.assertIsNone(chosen);self.assertIn('not been substituted',warning)
+            output=report.render(job,job/'review.html').read_text()
+            self.assertIn('Original recording unavailable',output);self.assertNotIn('<video',output)
+            self.assertFalse((job/'original-recording.mp4').exists())
+
+    def test_current_input_can_be_used_when_its_hash_matches_the_trial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            current=Path(tmp)/'current.mp4';current.write_bytes(b'correct input')
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':hashlib.sha256(current.read_bytes()).hexdigest()}))
+            chosen,warning=report.recording_for_job(job,current)
+            self.assertEqual(chosen.read_bytes(),current.read_bytes());self.assertFalse(warning)
+
+    def test_wrong_preserved_input_is_not_displayed_or_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            (artifacts/'provenance.json').write_text(json.dumps({'videoSha256':'0'*64}))
+            old=job/'original-recording.mp4';old.write_bytes(b'wrong historical copy')
+            chosen,warning=report.recording_for_job(job)
+            self.assertIsNone(chosen);self.assertIn('left untouched',warning)
+            self.assertEqual(old.read_bytes(),b'wrong historical copy')
 
 if __name__ == '__main__': unittest.main()

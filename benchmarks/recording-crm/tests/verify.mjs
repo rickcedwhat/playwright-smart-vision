@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { createSuiteRunner } from './budget.mjs';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
 import { applyScreen, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
@@ -57,8 +57,9 @@ for (const file of walk('/app/submission').filter(f => /\.[cm]?[jt]s$/.test(f) &
   });
 }
 // Static flags are evidence for review, not a complete policy or coverage proof.
+const runSuite = createSuiteRunner(Number(process.env.PSV_PLAYWRIGHT_BUDGET_MS || 270_000));
 for (let i = 0; i < 3 && testFiles.length; i++) {
-  const run = spawnSync('/app/node_modules/.bin/playwright', ['test', '--config=/tests/playwright.config.mjs', '--reporter=json', `--output=${output}/run-${i+1}-artifacts`], { cwd: '/app', encoding: 'utf8', timeout: 70000, maxBuffer: 10 * 1024 * 1024 });
+  const run = runSuite('/app/node_modules/.bin/playwright', ['test', '--config=/tests/playwright.config.mjs', '--reporter=json', `--output=${output}/run-${i+1}-artifacts`], { cwd: '/app', encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
   fs.writeFileSync(`${output}/run-${i+1}.json`, run.stdout || '');fs.writeFileSync(`${output}/run-${i+1}.stderr.txt`, run.stderr || '');
   let tests = 0, skipped = 0;
   try { const report = JSON.parse(run.stdout); tests = (report.stats?.expected || 0) + (report.stats?.unexpected || 0); skipped = report.stats?.skipped || 0; } catch {}

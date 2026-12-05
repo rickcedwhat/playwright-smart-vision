@@ -6,6 +6,7 @@ import shutil
 import os
 import math
 import re
+import hashlib
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -20,6 +21,40 @@ def usage_value(usage, key):
     return str(value)
 
 
+def recording_for_job(job: Path, current_recording: Path | None = None):
+    """Never substitute today's input for a historical trial without checking its hash."""
+    hashes = set()
+    saved = []
+    for trial in (p for p in job.iterdir() if p.is_dir()):
+        for metadata in [trial/'artifacts/provenance.json', trial/'observed-input-provenance.json']:
+            if metadata.exists():
+                value = json.loads(metadata.read_text()).get('videoSha256')
+                if value:
+                    hashes.add(value)
+        candidate = trial/'artifacts/input/demo-flow.mp4'
+        if candidate.is_file() and candidate.resolve().is_relative_to((trial/'artifacts').resolve()):
+            saved.append(candidate)
+    warning = 'Original recording unavailable: no saved input or matching input hash was found. The current recording has not been substituted.'
+    if len(hashes) > 1:
+        return None, 'Original recording unavailable: this job contains different input recordings; a single video would misrepresent the trials.'
+    expected = next(iter(hashes), None)
+    digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    recording = job/'original-recording.mp4'
+    if recording.exists():
+        if expected and digest(recording) != expected:
+            return None, 'Original recording unavailable: the preserved file does not match the recorded input hash. It was left untouched.'
+        return recording, ''
+    for candidate in saved:
+        if expected is None or digest(candidate) == expected:
+            shutil.copyfile(candidate, recording)
+            return recording, ''
+    current = current_recording or Path(__file__).parent/'recording-crm/input/demo-flow.mp4'
+    if expected and current.is_file() and digest(current) == expected:
+        shutil.copyfile(current, recording)
+        return recording, ''
+    return None, warning
+
+
 def render_raw(job: Path, destination: Path):
     destination.parent.mkdir(parents=True, exist_ok=True)
     cards = []
@@ -28,7 +63,6 @@ def render_raw(job: Path, destination: Path):
         result = json.loads(result_path.read_text()) if result_path.exists() else {}
         evaluation_path = trial / 'verifier/evaluation.json'
         evaluation = json.loads(evaluation_path.read_text()) if evaluation_path.exists() else {}
-        import os
         def link(p):
             return quote(os.path.relpath(p, destination.parent), safe='/')
         evidence = [p for p in trial.rglob('*') if p.is_file() and (p.name in {'evaluation.json', 'trajectory.json', 'AUTHORING-REPORT.md', 'questions.json', 'parent-review.json', 'provenance.json', 'observed-input-provenance.json', 'observed-consumer-package-lock.json', 'consumer-package-lock.json', 'result.json', 'run-1.json', 'run-2.json', 'run-3.json', 'trace.zip'})]
@@ -59,8 +93,12 @@ def render_raw(job: Path, destination: Path):
         if exception.get('exception_type'):
             metrics += f'<br>Run exception: {html.escape(str(exception["exception_type"]))}'
         errors = ''.join(f'<li>{html.escape(str(error))}</li>' for error in evaluation.get('errors', []))
+        def error_message(error):
+            text = str(error.get('message') or error.get('value') or error.get('stack') or 'Unknown Playwright error')
+            return next((line.strip() for line in text.splitlines() if line.strip()), 'Unknown Playwright error')
         def failure_messages(suite):
-            messages = [error.get('message', '').split('\n')[0] for spec in suite.get('specs', []) for test in spec.get('tests', []) for run in test.get('results', []) for error in run.get('errors', [])]
+            messages = [error_message(error) for error in suite.get('errors', [])]
+            messages += [error_message(error) for spec in suite.get('specs', []) for test in spec.get('tests', []) for run in test.get('results', []) for error in run.get('errors', [])]
             return messages + [message for child in suite.get('suites', []) for message in failure_messages(child)]
         for execution in executions:
             run_path = trial / f'verifier/run-{execution["run"]}.json'
@@ -75,13 +113,13 @@ def render_raw(job: Path, destination: Path):
     config = job / 'config.json'
     configuration = json.loads(config.read_text()) if config.exists() else {}
     page = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agent trial review</title><style>body{font:16px system-ui;max-width:1100px;margin:40px auto;padding:0 20px;color:#222;background:#fafafa}section{background:white;border:1px solid #ddd;border-radius:8px;padding:24px;margin:24px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;margin:12px 0}.gallery{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;width:300px}img{max-width:100%;max-height:240px;border:1px solid #ddd}figcaption{font-size:13px;overflow-wrap:anywhere}textarea{display:block;width:95%;min-height:100px;margin:8px 0}button{padding:8px 14px}a{color:#24529a}</style><h1>Recording-to-test agent trial</h1><p>Automated evidence supports review; it does not establish recording coverage or acceptable test design. Independent agent trials and repeated executions of one suite are different measurements.</p><p>Notes are stored in this browser for this job. Export them to share with an agent; there is no automatic notification or server synchronization.</p><button id="export">Export review notes</button>'''
-    video = Path(__file__).parent / 'recording-crm/input/demo-flow.mp4'
-    import os
-    recording = job / 'original-recording.mp4'
-    if not recording.exists():
-        shutil.copyfile(video, recording)
-    video_url = quote(os.path.relpath(recording, destination.parent), safe='/')
-    page += f'<details><summary>Original recording</summary><video controls preload="metadata" style="width:100%" src="{video_url}"></video></details>'
+    recording, recording_warning = recording_for_job(job)
+    if recording:
+        video_url = quote(os.path.relpath(recording, destination.parent), safe='/')
+        recording_html = f'<video controls preload="metadata" style="width:100%" src="{video_url}"></video>'
+    else:
+        recording_html = f'<p>{html.escape(recording_warning)}</p>'
+    page += f'<details><summary>Original recording</summary>{recording_html}</details>'
     expected = json.loads((Path(__file__).parent / 'recording-crm/tests/expected-behavior.json').read_text())
     page += '<details><summary>Human coverage checklist</summary><pre>' + html.escape(json.dumps(expected, indent=2)) + '</pre></details>'
     page += ''.join(cards) + '<details><summary>Run configuration</summary><pre>' + html.escape(json.dumps(configuration, indent=2)) + '</pre></details>'
@@ -126,6 +164,7 @@ def read_briefing(job, path):
 def render(job: Path, destination: Path, briefing_path: Path | None = None):
     briefing = read_briefing(job, briefing_path)
     raw = render_raw(job, destination)
+    recording, recording_warning = recording_for_job(job)
     trials = [p for p in sorted(job.iterdir()) if p.is_dir() and not p.name.startswith('.')]
     target = next((p for p in trials if (p/'result.json').exists() and briefing and json.loads((p/'result.json').read_text()).get('id') == briefing['trialId']), trials[0] if trials else None)
     evaluation = json.loads((target/'verifier/evaluation.json').read_text()) if target and (target/'verifier/evaluation.json').exists() else {}
@@ -174,8 +213,10 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
                 marker = f'<span class="highlight" style="left:{100*h["x"]/h["imageWidth"]}%;top:{100*h["y"]/h["imageHeight"]}%;width:{100*h["width"]/h["imageWidth"]}%;height:{100*h["height"]/h["imageHeight"]}%" aria-hidden="true"></span>'
             small = ' small-evidence' if item.get('small') else ''
             figures += f'<figure class="{small}"><a class="zoom" href="{source}" data-caption="{caption}"><span class="image-wrap"><img loading="lazy" src="{source}" alt="{caption}">{marker}</span></a><figcaption>{caption}</figcaption></figure>'
-        poster = f' poster="{url(job / "recording-poster.jpg")}"' if (job / 'recording-poster.jpg').exists() else ''
-        video = f'<figure><video controls preload="metadata"{poster} src="{url(job / "original-recording.mp4")}"></video><figcaption>The original 40-second input recording—not a replay of the generated test.</figcaption></figure>' if section.get('video') else ''
+        poster = f' poster="{url(job / "recording-poster.jpg")}"' if recording and (job / 'recording-poster.jpg').exists() else ''
+        video = ''
+        if section.get('video'):
+            video = f'<figure><video controls preload="metadata"{poster} src="{url(recording)}"></video><figcaption>The original 40-second input recording—not a replay of the generated test.</figcaption></figure>' if recording else f'<p class="takeaway">{esc(recording_warning)}</p>'
         content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{figures}{note(section_id)}</section>'
     has_video = any(section.get('video') for section in briefing.get('sections', []))
     start = raw.index('<details><summary>Human coverage checklist' if has_video else '<details><summary>Original recording')
@@ -187,7 +228,6 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
     replacements = {'__TITLE__':esc(briefing['title']), '__LEAD__':esc(briefing['lead']), '__TAKEAWAY__':esc(briefing['takeaway']), '__NAV__':navigation, '__STATS__':stats, '__CHAPTERS__':content, '__EVIDENCE__':technical, '__OUTCOME_NOTE__':note('outcome')}
     page = template
     # Single-pass substitution avoids interpreting marker-like text in reviewer prose.
-    import re
     page = re.sub('|'.join(re.escape(key) for key in replacements), lambda m: replacements[m.group()], page)
     destination.write_text(page)
     if briefing_path is not None and briefing_path.resolve() != (job/'briefing.json').resolve():

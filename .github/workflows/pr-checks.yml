@@ -134,5 +134,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 -m unittest discover -s benchmarks/tests -v
+      - run: node --test benchmarks/tests/budget.test.mjs
       - run: node --check benchmarks/prepare.mjs
       - run: node --check benchmarks/recording-crm/tests/verify.mjs

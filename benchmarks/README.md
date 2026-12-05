@@ -62,3 +62,9 @@ python3 benchmarks/report.py benchmarks/jobs/creation-002 \
 The briefing is saved beside the job for subsequent regeneration. Its image paths must stay inside the referenced trial. Section IDs provide stable feedback keys and navigation anchors. An optional `recording-poster.jpg` beside the job can show a frame extracted from that job's original recording. The full recording, coverage checklist, validation, inventory and usage remain in expandable technical evidence. Existing whole-trial notes are preserved; new section notes use the same browser storage/export mechanism.
 
 Without a reviewer briefing, the page shows a conservative factual summary across the job's trials. It does not invent an explanation for a failure. Agent artifact folders are never searched for a reviewer briefing.
+
+### Verification time and historical inputs
+
+The verifier has 300 seconds overall. Its three complete Playwright invocations share 270 wall-clock seconds, including process startup and inter-run bookkeeping; the remaining 30 seconds allow setup, asset validation and final reporting. Each invocation may use the remaining shared budget, rather than an undocumented per-run limit. Exhausted budgets produce an incomplete/failed execution, never a pass. `PSV_PLAYWRIGHT_BUDGET_MS` in task.toml records that execution allowance.
+
+Reports prefer a saved input video when one is available. If it is absent, the current source recording may be copied only when its SHA-256 matches the trial provenance. Missing or conflicting input identity produces an explicit unavailable-recording notice. A mismatching preserved file is left untouched and is not displayed as the original.
