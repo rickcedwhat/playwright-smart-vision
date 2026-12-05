@@ -85,7 +85,7 @@ test('a symlink invocation still enters the preparation lock before building',()
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-preparation-entry-'));
   try {
     fs.mkdirSync(path.join(root,'benchmarks/recovery'),{recursive:true});
-    for (const file of ['prepare.mjs','recovery/preparation-lock.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
+    for (const file of ['prepare.mjs','recovery/preparation-lock.mjs','recovery/fingerprint.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
     const alias=path.join(root,'prepare-alias.mjs');fs.symlinkSync(path.join(root,'benchmarks/prepare.mjs'),alias);
     withPreparationLock(root,()=>{
       const result=spawnSync(process.execPath,[alias],{encoding:'utf8'});
