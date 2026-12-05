@@ -151,12 +151,14 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
         extractor: host.extractor,
         screen: entry.screenConfig,
         shotDir: host.shotDir,
+        ...(host.actions !== undefined && { actions: host.actions }),
         ...(host.unhover !== undefined && { unhover: host.unhover }),
       };
 
       let arg: ScreenResult | ScreenElement;
       if (entry.elementName) {
         const bound = ScreenResult.bind(page, host.extractor, entry.screenConfig, host.shotDir, {
+          ...(host.actions !== undefined && { actions: host.actions }),
           ...(host.unhover !== undefined && { unhover: host.unhover }),
         });
         arg = new ScreenElement(located, page, bound);

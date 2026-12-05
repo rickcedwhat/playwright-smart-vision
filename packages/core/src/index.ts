@@ -11,7 +11,7 @@ export {
   releaseOcrScreen,
   screen,
 } from './screen.js';
-export type { BindOcrScreenOptions, ScreenFixture } from './screen.js';
+export type { BindOcrScreenOptions, ScreenFixture, ScreenFixtures } from './screen.js';
 export { UNHOVER_POINT, unhoverBeforeCapture } from './unhover.js';
 
 export { defineScreen, screenAssetsDir } from './screen-config.js';
@@ -39,7 +39,7 @@ export type {
 export { ocrTextMatches, charsetToWhitelist } from './utils/ocr.js';
 export type { Charset, FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js';
 export { Strategies } from './screen.js';
-export type { OcrStrategy, ClickStrategy, FillStrategy, HoverStrategy, DblClickStrategy, CaptureStrategy, InitStrategies } from './screen.js';
+export type { OcrStrategy, ClickStrategy, FillStrategy, HoverStrategy, DblClickStrategy, CaptureStrategy, InitStrategies, ActionStrategies } from './screen.js';
 export { presets, mergeInitOptions } from './presets.js';
 export { createScreen } from './screen-api.js';
 export type { TypedResult } from './screen-api.js';

@@ -1,3 +1,4 @@
+import { Strategies } from '@rickcedwhat/playwright-smart-vision';
 import { test, expect } from './fixture.js';
 
 async function openNewCustomer(page, screen) {
@@ -81,4 +82,14 @@ test('searches for customer by VIN and loads data', async ({ page, screen }) => 
   await form.element('phone').part('prefix').toHaveValue('123');
   await form.element('phone').part('line').toHaveValue('4567');
   await form.element('vin').toHaveValue('1HGBH41JXMN109186');
+});
+
+
+test('replaces a prefilled birth month with an explicit bounded keyboard strategy', async ({ page, screen }) => {
+  const form = await openNewCustomer(page, screen);
+  const month = form.element('birthdate').part('month');
+  await month.fill('03');
+  await month.toHaveValue('03');
+  await month.fill('04', { strategy: Strategies.Fill.backspaceAndType({ maxLength: 2 }) });
+  await month.toHaveValue('04');
 });

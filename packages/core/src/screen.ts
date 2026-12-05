@@ -12,6 +12,10 @@ import { setUnhoverPoint } from './unhover.js';
 import { ensureCvReady } from './utils/vision.js';
 import {
   Strategies,
+  mergeActionStrategies,
+  setPageActionStrategies,
+  clearPageActionStrategies,
+  type ActionStrategies,
   setClickStrategy,
   setFillStrategy,
   setHoverStrategy,
@@ -26,6 +30,8 @@ import {
 
 export interface BindOcrScreenOptions {
   shotDir?: string;
+  /** Per-screen action overrides; unspecified actions inherit fixture/page defaults. */
+  actions?: ActionStrategies;
   /**
    * Show live match outlines while waiting/asserting.
    * Default inherits `init({ overlay })`.
@@ -69,6 +75,7 @@ export function bindOcrScreen(
   return ScreenResult.bind(page, extractor, config, shotDir, {
     ...(options.overlay !== undefined && { overlay: options.overlay }),
     ...(options.unhover !== undefined && { unhover: options.unhover }),
+    ...(options.actions !== undefined && { actions: { ...options.actions } }),
     ...(options.read !== undefined && { initRead: options.read }),
   });
 }
@@ -79,16 +86,11 @@ export interface InitStrategies {
   /** OCR configuration: charsets, inference map, global swaps, default charset, read mode. */
   ocr?: OcrStrategy;
   /** Interaction strategies for click, fill, hover, and double-click. */
-  actions?: {
-    click?: ClickStrategy;
-    fill?: FillStrategy;
-    hover?: HoverStrategy;
-    dblclick?: DblClickStrategy;
-  };
+  actions?: ActionStrategies;
   capture?: CaptureStrategy;
 }
 
-export { Strategies, type OcrStrategy, type ClickStrategy, type FillStrategy, type HoverStrategy, type DblClickStrategy, type CaptureStrategy };
+export { Strategies, type ActionStrategies, type OcrStrategy, type ClickStrategy, type FillStrategy, type HoverStrategy, type DblClickStrategy, type CaptureStrategy };
 
 interface InitOptions {
   page: Page;
@@ -147,17 +149,8 @@ export async function init(options: InitOptions): Promise<void> {
     initState.config.unhoverBeforeCapture = cap.unhover;
     if (cap.unhoverPoint !== undefined) setUnhoverPoint(cap.unhoverPoint);
   }
-  if (options.strategies?.actions?.click !== undefined) {
-    setClickStrategy(options.strategies.actions.click);
-  }
-  if (options.strategies?.actions?.fill !== undefined) {
-    setFillStrategy(options.strategies.actions.fill);
-  }
-  if (options.strategies?.actions?.hover !== undefined) {
-    setHoverStrategy(options.strategies.actions.hover);
-  }
-  if (options.strategies?.actions?.dblclick !== undefined) {
-    setDblClickStrategy(options.strategies.actions.dblclick);
+  if (options.strategies?.actions) {
+    setPageActionStrategies(options.page, options.strategies.actions);
   }
   if (options.strategies?.ocr !== undefined) {
     const existing = getOcrStrategy();
@@ -245,6 +238,7 @@ export async function release(): Promise<void> {
   setUnhoverPoint(undefined);
   clearConfigUnhoverPoint();
   clearScreenHandlers();
+  clearPageActionStrategies();
   setClickStrategy(undefined);
   setFillStrategy(undefined);
   setHoverStrategy(undefined);
@@ -258,10 +252,12 @@ export const releaseOcrScreen = release;
 
 // ─── createFixture() ─────────────────────────────────────────────────────────
 
-export type ScreenFixture = (config: ScreenConfig | string) => ScreenResult;
+export type ScreenFixture = (config: ScreenConfig | string, options?: Omit<BindOcrScreenOptions, 'wait'>) => ScreenResult;
 
-interface ScreenFixtures {
+export interface ScreenFixtures {
   screen: ScreenFixture;
+  /** Per-test action recipes, applied without changing process-global strategies. */
+  actionStrategies: ActionStrategies;
   ocrOverlay: boolean;
   /** Directory containing `{name}/index.json` + templates. Required for `screen('name')`. */
   storageRoot?: string;
@@ -283,7 +279,8 @@ interface ScreenWorkerFixtures {
  *   });
  *
  *   // Enable overlay rendering and load TM screens by name:
- *   test.use({ ocrOverlay: true, storageRoot: './screens' });
+ *   test.use({ ocrOverlay: true, storageRoot: './screens',
+ *     actionStrategies: { fill: Strategies.Fill.clearAndType() } });
  *   const desktop = screen('desktop');
  */
 export function createFixture(): TestType<ScreenFixtures, ScreenWorkerFixtures> {
@@ -299,13 +296,15 @@ export function createFixture(): TestType<ScreenFixtures, ScreenWorkerFixtures> 
 
     ocrOverlay: [false, { option: true }],
     storageRoot: [undefined, { option: true }],
+    actionStrategies: [{}, { option: true }],
 
     screen: async (
-      { page, _ocrReady, ocrOverlay, storageRoot }: {
+      { page, _ocrReady, ocrOverlay, storageRoot, actionStrategies }: {
         page: Page;
         _ocrReady: void;
         ocrOverlay: boolean;
         storageRoot?: string;
+        actionStrategies: ActionStrategies;
       },
       use: (fn: ScreenFixture) => Promise<void>,
       testInfo: { outputPath: (...pathSegments: string[]) => string },
@@ -322,11 +321,18 @@ export function createFixture(): TestType<ScreenFixtures, ScreenWorkerFixtures> 
       const extractor = await createOcrExtractor();
       const shotDir = testInfo.outputPath('ocr-shots');
       fs.mkdirSync(shotDir, { recursive: true });
-      await use((screenArg) => {
-        const config = typeof screenArg === 'string' ? loadScreen(screenArg) : screenArg;
-        return bindOcrScreen(page, config, extractor, shotDir, { overlay: ocrOverlay });
-      });
-      extractor.cleanup();
+      const fixtureActions = { ...actionStrategies };
+      try {
+        await use((screenArg, options = {}) => {
+          const config = typeof screenArg === 'string' ? loadScreen(screenArg) : screenArg;
+          return bindOcrScreen(page, config, extractor, options.shotDir ?? shotDir, {
+            overlay: ocrOverlay, ...options,
+            actions: mergeActionStrategies(fixtureActions, options.actions),
+          });
+        });
+      } finally {
+        extractor.cleanup();
+      }
     },
   }) as unknown as TestType<ScreenFixtures, ScreenWorkerFixtures>;
 }

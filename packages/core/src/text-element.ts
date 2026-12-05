@@ -4,7 +4,7 @@ import { ocrStep, expectTimeout } from './ocr-step.js';
 import { getOCRUtil } from './utils/ocr.js';
 import { unhoverBeforeCapture } from './unhover.js';
 import { VISIBLE_CONFIDENCE } from './element.js';
-import { getClickStrategy } from './strategies.js';
+import { getClickStrategy, type ActionStrategies, type ClickStrategy } from './strategies.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -146,6 +146,7 @@ export class TextElement {
     private shotDir?: string,
     private screenName?: string,
     private unhover?: boolean,
+    private actions?: ActionStrategies,
   ) {}
 
   /** The bounding rect of the matched text in screen coordinates. */
@@ -159,10 +160,10 @@ export class TextElement {
   }
 
   /** Click the matched text region using the configured ClickStrategy. */
-  async click(): Promise<void> {
+  async click(options?: { strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`getByText(${formatQuery(this.query)}).click()`, async () => {
       if (!this.page) throw new Error('click() requires a live page');
-      const { x, y } = getClickStrategy().getPoint(this.match.location);
+      const { x, y } = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(this.match.location);
       await this.page.mouse.click(x, y);
     });
   }

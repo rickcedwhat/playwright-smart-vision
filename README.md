@@ -373,27 +373,64 @@ Set `OCR_DEBUG=1` to see detailed OCR output in console.
 
 ### Custom Strategies
 
-Override default behaviors:
+Configure action recipes through the normal Playwright fixture:
 
 ```ts
-await init({
-  page,
-  strategies: {
-    ocr: {
-      defaultCharset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-      swaps: {
-        'O': ['0'],  // Global correction: OCR "0" → letter "O"
-      },
-    },
-    actions: {
-      fill: async (element, text) => {
-        // Custom fill logic
-        await element.click();
-        await page.keyboard.type(text);
-      },
-    },
-  },
+import { createFixture, Strategies } from '@rickcedwhat/playwright-smart-vision';
+
+const test = createFixture();
+test.use({
+  storageRoot: './screens',
+  actionStrategies: { fill: Strategies.Fill.clearAndType() },
 });
+
+test('edits a customer', async ({ page, screen }) => {
+  await page.goto('/');
+  const form = screen('customer-form');
+  await form.element('firstName').fill('Ada');
+  await form.element('firstName').toHaveValue('Ada');
+
+  // This canvas supports Backspace, but not select-all. The month allows two characters.
+  await form.element('birthdate').part('month').fill('04', {
+    strategy: Strategies.Fill.backspaceAndType({ maxLength: 2 }),
+  });
+  await form.element('birthdate').part('month').toHaveValue('04');
+});
+```
+
+Choose a recipe for the target application's input behavior:
+
+- `selectAllType()` (default): select-all, Backspace, then `insertText`; useful for native inputs/paste-capable environments.
+- `clearAndType()`: select-all, Backspace, then keyboard events. Requires the app to implement select-all; successful empty-field entry does not prove replacement works.
+- `backspaceAndType({ maxLength })`: focus, End, a known bounded number of Backspaces, then keyboard events. Useful for append/Backspace canvases with known field lengths. Requires compatible focus/End/Backspace behavior.
+- `tripleClickType()`, `charByChar()`, `typeOnly()` and `insertText()` remain available for explicitly chosen environment-specific behavior.
+
+Always assert the resulting value. Strategies perform input; they do not establish that an application accepted it, and PSV does not silently cascade through fallback recipes.
+
+Action precedence is **per-call `strategy` → screen `actions` → fixture `actionStrategies` → initialized-page actions → legacy defaults → built-ins**. A screen override is partial: omitted or `undefined` action entries inherit the configured recipe. Pass an explicit built-in recipe to select a different behavior.
+
+```ts
+const form = screen('customer-form', {
+  actions: { click: Strategies.Click.offset({ x: 0.25, y: 0.5 }) },
+});
+```
+
+Fixture options apply per test. Screen bindings retain their overrides; `init({ page, strategies: { actions } })` associates actions with that page, so initializing a second page does not change an earlier page's actions. Global OCR/storage/capture configuration is outside this action-scoping guarantee; `release()` remains shared runtime teardown.
+
+For non-fixture integrations, existing presets and `init()` remain supported. A fixture can reuse the action portion of a preset with `actionStrategies: presets.webview.strategies.actions`; that does not apply the preset's OCR settings.
+
+Custom recipes implement the exported `FillStrategy` object interface:
+
+```ts
+import type { FillStrategy } from '@rickcedwhat/playwright-smart-vision';
+
+const customFill: FillStrategy = {
+  async fill(page, rect, text) {
+    await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.keyboard.type(text);
+  },
+};
+// This example only appends; provide the target application's clearing behavior.
 ```
 
 ### Validating and reapplying authored screens

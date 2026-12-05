@@ -17,13 +17,32 @@ export interface FillStrategy {
 
 export interface HoverStrategy {
   /** Full hover lifetime: move to the element, wait, done. */
-  hover(page: Page, rect: Rect): Promise<void>;
+  hover(page: Page, rect: Rect, actions?: ActionStrategies): Promise<void>;
 }
 
 export interface DblClickStrategy {
   /** Full double-click lifetime. */
-  dblclick(page: Page, rect: Rect): Promise<void>;
+  dblclick(page: Page, rect: Rect, actions?: ActionStrategies): Promise<void>;
 }
+
+/** Interaction recipes scoped to a fixture, screen, or initialized page. */
+export interface ActionStrategies {
+  click?: ClickStrategy | undefined;
+  fill?: FillStrategy | undefined;
+  hover?: HoverStrategy | undefined;
+  dblclick?: DblClickStrategy | undefined;
+}
+
+/** Undefined overrides inherit; they never erase a configured action recipe. */
+export function mergeActionStrategies(base?: ActionStrategies, overrides?: ActionStrategies): ActionStrategies {
+  return { ...base, ...Object.fromEntries(Object.entries(overrides ?? {}).filter(([, value]) => value !== undefined)) };
+}
+
+let pageActions = new WeakMap<Page, ActionStrategies>();
+export function setPageActionStrategies(page: Page, actions: ActionStrategies): void {
+  pageActions.set(page, mergeActionStrategies(pageActions.get(page), actions));
+}
+export function clearPageActionStrategies(): void { pageActions = new WeakMap(); }
 
 export interface CaptureStrategy {
   unhover: boolean;
@@ -50,17 +69,17 @@ export function setDblClickStrategy(s: DblClickStrategy | undefined): void {
   globalDblClickStrategy = s;
 }
 
-export function getClickStrategy(): ClickStrategy {
-  return globalClickStrategy ?? Strategies.Click.center();
+export function getClickStrategy(page?: Page, actions?: ActionStrategies): ClickStrategy {
+  return actions?.click ?? (page && pageActions.get(page)?.click) ?? globalClickStrategy ?? Strategies.Click.center();
 }
-export function getFillStrategy(): FillStrategy {
-  return globalFillStrategy ?? Strategies.Fill.selectAllType();
+export function getFillStrategy(page?: Page, actions?: ActionStrategies): FillStrategy {
+  return actions?.fill ?? (page && pageActions.get(page)?.fill) ?? globalFillStrategy ?? Strategies.Fill.selectAllType();
 }
-export function getHoverStrategy(): HoverStrategy | undefined {
-  return globalHoverStrategy;
+export function getHoverStrategy(page?: Page, actions?: ActionStrategies): HoverStrategy | undefined {
+  return actions?.hover ?? (page && pageActions.get(page)?.hover) ?? globalHoverStrategy;
 }
-export function getDblClickStrategy(): DblClickStrategy | undefined {
-  return globalDblClickStrategy;
+export function getDblClickStrategy(page?: Page, actions?: ActionStrategies): DblClickStrategy | undefined {
+  return actions?.dblclick ?? (page && pageActions.get(page)?.dblclick) ?? globalDblClickStrategy;
 }
 
 // ─── Strategies namespace ─────────────────────────────────────────────────────
@@ -131,6 +150,26 @@ export const Strategies = {
       };
     },
 
+    /**
+     * Focus → End → maxLength Backspaces → key events. For controls that support
+     * Backspace but not select-all. Set a known field length; verify the value
+     * after input. Requires end-of-field focus/End semantics in the target app.
+     */
+    backspaceAndType(options: { maxLength: number }): FillStrategy {
+      if (!Number.isSafeInteger(options.maxLength) || options.maxLength <= 0) {
+        throw new Error('backspaceAndType maxLength must be a positive safe integer');
+      }
+      const { maxLength } = options;
+      return {
+        async fill(page, rect, text) {
+          await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          await page.keyboard.press('End');
+          for (let i = 0; i < maxLength; i++) await page.keyboard.press('Backspace');
+          await page.keyboard.type(text);
+        },
+      };
+    },
+
     /** Type into the currently focused element without clicking or clearing. */
     typeOnly(): FillStrategy {
       return {
@@ -172,8 +211,8 @@ export const Strategies = {
      */
     withDelay(ms: number): HoverStrategy {
       return {
-        async hover(page, rect) {
-          const { x, y } = getClickStrategy().getPoint(rect);
+        async hover(page, rect, actions) {
+          const { x, y } = getClickStrategy(page, actions).getPoint(rect);
           await page.mouse.move(x, y);
           await page.waitForTimeout(ms);
         },
@@ -183,8 +222,8 @@ export const Strategies = {
     /** Hover over the element with no additional delay. */
     default(): HoverStrategy {
       return {
-        async hover(page, rect) {
-          const { x, y } = getClickStrategy().getPoint(rect);
+        async hover(page, rect, actions) {
+          const { x, y } = getClickStrategy(page, actions).getPoint(rect);
           await page.mouse.move(x, y);
         },
       };
@@ -195,8 +234,8 @@ export const Strategies = {
     /** Double-click the center of the element rect. Default behavior. */
     default(): DblClickStrategy {
       return {
-        async dblclick(page, rect) {
-          const { x, y } = getClickStrategy().getPoint(rect);
+        async dblclick(page, rect, actions) {
+          const { x, y } = getClickStrategy(page, actions).getPoint(rect);
           await page.mouse.dblclick(x, y);
         },
       };
@@ -208,8 +247,8 @@ export const Strategies = {
      */
     withDelay(ms: number): DblClickStrategy {
       return {
-        async dblclick(page, rect) {
-          const { x, y } = getClickStrategy().getPoint(rect);
+        async dblclick(page, rect, actions) {
+          const { x, y } = getClickStrategy(page, actions).getPoint(rect);
           await page.mouse.dblclick(x, y, { delay: ms });
         },
       };

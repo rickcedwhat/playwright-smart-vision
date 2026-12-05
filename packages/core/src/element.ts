@@ -11,6 +11,7 @@ import {
   type OcrSwaps,
 } from './utils/ocr.js';
 import { ocrStep, expectTimeout } from './ocr-step.js';
+import type { ActionStrategies, ClickStrategy, FillStrategy } from './strategies.js';
 import { getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy } from './strategies.js';
 
 export const VISIBLE_CONFIDENCE = 0.7;
@@ -51,6 +52,7 @@ export type LiveScreen = {
   waitForElement(name: string, options?: WaitForOptions): Promise<void>;
   elementResult(name: string, partName?: string): ElementResult | undefined;
   matchOptions(name: string, partName?: string): MatchOptions;
+  actionStrategies?(): ActionStrategies | undefined;
   markDirty(): void;
   ensureFresh(): Promise<void>;
   paintOverlay(result: ElementResult, label?: string): Promise<void>;
@@ -490,11 +492,11 @@ export class ScreenElement {
    * Click the element at its center
    * Requires page to be provided
    */
-  async click(options?: { timeout?: number }): Promise<void> {
+  async click(options?: { timeout?: number; strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').click()`, async () => {
       await this.ensureLocated(options?.timeout);
       await this.withOverlay(async () => {
-        await this.clickRect(this.result.ocrLocation ?? this.result.location);
+        await this.clickRect(this.result.ocrLocation ?? this.result.location, options?.strategy);
         this.live?.markDirty();
       });
     });
@@ -505,11 +507,11 @@ export class ScreenElement {
    * Clicks the value box (ocrRect), not the label crop, then types.
    * Requires page to be provided
    */
-  async fill(text: string, options?: { timeout?: number }): Promise<void> {
+  async fill(text: string, options?: { timeout?: number; strategy?: FillStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').fill(${JSON.stringify(text)})`, async () => {
       await this.ensureLocated(options?.timeout);
       await this.withOverlay(async () => {
-        await getFillStrategy().fill(this.page!, this.result.ocrLocation ?? this.result.location, text);
+        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, this.result.ocrLocation ?? this.result.location, text);
         this.live?.markDirty();
       });
     });
@@ -558,11 +560,11 @@ export class ScreenElement {
       await this.withOverlay(async () => {
         const rect = this.result.ocrLocation ?? this.result.location;
         if (!this.page) throw new Error('Page not provided. Cannot double-click element.');
-        const strategy = getDblClickStrategy();
+        const strategy = getDblClickStrategy(this.page, this.live?.actionStrategies?.());
         if (strategy) {
-          await strategy.dblclick(this.page, rect);
+          await strategy.dblclick(this.page, rect, this.live?.actionStrategies?.());
         } else {
-          const { x, y } = getClickStrategy().getPoint(rect);
+          const { x, y } = getClickStrategy(this.page, this.live?.actionStrategies?.()).getPoint(rect);
           await this.page.mouse.dblclick(x, y);
         }
         this.live?.markDirty();
@@ -575,20 +577,20 @@ export class ScreenElement {
       await this.ensureLocated(options?.timeout);
       const rect = this.result.ocrLocation ?? this.result.location;
       if (!this.page) throw new Error('Page not provided. Cannot hover element.');
-      const strategy = getHoverStrategy();
+      const strategy = getHoverStrategy(this.page, this.live?.actionStrategies?.());
       if (strategy) {
-        await strategy.hover(this.page, rect);
+        await strategy.hover(this.page, rect, this.live?.actionStrategies?.());
       } else {
         await this.page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
       }
     });
   }
 
-  private async clickRect(rect: Rect): Promise<void> {
+  private async clickRect(rect: Rect, strategy?: ClickStrategy): Promise<void> {
     if (!this.page) {
       throw new Error('Page not provided. Cannot click element.');
     }
-    const { x, y } = getClickStrategy().getPoint(rect);
+    const { x, y } = (strategy ?? getClickStrategy(this.page, this.live?.actionStrategies?.())).getPoint(rect);
     await this.page.mouse.click(x, y);
   }
 
