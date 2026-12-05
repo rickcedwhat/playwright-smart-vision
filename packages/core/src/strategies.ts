@@ -25,10 +25,24 @@ export interface DblClickStrategy {
   dblclick(page: Page, rect: Rect, actions?: ActionStrategies): Promise<void>;
 }
 
+export interface SelectOptionContext {
+  page: Page;
+  rect: Rect;
+  value: string;
+  open(): Promise<void>;
+  findText(value: string): Promise<Array<{ bounds(): Rect; click(): Promise<void> }>>;
+}
+
+/** Explicit selection recipes are verified by the selected-value reader. */
+export interface SelectOptionStrategy {
+  select(context: SelectOptionContext): Promise<void>;
+}
+
 /** Interaction recipes scoped to a fixture, screen, or initialized page. */
 export interface ActionStrategies {
   click?: ClickStrategy | undefined;
   fill?: FillStrategy | undefined;
+  selectOption?: SelectOptionStrategy | undefined;
   hover?: HoverStrategy | undefined;
   dblclick?: DblClickStrategy | undefined;
 }
@@ -82,9 +96,48 @@ export function getDblClickStrategy(page?: Page, actions?: ActionStrategies): Db
   return actions?.dblclick ?? (page && pageActions.get(page)?.dblclick) ?? globalDblClickStrategy;
 }
 
+export function getSelectOptionStrategy(page: Page, actions?: ActionStrategies): SelectOptionStrategy | undefined {
+  return actions?.selectOption ?? pageActions.get(page)?.selectOption;
+}
+
 // ─── Strategies namespace ─────────────────────────────────────────────────────
 
 export const Strategies = {
+  SelectOption: {
+    keyboard(): SelectOptionStrategy {
+      return {
+        async select({ page, open, value }) {
+          await open();
+          await page.keyboard.type(value);
+          await page.keyboard.press('Enter');
+        },
+      };
+    },
+    /** Menu bounds relative to the clicked value region's top left. */
+    visualMenu(region: Rect): SelectOptionStrategy {
+      const { x, y, width, height } = region;
+      if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+        throw new Error('visualMenu requires finite bounds with positive width and height.');
+      }
+      return {
+        async select({ rect, value, open, findText }) {
+          await open();
+          const left = rect.x + x;
+          const top = rect.y + y;
+          const matches = (await findText(value)).filter(candidate => {
+            const box = candidate.bounds();
+            return box.x >= left && box.y >= top &&
+              box.x + box.width <= left + width && box.y + box.height <= top + height;
+          });
+          if (matches.length !== 1) {
+            throw new Error(`Expected one menu option ${JSON.stringify(value)} inside the configured region; found ${matches.length}.`);
+          }
+          await matches[0]!.click();
+        },
+      };
+    },
+  },
+
   Ocr: {
     /** Create an Ocr strategy with global charset defaults, name-inference, and swaps. */
     default(options: OcrStrategy): OcrStrategy {
