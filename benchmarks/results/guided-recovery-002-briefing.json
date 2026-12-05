@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "trialId": "db8327b0-82c6-40a7-b9ca-6859be16592d",
+  "title": "The flow now passes. The dropdown check needed a second pass.",
+  "lead": "We kept the failed baseline frozen and gave the agent targeted recovery guidance. It repaired Save, completed the flow, and then fixed a false-positive dropdown check exposed by review. Here is what changed, how we challenged it, and the remaining limits.",
+  "takeaway": "The recovered test is useful for this example. The bigger lesson is to challenge important assertions with a wrong state: repeated green runs alone missed a real coverage gap.",
+  "sections": [
+    {
+      "id": "assignment",
+      "nav": "What changed",
+      "title": "Same recording and library; explicit recovery guidance",
+      "video": true,
+      "paragraphs": [
+        "The original unassisted agent had 15 minutes to turn this 40-second recording into screens, templates and a Playwright test. It produced seven valid screens, but all three executions stopped while looking for the visible Save button through OCR. That failed baseline is frozen and remains available separately.",
+        "For recovery, a fresh agent context received a copy of that submission plus my Save-state guidance. I described the public disabled/enabled/loading variant pattern and required meaningful value and state assertions. The app, recording, library source and consumer dependency lockfile stayed the same. This is assisted continuation from artifacts, not a fresh unassisted success or a native conversation resume.",
+        "A logged question tool was available so I could act as the user and escalate unknown product decisions to you. Guidance and any questions/answers are retained with each trial. Neither timeout nor silence counts as approval."
+      ],
+      "images": [
+        {
+          "path": "guided-recovery-002__TVUkorw/review-evidence/baseline-save-failure.png",
+          "caption": "Frozen unassisted baseline: the green Save button was visible, but its OCR lookup failed in every independent run. This original attempt remains unchanged."
+        }
+      ]
+    },
+    {
+      "id": "save",
+      "nav": "Save now works",
+      "title": "The agent replaced the failing lookup with a state cycle",
+      "paragraphs": [
+        "The agent added disabled, enabled and loading images to the canonical Save definition and used the named element throughout the test. It checks disabled before editing, enabled after editing, loading after the click, and disabled again when saving finishes.",
+        "It also repaired the VIN-search anchor and reached John\u2019s details. The exact VIN, name, email and phone parts were asserted; the suite was not simply shortened to stop before the former failure. All seven screen definitions survived ordinary Apply regeneration.",
+        "The first assisted agent finished naturally in about 9 minutes 27 seconds. A separate verifier passed the complete test three times. That was progress, but the next check showed why three green runs alone were insufficient."
+      ],
+      "code": [
+        {
+          "label": "Before: failed page-wide OCR lookup",
+          "text": "await form.getByText('Save')\n  .then(button => button.click());"
+        },
+        {
+          "label": "After: named visual states",
+          "text": "await form.element('save').toHaveVariant('disabled');\n// Enter the recorded customer details\u2026\nawait form.element('save').toHaveVariant('enabled');\nawait form.element('save').click();\nawait form.element('save').toHaveVariant('loading');\nawait form.element('save').toHaveVariant('disabled');"
+        }
+      ],
+      "images": [
+        {
+          "path": "guided-recovery-002__TVUkorw/artifacts/submission/screens/new-customer/templates/save-disabled.png",
+          "caption": "Agent-authored Save variant: disabled. Preserved by canonical Apply.",
+          "small": true
+        },
+        {
+          "path": "guided-recovery-002__TVUkorw/artifacts/submission/screens/new-customer/templates/save-enabled.png",
+          "caption": "Agent-authored Save variant: enabled. Preserved by canonical Apply.",
+          "small": true
+        },
+        {
+          "path": "guided-recovery-002__TVUkorw/artifacts/submission/screens/new-customer/templates/save-loading.png",
+          "caption": "Agent-authored Save variant: loading. Preserved by canonical Apply.",
+          "small": true
+        }
+      ]
+    },
+    {
+      "id": "challenge",
+      "nav": "The false positive",
+      "title": "Selecting email still passed the supposed phone check",
+      "paragraphs": [
+        "I copied the successful submission into two diagnostic tasks without another authoring agent. One expected an intentionally wrong VIN: all three runs failed at the VIN value assertion, as they should.",
+        "The other selected email instead of phone while leaving the expected-phone check unchanged. All three runs still passed. The page-wide phone text lookup could see the Phone label elsewhere on the form; it did not establish that the dropdown\u2019s selected value was phone.",
+        "I preserved that first recovery and both diagnostic results, then gave the agent this concrete finding in a second assisted pass. The request was to localize the selected-state assertion, test it against deliberate wrong selection, and inspect John\u2019s default-email assertion for the same weakness. I did not edit the generated implementation myself.",
+        "In the second pass, a field-local OCR check misread the correct phone value. Visual variants restored a green flow but still accepted the wrong choice. The agent then added a narrower screenshot comparison of the selected value\u2019s glyphs, anchored to the visually located contact field. Its wrong-state behavior is checked separately below; the helper is a bounded workaround rather than a new general dropdown API."
+      ],
+      "images": [
+        {
+          "path": "guided-recovery-002__TVUkorw/review-evidence/wrong-contact-fails.png",
+          "caption": "Independent negative control after the fix: email is deliberately selected for Ada. The test now fails at the expected-phone glyph assertion. Before the second pass, this same wrong choice passed."
+        }
+      ]
+    },
+    {
+      "id": "final-pass",
+      "nav": "Final verification",
+      "title": "Final result",
+      "paragraphs": [
+        "The final frozen submission passed all three independent full-flow executions. All seven screen definitions passed authoring validation and normal Apply round trips. The second authoring pass finished naturally in about 10 minutes 13 seconds; its own three final runs passed too.",
+        "I then reran both wrong-selection controls independently, with no authoring agent. Selecting email for Ada failed the expected-phone assertion in all three runs. Changing John\u2019s selected value to phone failed the expected-email assertion in all three runs. Each failure was at the localized selected-value check\u2014not an earlier navigation or setup error. The earlier wrong-VIN control also failed all three runs at its exact value assertion.",
+        "Neither agent asked a product question. I supplied two explicit feedback briefs: the initial Save-state guidance and the later dropdown false-positive finding. The logged question channel was available and unit-tested, but live question/answer behavior was not exercised in these runs. Human coverage approval is still yours."
+      ],
+      "images": [
+        {
+          "path": "guided-recovery-002__TVUkorw/review-evidence/final-john.jpg",
+          "caption": "Actual final independent run: John\u2019s detail form after VIN filtering and value assertions. This is a frame from the generated test\u2019s trace, not the input recording."
+        }
+      ],
+      "code": [
+        {
+          "label": "Final test: selected phone",
+          "text": "await menu.element('phoneOption').click();\nawait expectContactMethod(\n  page, form.element('formTitle'),\n  'new-customer', 'phone'\n);"
+        },
+        {
+          "label": "What the helper checks",
+          "text": "// Locate the form title visually.\n// Offset to the contact field using boxes.json.\n// Compare the selected-value glyphs with phone/email crops.\nexpect(scores[expected] + 40)\n  .toBeLessThan(scores[other]);"
+        },
+        {
+          "label": "Independent controls: intended failures",
+          "text": "Ada selected email \u2192 expected phone: FAIL (3/3)\nJohn selected phone \u2192 expected email: FAIL (3/3)\nCorrect full recorded flow: PASS (3/3)"
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "nav": "Limits and your review",
+      "title": "What remains bounded to this example",
+      "paragraphs": [
+        "This evaluates one recorded CRM flow and guided recovery of its generated assets. It does not establish general success across apps, unseen layouts, or unassisted test creation. The same app version was used; a maintenance pass against app v2 has not begun.",
+        "Checkbox state is checked with a blue-pixel observation relative to a visually located target. Dropdown state uses a comparison of dark text pixels in the selected-value area, with fixed crop offsets and a discrimination margin. These are bounded appearance workarounds, not general semantic checkbox/dropdown support. Filled customer values use the empty form reference because change-based OCR cannot read unchanged text against an already filled reference. Those limitations remain relevant to #149 and #151.",
+        "The extra customer-number assertion accepts exactly CUST001 or the observed OCR spelling CUSTOO01. State IL ignores letter case. The required full VIN, John\u2019s name, email and phone parts retain exact expected values. These OCR allowances should remain visible during maintenance rather than silently broadening over time.",
+        "The original visible Save OCR miss remains tracked in #156. Choosing state-aware templates worked around it; it did not fix that OCR behavior. Human coverage approval remains separate from automated pass results.",
+        "Please focus your review on the selected-state evidence, the Save state cycle, and whether the test captures the intent of the recording. You can leave notes beside each section and export them for me to read; the report does not send notes automatically."
+      ]
+    },
+    {
+      "id": "next-step",
+      "nav": "What I recommend",
+      "title": "Keep the quality gate, then package the guidance",
+      "paragraphs": [
+        "Use this recovered flow and its wrong-state controls as the creation baseline once you accept the coverage. Preserve the failed unassisted attempt and the first false-positive recovery as evidence of where guidance and review were necessary.",
+        "The most immediate DX work is a reliable selected-value assertion for dropdowns (#151), with negative controls that prove wrong values fail. Checkbox state remains similarly bounded (#149). Package the proven authoring and verification choices as versioned agent guidance (#143), then run the planned maintenance experiment (#147) against explicit app changes."
+      ]
+    }
+  ]
+}
