@@ -47,3 +47,18 @@ CI runs the report regression tests and JavaScript syntax checks without Docker,
 Harbor's dollar figure is a LiteLLM pricing estimate, not a billing receipt (including when using a subscription login). Cached input tokens are included in the input-token total; do not add them together. The report labels both explicitly.
 
 The initial adoption results are recorded in [results/README.md](results/README.md). Harbor 0.28.0 regrading preserves the source trial's agent-timeout exception and can return exit code 1 even after producing a fresh, valid verifier result. Inspect `verifier/evaluation.json` and the regrade's verifier timestamps; do not equate this retained source exception with a failed regrade setup.
+
+## Write a briefing, not just a data export
+
+After a trial, the supervising agent should review the verified results, final test, selected screenshots and relevant attempt history, then write a short narrative for the human reviewer. The generator alone cannot explain causality or judge the agent's choices. Do not promote the authoring agent's claims to verified conclusions.
+
+Use `results/adoption-001-briefing.json` as a format example. A new briefing must name its own real trial ID; the renderer rejects a briefing for another trial. Write the outcome, assignment, useful work, blocking failure, interpretation and recommended next action in plain language. Distinguish observations from hypotheses and select only the images that help explain a point. Do not copy conclusions from the example into a different run.
+
+```sh
+python3 benchmarks/report.py benchmarks/jobs/creation-002 \
+  --briefing benchmarks/results/adoption-001-briefing.json
+```
+
+The briefing is saved beside the job for subsequent regeneration. Its image paths must stay inside the referenced trial. Section IDs provide stable feedback keys and navigation anchors. An optional `recording-poster.jpg` beside the job can show a frame extracted from that job's original recording. The full recording, coverage checklist, validation, inventory and usage remain in expandable technical evidence. Existing whole-trial notes are preserved; new section notes use the same browser storage/export mechanism.
+
+Without a reviewer briefing, the page shows a conservative factual summary across the job's trials. It does not invent an explanation for a failure. Agent artifact folders are never searched for a reviewer briefing.

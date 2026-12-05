@@ -64,4 +64,53 @@ class ReportTests(unittest.TestCase):
             output = report.render(job, Path(tmp) / 'reports/review.html').read_text()
             self.assertIn('../job/trial/questions.json', output)
 
+    def test_briefing_cannot_be_applied_to_another_trial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)
+            (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
+            brief = job/'briefing.json';brief.write_text(json.dumps({'trialId':'other-trial'}))
+            output = job/'review.html';output.write_text('previous report')
+            with self.assertRaises(ValueError): report.render(job, output)
+            self.assertEqual(output.read_text(),'previous report')
+
+    def test_agent_artifact_cannot_supply_the_reviewer_story(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)/'job';artifact=job/'trial/artifacts/submission';artifact.mkdir(parents=True)
+            (artifact/'briefing.json').write_text(json.dumps({'title':'FAKE NARRATIVE'}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('FAKE NARRATIVE',output)
+            self.assertIn('<video',output)
+            self.assertIn('Human coverage checklist',output)
+
+    def test_generic_summary_includes_failed_trials_after_a_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job'
+            for name,passed in [('first',True),('second',False)]:
+                verifier=job/name/'verifier';verifier.mkdir(parents=True)
+                (verifier/'evaluation.json').write_text(json.dumps({'automatedChecksPassed':passed,'executions':[{'run':1,'passed':passed}]}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('The generated tests passed. Coverage still needs review.',output)
+            self.assertIn('1/2</strong>',output)
+
+    def test_briefing_rejects_control_ids_and_outside_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';trial=job/'trial';trial.mkdir(parents=True)
+            (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
+            outside=job/'outside.png';outside.write_bytes(b'not read as an image')
+            for section in [{'id':'lightbox','title':'Bad'}, {'id':'good','title':'Bad','images':[{'path':'outside.png'}]}]:
+                brief=job/'briefing.json';brief.write_text(json.dumps({'trialId':'real-trial','sections':[section]}))
+                with self.assertRaises(ValueError): report.render(job,job/'review.html')
+
+    def test_reviewer_prose_is_escaped_and_feedback_keys_are_stable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job=Path(tmp)/'job';trial=job/'trial';trial.mkdir(parents=True)
+            (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
+            brief={'trialId':'real-trial','title':'<script>bad</script>','lead':'Observed','takeaway':'__CHAPTERS__','sections':[{'id':'stopped','title':'Where','paragraphs':['<img src=x onerror=alert(1)>']}]}
+            (job/'briefing.json').write_text(json.dumps(brief))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertNotIn('<script>bad</script>',output)
+            self.assertIn('&lt;script&gt;bad&lt;/script&gt;',output)
+            self.assertIn('data-trial="trial:stopped"',output)
+            self.assertIn('__CHAPTERS__',output)
+
 if __name__ == '__main__': unittest.main()

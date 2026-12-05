@@ -3,6 +3,9 @@ import argparse
 import html
 import json
 import shutil
+import os
+import math
+import re
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -17,7 +20,7 @@ def usage_value(usage, key):
     return str(value)
 
 
-def render(job: Path, destination: Path):
+def render_raw(job: Path, destination: Path):
     destination.parent.mkdir(parents=True, exist_ok=True)
     cards = []
     for trial in sorted(p for p in job.iterdir() if p.is_dir()):
@@ -83,12 +86,119 @@ def render(job: Path, destination: Path):
     page += '<details><summary>Human coverage checklist</summary><pre>' + html.escape(json.dumps(expected, indent=2)) + '</pre></details>'
     page += ''.join(cards) + '<details><summary>Run configuration</summary><pre>' + html.escape(json.dumps(configuration, indent=2)) + '</pre></details>'
     page += '''<script>const key='psv-harbor-notes:'+location.pathname;let notes={};try{notes=JSON.parse(localStorage.getItem(key)||'{}')}catch{}document.querySelectorAll('textarea').forEach(el=>{el.value=notes[el.dataset.trial]||'';el.oninput=()=>{notes[el.dataset.trial]=el.value;localStorage.setItem(key,JSON.stringify(notes))}});document.getElementById('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,job:location.pathname,notes},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='review-notes.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};</script></html>'''
+    return page
+
+def read_briefing(job, path):
+    """Only accept a reviewer-authored briefing bound to a real trial in this job."""
+    explicit = path is not None
+    if path is None:
+        path = job / 'briefing.json'
+    if not path.exists():
+        if explicit:
+            raise FileNotFoundError(f'Reviewer briefing does not exist: {path}')
+        return None
+    briefing = json.loads(path.read_text())
+    trials = [p for p in job.iterdir() if p.is_dir() and (p / 'result.json').exists()]
+    matching = [p for p in trials if json.loads((p / 'result.json').read_text()).get('id') == briefing.get('trialId')]
+    if not briefing.get('trialId') or len(matching) != 1:
+        raise ValueError('Briefing must identify exactly one recorded trial in this job.')
+    section_ids = {'outcome', 'evidence', 'technical', 'export', 'lightbox', 'large', 'close', 'caption'}
+    for number, section in enumerate(briefing.get('sections', [])):
+        section_id = section.get('id', f'chapter-{number}')
+        if not isinstance(section_id, str) or not re.fullmatch(r'[a-z][a-z0-9-]*', section_id) or section_id in section_ids:
+            raise ValueError('Briefing section IDs must be unique stable slugs.')
+        section_ids.add(section_id)
+        for item in section.get('images', []):
+            image_path = (job / item['path']).resolve()
+            if not image_path.is_relative_to(matching[0].resolve()) or image_path.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp'} or not image_path.is_file():
+                raise ValueError('Briefing images must exist inside the referenced trial.')
+            if item.get('highlight'):
+                h = item['highlight']
+                values = [h.get(k) for k in ['x','y','width','height','imageWidth','imageHeight']]
+                if any(not isinstance(v, (int,float)) or isinstance(v,bool) or not math.isfinite(v) for v in values):
+                    raise ValueError('Highlight coordinates must be finite numbers.')
+                x,y,w,height,iw,ih = values
+                if min(x,y) < 0 or min(w,height,iw,ih) <= 0 or x+w > iw or y+height > ih:
+                    raise ValueError('Highlight is outside its source image.')
+    return briefing
+
+
+def render(job: Path, destination: Path, briefing_path: Path | None = None):
+    briefing = read_briefing(job, briefing_path)
+    raw = render_raw(job, destination)
+    trials = [p for p in sorted(job.iterdir()) if p.is_dir() and not p.name.startswith('.')]
+    target = next((p for p in trials if (p/'result.json').exists() and briefing and json.loads((p/'result.json').read_text()).get('id') == briefing['trialId']), trials[0] if trials else None)
+    evaluation = json.loads((target/'verifier/evaluation.json').read_text()) if target and (target/'verifier/evaluation.json').exists() else {}
+    all_evaluations = [json.loads((p/'verifier/evaluation.json').read_text()) for p in trials if (p/'verifier/evaluation.json').exists()]
+    if briefing is None:
+        screens = [s for e in all_evaluations for s in e.get('screens', [])]
+        executions = [r for e in all_evaluations for r in e.get('executions', [])]
+    else:
+        screens = evaluation.get('screens', [])
+        executions = evaluation.get('executions', [])
+    passed = sum(bool(r.get('passed')) for r in executions)
+    roundtrips = sum(bool(s.get('roundtrip')) for s in screens)
+    if briefing is None:
+        if not all_evaluations:
+            title = 'This run does not have an independent result yet.'
+            lead = 'There is not enough verified evidence to judge the generated tests. The run record below shows whether setup failed or verification is still pending.'
+        elif len(all_evaluations) != len(trials):
+            title = 'Some authoring attempts are still unverified.'
+            lead = f'{len(all_evaluations)} of {len(trials)} attempts have independent results. The remaining attempts must be checked before judging this job.'
+        elif all(e.get('automatedChecksPassed') for e in all_evaluations):
+            title = 'The generated tests passed. Coverage still needs review.'
+            lead = f'The preserved suite passed {passed} of {len(executions)} independent executions. That establishes execution reliability for this sample; a reviewer still needs to check it against the recording.'
+        else:
+            title = 'The generated test is not a completed result.'
+            lead = f'{passed} of {len(executions)} independent executions passed. Use the failed-run evidence below to understand where it stopped; asset validation alone does not establish a working flow.'
+        briefing = {'title': title, 'lead': lead, 'takeaway': 'This is an automatic factual summary. A reviewer briefing can explain the choices, limitations and next step; raw evidence stays available below.', 'sections': []}
+    esc = lambda value: html.escape(str(value), quote=True)
+    url = lambda path: quote(os.path.relpath(path, destination.parent), safe='/')
+    paragraphs = lambda values: ''.join(f'<p>{esc(value)}</p>' for value in values)
+    note_key = target.name if target else job.name
+    def note(section, general=False):
+        key = note_key if general else f'{note_key}:{section}'
+        return f'<details class="feedback"><summary>Add a note about this section</summary><label>What would you like me to clarify or change?<textarea data-trial="{esc(key)}" rows="3" placeholder="Write your feedback here…"></textarea></label><span class="caption">Saved in this browser. Use Export notes to share it.</span></details>'
+    navigation = '<a href="#outcome">Outcome</a>'
+    content = ''
+    for number, section in enumerate(briefing.get('sections', [])):
+        section_id = section.get('id', f'chapter-{number}')
+        navigation += f'<a href="#{section_id}">{esc(section.get("nav", section["title"]))}</a>'
+        figures = ''
+        for item in section.get('images', []):
+            source = url(job / item['path'])
+            caption = esc(item.get('caption', 'Evidence from this trial'))
+            marker = ''
+            if item.get('highlight'):
+                h = item['highlight']
+                marker = f'<span class="highlight" style="left:{100*h["x"]/h["imageWidth"]}%;top:{100*h["y"]/h["imageHeight"]}%;width:{100*h["width"]/h["imageWidth"]}%;height:{100*h["height"]/h["imageHeight"]}%" aria-hidden="true"></span>'
+            small = ' small-evidence' if item.get('small') else ''
+            figures += f'<figure class="{small}"><a class="zoom" href="{source}" data-caption="{caption}"><span class="image-wrap"><img loading="lazy" src="{source}" alt="{caption}">{marker}</span></a><figcaption>{caption}</figcaption></figure>'
+        poster = f' poster="{url(job / "recording-poster.jpg")}"' if (job / 'recording-poster.jpg').exists() else ''
+        video = f'<figure><video controls preload="metadata"{poster} src="{url(job / "original-recording.mp4")}"></video><figcaption>The original 40-second input recording—not a replay of the generated test.</figcaption></figure>' if section.get('video') else ''
+        content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{figures}{note(section_id)}</section>'
+    has_video = any(section.get('video') for section in briefing.get('sections', []))
+    start = raw.index('<details><summary>Human coverage checklist' if has_video else '<details><summary>Original recording')
+    technical = raw[start:raw.rfind('<script>')]
+    # The old whole-trial note keys and storage prefix remain intact.
+    navigation += '<a href="#evidence">Evidence & details</a>'
+    stats = f'<div class="stats"><div><strong>{roundtrips}/{len(screens)}</strong><span>screens survived Apply</span></div><div><strong>{passed}/{len(executions)}</strong><span>independent flow runs passed</span></div><div><strong>{sum(len(s.get("elements", [])) for s in screens)}</strong><span>named targets authored</span></div></div>'
+    template = (Path(__file__).with_name('report-template.html')).read_text()
+    replacements = {'__TITLE__':esc(briefing['title']), '__LEAD__':esc(briefing['lead']), '__TAKEAWAY__':esc(briefing['takeaway']), '__NAV__':navigation, '__STATS__':stats, '__CHAPTERS__':content, '__EVIDENCE__':technical, '__OUTCOME_NOTE__':note('outcome')}
+    page = template
+    # Single-pass substitution avoids interpreting marker-like text in reviewer prose.
+    import re
+    page = re.sub('|'.join(re.escape(key) for key in replacements), lambda m: replacements[m.group()], page)
     destination.write_text(page)
+    if briefing_path is not None and briefing_path.resolve() != (job/'briefing.json').resolve():
+        shutil.copyfile(briefing_path, job/'briefing.json')
     return destination
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('job', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--briefing', type=Path, help='Reviewer-written narrative JSON, bound to this trial ID.')
     args = parser.parse_args()
-    print(render(args.job.resolve(), (args.output or args.job / 'review.html').resolve()))
+    print(render(args.job.resolve(), (args.output or args.job / 'review.html').resolve(), args.briefing.resolve() if args.briefing else None))

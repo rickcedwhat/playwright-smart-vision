@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "trialId": "da7f5b2c-f991-4864-9435-f3eefa0dcfd0",
+  "title": "It authored the screens, but couldn’t finish the flow.",
+  "lead": "The fresh agent turned the recording into editable, regenerable screen assets. It then spent its 15-minute attempt debugging the test and never completed the flow. Here’s what we can use, where it got stuck, and what I’d change before the next attempt.",
+  "takeaway": "Safe Apply is working on genuinely new agent-authored assets. The next problem is helping the agent choose and maintain the right targets as the UI changes state.",
+  "sections": [
+    {
+      "id": "watch",
+      "nav": "The assignment",
+      "title": "What we asked the agent to do",
+      "paragraphs": [
+        "Give a fresh agent the 40-second CRM recording and the library, with no existing demo tests or templates. Ask it to create the screens, templates and Playwright test needed to repeat the flow. It could inspect the live canvas app visually and use the public authoring tools.",
+        "The flow was: open CRM, create Ada Lovelace, fill the contact details, check Active Customer, select phone, save, then find and open John Smith by VIN. Save’s disabled, enabled and brief loading states were part of the behavior to cover.",
+        "This was deliberately unassisted. I observed the run but sent no debugging hints. The agent had 15 minutes; independent verification happened afterward."
+      ],
+      "video": true
+    },
+    {
+      "id": "built",
+      "nav": "What it built",
+      "title": "The authored assets survived normal Apply",
+      "paragraphs": [
+        "It created seven screen definitions containing 51 named targets, including fields, phone/date parts, menu choices and a Saving state. Every definition passed validation and could be regenerated twice using normal Apply, without a restoration script.",
+        "That is a useful improvement over our first experiment, where a passing flow hid assets that normal Apply could not preserve. The merged safe-Apply changes held up here. It does not mean this new test worked.",
+        "The agent did call Detect, then replaced the proposed boxes with manually chosen regions. Both routes are supported. The result proves that those authored regions survive the toolchain; it does not prove that the agent chose the best crops.",
+        "It captured new-customer and existing-customer forms separately, with many of the same targets. Different libraries can be valid, so 51 is not a score. Reuse and maintenance cost still deserve review."
+      ],
+      "images": [
+        {
+          "path": "recording-crm__WJ3iimC/artifacts/submission/screens/saving/blank.png",
+          "caption": "The agent captured the short Saving state. Capturing it was not enough: the final suite never reached its loading assertion."
+        }
+      ]
+    },
+    {
+      "id": "stopped",
+      "nav": "Where it stopped",
+      "title": "Save was on screen. The text lookup couldn’t find it.",
+      "paragraphs": [
+        "All three independent executions stopped at the same line: the agent tried to find Save using page-wide OCR. The screenshot shows the button plainly. A separate probe of that saved screenshot also returned no Save word candidate.",
+        "The saved Save template came from the blank form, where the button looked disabled. After editing, the button was green. The agent had not authored enabled/disabled variants and switched to text lookup instead. State-aware visual targeting is a plausible next fix, but we have not tested that recovery yet.",
+        "The OCR miss is tracked separately in issue #156. Its exact cause still needs investigation. We should not assume that better agent instructions alone will fix the text-recognition behavior."
+      ],
+      "images": [
+        {
+          "path": "recording-crm__WJ3iimC/verifier/run-1-artifacts/demo-flow-creates-Ada-then-finds-and-opens-John-by-VIN/test-failed-1.png",
+          "caption": "Actual failed run: Ada’s details are filled, phone is selected, and Save is visible. The highlighted button was not returned by the OCR text lookup.",
+          "highlight": {
+            "x": 370,
+            "y": 532,
+            "width": 102,
+            "height": 38,
+            "imageWidth": 1200,
+            "imageHeight": 800
+          }
+        },
+        {
+          "path": "recording-crm__WJ3iimC/artifacts/submission/screens/new-customer/templates/save.png",
+          "caption": "The authored Save template came from the blank/disabled form. There were no enabled/disabled variants in the generated library.",
+          "small": true
+        }
+      ]
+    },
+    {
+      "id": "meaning",
+      "nav": "What this proves",
+      "title": "What we learned from the failed run",
+      "paragraphs": [
+        "The harness preserved the submission after the agent timed out. A fresh verifier accepted all seven authoring definitions, checked Apply preservation, and ran the generated suite three times. None passed.",
+        "I then regraded the saved submission without launching another authoring agent. It produced the same evaluation and the same three Save failures. That is evidence that the runner and verifier are repeatable—not that test creation is reliable yet.",
+        "There are coverage gaps beyond the blocking failure. The final test does not explicitly assert that Save starts disabled, becomes enabled after editing, and returns to disabled after saving. It also never reached the VIN assertions in independent execution.",
+        "Checkbox handling used a blue-pixel check anchored to a visually matched target. That is a bounded appearance check, not proof of a general semantic checkbox strategy. The agent also ran out of time before writing its required report or handing off its unresolved questions.",
+        "This is not a controlled comparison with the earlier successful flow: the agent, instructions and Linux environment differed. It shows where this attempt succeeded and failed, not that the library got worse."
+      ]
+    },
+    {
+      "id": "next",
+      "nav": "What I’d change",
+      "title": "Improve the creation loop before adding maintenance",
+      "paragraphs": [
+        "First, teach the agent how to handle stateful targets: preserve one logical Save control with the visual states needed by the flow, and prefer that target over falling back blindly to OCR. Keep this failed attempt frozen; label any guided recovery as assisted.",
+        "Second, make time and uncertainty visible. Tell the agent its deadline, have it keep a coverage report as it works, and give it a clear way to ask for help when repeated attempts stop yielding new evidence. I can answer known product-context questions and bring uncertain ones to you.",
+        "Third, investigate the visible-text OCR miss in #156. Checkbox and dropdown reliability remain in #149 and #151. Once a creation pass actually covers and completes the recording, we can introduce app v2 and measure maintenance (#147).",
+        "My recommendation is one guided recovery of this same flow, then package the proven authoring decisions as versioned guidance through #143. We should not increase scenario complexity to compensate for a creation loop that is not green yet."
+      ]
+    }
+  ]
+}
