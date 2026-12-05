@@ -18,7 +18,7 @@
     "capture": "pnpm --filter @playwright-smart-vision/demo-tests capture",
     "tm:workspace": "PORT=2024 pnpm tm",
     "test:tm": "pnpm build && pnpm --filter @rickcedwhat/playwright-smart-vision-tools test:ui",
-    "benchmark:prepare": "pnpm build && node benchmarks/prepare.mjs",
+    "benchmark:prepare": "node benchmarks/prepare.mjs",
     "benchmark:check": "python3 -m unittest discover -s benchmarks/tests -v && node --test benchmarks/tests/*.test.mjs"
   }
 }

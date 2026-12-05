@@ -74,7 +74,6 @@ Reports prefer a saved input video when one is available. If it is absent, the c
 Keep an unsuccessful unassisted trial frozen. To create a separate assisted task from its collected submission:
 
 ```sh
-pnpm build
 node benchmarks/prepare-recovery.mjs /absolute/path/to/frozen-trial
 CODEX_FORCE_AUTH_JSON=1 benchmarks/.venv/bin/harbor run \
   -p benchmarks/.prepared/guided-recovery-001 -a codex -m openai/gpt-6-sol \
@@ -98,3 +97,7 @@ This file-based bridge works with the existing Codex login and does not require 
 Three passing executions establish repeatability, not assertion quality. Review the generated source against the recording and run a separate no-agent negative control for important state/value checks. For example, copy the final submission into a new diagnostic task, change the selected contact option from phone to email while retaining the expected-phone assertion, and verify that execution fails at that assertion. A deliberately incorrect VIN expectation should likewise fail at the VIN check. Preserve the mutation, source trial identity and verifier output; never mutate the recorded successful submission in place or count diagnostic runs as new authoring attempts.
 
 If a wrong state still passes, retain that result as a coverage failure and give the actor explicit follow-up guidance in another isolated assisted task. Report both the initial green runs and the false positive. Keep human coverage approval separate from the automated reward. The guided-recovery briefings and compact result summaries under `results/` record this distinction.
+
+Both preparation entry points use an exclusive repository-local lock for the shared core build/payload generation and copy. A concurrent preparation fails with a busy error and can be retried when the owner finishes. Each recovery destination is atomically reserved before building; an existing destination is never merged or overwritten. Failed preparation directories remain for inspection; choose a new destination for a retry. If a preparer is forcibly killed, first confirm no preparation is running before manually removing `benchmarks/.prepared/preparation.lock`.
+
+New recovery tasks automatically collect `/app/USER-FEEDBACK.md` and `/app/recovery-contract.json` as artifacts. The report links the collected files; manual copying is no longer required for those inputs. Historical trial snapshots remain unchanged.
