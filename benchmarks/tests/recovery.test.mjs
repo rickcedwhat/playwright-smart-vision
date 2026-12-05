@@ -116,3 +116,23 @@ test('acceptance destination aliases cannot nest output in source inputs',()=>{
     });
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+
+test('guidance preparation rejects generated-root aliases before taking a writer lock',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-guidance-alias-'));
+  try {
+    fs.mkdirSync(path.join(root,'benchmarks/recovery'),{recursive:true});
+    for(const file of ['prepare-guidance.mjs','prepare.mjs','recovery/preparation-lock.mjs','recovery/fingerprint.mjs'])fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
+    const generated=path.join(root,'benchmarks/.prepared');
+    for(const target of ['packages/tools','packages/core/skills']) {
+      const source=path.join(root,target);fs.mkdirSync(source,{recursive:true});fs.symlinkSync(source,generated);
+      const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-guidance.mjs')],{encoding:'utf8'});
+      assert.notEqual(result.status,0);assert.match(result.stderr,/generated root must be a real directory/);
+      assert.deepEqual(fs.readdirSync(source),[]);fs.unlinkSync(generated);
+    }
+    withPreparationLock(root,()=>{
+      const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-guidance.mjs')],{encoding:'utf8'});
+      assert.match(result.stderr,/Another preparation owns/);
+    });
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});

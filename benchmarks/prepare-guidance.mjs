@@ -6,15 +6,19 @@ import { execFileSync } from 'node:child_process';
 import { prepareTask } from './prepare.mjs';
 import { treeHash } from './recovery/fingerprint.mjs';
 import { withPreparationLock, reserveDestination } from './recovery/preparation-lock.mjs';
-const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const repo=fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'));
 const destination=path.resolve(process.argv[2]||path.join(repo,'benchmarks/.prepared/installed-guidance-001'));
 const pkg='@rickcedwhat/playwright-smart-vision';
 const names=['psv-authoring','psv-debugging','psv-test-writing'];
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-withPreparationLock(repo,()=>{
-  // Restrict this experiment's output to its dedicated generated-task area.
-  const generated=fs.realpathSync(path.join(repo,'benchmarks/.prepared'));
-  if(path.dirname(destination)!==path.join(repo,'benchmarks/.prepared')||fs.realpathSync(path.dirname(destination))!==generated)throw new Error('Guidance task parent must be benchmarks/.prepared');
+// Reject aliases before the lock itself can create anything in a copied source.
+const generated=path.join(repo,'benchmarks/.prepared');
+if(path.dirname(destination)!==generated||fs.realpathSync(path.join(repo,'benchmarks'))!==path.join(repo,'benchmarks'))throw new Error('Guidance task parent must be the canonical benchmarks/.prepared directory');
+try {
+  const info=fs.lstatSync(generated);
+  if(info.isSymbolicLink()||!info.isDirectory())throw new Error('Guidance generated root must be a real directory, not a symlink');
+} catch(error) {if(error.code!=='ENOENT')throw error;}
+withPreparationLock(repo,()=>{ 
   reserveDestination(destination);
   execFileSync('pnpm',['build'],{cwd:repo,stdio:'inherit'});
   prepareTask();
