@@ -63,6 +63,45 @@
       ]
     },
     {
+      "id": "comparison",
+      "nav": "Compare the working example",
+      "title": "What failed exactly—and how our working example differs",
+      "paragraphs": [
+        "The immediate failure was OCR text lookup. At the failing line, the generated test called getByText('Save'). OCR returned no Save word, so the click never happened. That call did not use the authored Save image or the template-matching engine. It is not evidence that matching rejected a correct enabled-state template.",
+        "There was also an authoring/test-design gap. The new library had a gray Save template from the blank form, but no enabled or disabled variants. Its separate Saving screen covered the loading appearance. The final test used page-wide OCR to locate the green Save button instead of a state-aware visual target.",
+        "Our maintained demo already models this control as one named Save element with disabled, enabled and loading variants. Its state-cycle test checks disabled, edits the form, checks enabled, clicks the element, then checks loading and disabled again. The earlier successful recording trial used that same pattern.",
+        "So the difference is concrete: our example supplies the visual states and uses them; the generated implementation omitted those variants and took an OCR route that failed. The OCR limitation still deserves its own fix (#156). Teaching the state-based pattern is a separate improvement to the agent workflow.",
+        "A guided recovery should have the agent capture the missing states in its own environment and follow the existing state-cycle pattern. We have not run that recovery. The images below are references from the maintained demo, not drop-in replacements for the Linux trial."
+      ],
+      "code": [
+        {
+          "label": "Generated test: the failing OCR lookup",
+          "text": "await form.getByText('Save')\n  .then(button => button.click());\n\n// Not reached in independent execution:\nconst saving = screen('saving');\nawait saving.element('savingButton')\n  .toBeVisible({ timeout: 4000 });"
+        },
+        {
+          "label": "Maintained demo: visual state cycle (abridged)",
+          "text": "await form.element('save')\n  .toHaveVariant('disabled');\n// Fill the form…\nawait form.element('save')\n  .toHaveVariant('enabled');\nawait form.element('save').click();\nawait form.element('save')\n  .toHaveVariant('loading');\nawait form.element('save')\n  .toHaveVariant('disabled');"
+        }
+      ],
+      "images": [
+        {
+          "path": "recording-crm__WJ3iimC/review-evidence/working-example/save-disabled.png",
+          "caption": "Maintained demo: disabled Save variant.",
+          "small": true
+        },
+        {
+          "path": "recording-crm__WJ3iimC/review-evidence/working-example/save-enabled.png",
+          "caption": "Maintained demo: enabled Save variant.",
+          "small": true
+        },
+        {
+          "path": "recording-crm__WJ3iimC/review-evidence/working-example/save-loading.png",
+          "caption": "Maintained demo: loading Save variant.",
+          "small": true
+        }
+      ]
+    },
+    {
       "id": "meaning",
       "nav": "What this proves",
       "title": "What we learned from the failed run",

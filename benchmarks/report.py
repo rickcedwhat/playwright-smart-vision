@@ -213,11 +213,16 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
                 marker = f'<span class="highlight" style="left:{100*h["x"]/h["imageWidth"]}%;top:{100*h["y"]/h["imageHeight"]}%;width:{100*h["width"]/h["imageWidth"]}%;height:{100*h["height"]/h["imageHeight"]}%" aria-hidden="true"></span>'
             small = ' small-evidence' if item.get('small') else ''
             figures += f'<figure class="{small}"><a class="zoom" href="{source}" data-caption="{caption}"><span class="image-wrap"><img loading="lazy" src="{source}" alt="{caption}">{marker}</span></a><figcaption>{caption}</figcaption></figure>'
+        if section.get('images') and all(item.get('small') for item in section['images']):
+            figures = f'<div class="crop-comparison">{figures}</div>'
+        code = ''.join(f'<figure><figcaption>{esc(item["label"])}</figcaption><pre><code>{esc(item["text"])}</code></pre></figure>' for item in section.get('code', []))
+        if code:
+            code = f'<div class="code-comparison">{code}</div>'
         poster = f' poster="{url(job / "recording-poster.jpg")}"' if recording and (job / 'recording-poster.jpg').exists() else ''
         video = ''
         if section.get('video'):
             video = f'<figure><video controls preload="metadata"{poster} src="{url(recording)}"></video><figcaption>The original 40-second input recording—not a replay of the generated test.</figcaption></figure>' if recording else f'<p class="takeaway">{esc(recording_warning)}</p>'
-        content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{figures}{note(section_id)}</section>'
+        content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{code}{figures}{note(section_id)}</section>'
     has_video = any(section.get('video') for section in briefing.get('sections', []))
     start = raw.index('<details><summary>Human coverage checklist' if has_video else '<details><summary>Original recording')
     technical = raw[start:raw.rfind('<script>')]

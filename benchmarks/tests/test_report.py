@@ -107,13 +107,15 @@ class ReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             job=Path(tmp)/'job';trial=job/'trial';trial.mkdir(parents=True)
             (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
-            brief={'trialId':'real-trial','title':'<script>bad</script>','lead':'Observed','takeaway':'__CHAPTERS__','sections':[{'id':'stopped','title':'Where','paragraphs':['<img src=x onerror=alert(1)>']}]}
+            brief={'trialId':'real-trial','title':'<script>bad</script>','lead':'Observed','takeaway':'__CHAPTERS__','sections':[{'id':'stopped','title':'Where','paragraphs':['<img src=x onerror=alert(1)>'],'code':[{'label':'Example code','text':'<script>snippet</script>'}]}]}
             (job/'briefing.json').write_text(json.dumps(brief))
             output=report.render(job,job/'review.html').read_text()
             self.assertNotIn('<script>bad</script>',output)
             self.assertIn('&lt;script&gt;bad&lt;/script&gt;',output)
             self.assertIn('data-trial="trial:stopped"',output)
             self.assertIn('__CHAPTERS__',output)
+            self.assertIn('&lt;script&gt;snippet&lt;/script&gt;',output)
+            self.assertNotIn('<script>snippet</script>',output)
 
     def test_import_errors_without_suites_are_visible_and_escaped(self):
         with tempfile.TemporaryDirectory() as tmp:
