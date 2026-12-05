@@ -396,6 +396,56 @@ await init({
 });
 ```
 
+### Validating and reapplying authored screens
+
+Capture a reference screenshot, then use `detectScreen()` or `writeBoxes()` (manual Draw)
+to supply boxes/labels. First-pass definitions assign their IDs; runtime rectangles alone
+are not a substitute for this authoring input.
+
+```ts
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+import { applyScreen, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
+
+await configure({ storage: { root: './screens' } });
+const validation = validateScreenAuthoring('customer-form');
+if (!validation.valid) throw new Error(validation.errors.join('\n'));
+const applied = applyScreen('customer-form');
+console.log(applied.warnings);
+```
+
+Validation builds temporary output without changing the working authoring/runtime files.
+Apply validates and stages templates before replacing them; ordinary commit/catalog failures
+restore the previous screen. It is not a cross-process lock or a power-loss recovery mechanism.
+
+First-pass authoring supports `ready` (element name, names, or `{ any: [...] }`),
+`variants` (state names to `{ filename }` relative to `templates/`), and `ocrRect`
+(relative to the template anchor). A part can declare `rect` relative to its parent crop.
+Reference rectangles must remain inside the screenshot. Put variants for section-derived
+parents on the section; nested part variants are not supported.
+
+Explicit first-pass refinements take precedence. Omitted refinements retain existing
+runtime edits on unchanged layouts; generated read regions continue to regenerate rather
+than becoming frozen overrides. Use `null` to clear inherited variants/read-region overrides
+or readiness. Read/charset/swaps/overflow and part options remain attached to their targets.
+Generated `authoring` metadata records geometry baselines; do not hand-edit it.
+
+If geometry changes while refinements or states are retained, Apply stops for review.
+After checking or updating the affected regions and state images, a caller can explicitly
+use `applyScreen(name, firstPass, { confirmLayoutChange: true })`. This acknowledges review;
+it does not prove the new UI is expected or the images match. A whole-window translation
+with the same relative layout does not require this confirmation. Legacy indexes without
+provenance initially use their recorded crop size to detect layout changes; validate the
+migration against representative captures.
+
+Variant assets are preserved instead of deleted. A variant-enabled result is written
+without a default `filename`, so runtime classification actually considers its variants.
+Legacy combined definitions are normalized with a warning; plain runtime loading of an old
+combined definition still follows its existing default-template precedence.
+
+Template Manager exposes `GET /template-manager/api/validate?name=...`. It keeps the last
+applied screen inspectable when authoring is invalid and displays the validation problem.
+First-pass uploads validate/apply together rather than overwriting good source before a failure.
+
 ### Generated Catalog
 
 Generate a typed TypeScript catalog of all screens:

@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey } from '@rickcedwhat/playwright-smart-vision/author';
+import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
 import { VisionUtil, ensureCvReady, getCv } from '@rickcedwhat/playwright-smart-vision/utils/vision';
 
 export const TM_V2_BASE = '/template-manager';
@@ -215,7 +215,7 @@ function applyIfFirstPassNewer(name) {
   if (fs.existsSync(indexPath) && fs.statSync(indexPath).mtimeMs >= fs.statSync(firstPassPath).mtimeMs) {
     return false;
   }
-  applyScreen(assertScreenName(name));
+  applyScreen(assertScreenName(name), undefined, { catalogDefaults: readDefaults() });
   return true;
 }
 
@@ -341,9 +341,11 @@ async function handleInternal(req, res, url) {
     element.name = newName;
     authored.name = newName;
     const replace = value => value === oldName ? newName : value;
-    if (typeof index.ready === 'string') index.ready = replace(index.ready);
-    else if (Array.isArray(index.ready)) index.ready = index.ready.map(replace);
-    else if (index.ready?.any) index.ready.any = index.ready.any.map(replace);
+    for (const definition of [index, firstPass]) {
+      if (typeof definition.ready === 'string') definition.ready = replace(definition.ready);
+      else if (Array.isArray(definition.ready)) definition.ready = definition.ready.map(replace);
+      else if (definition.ready?.any) definition.ready.any = definition.ready.any.map(replace);
+    }
     // Options and existing filenames remain attached to the same logical target.
     fs.writeFileSync(firstPassPath, JSON.stringify(firstPass, null, 2) + '\n');
     fs.writeFileSync(indexPath, JSON.stringify(index, null, 2) + '\n');
@@ -437,10 +439,19 @@ async function handleInternal(req, res, url) {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/validate' && name) {
+    await ensureConfigured();
+    send(res, 200, validateScreenAuthoring(assertScreenName(name)));
+    return;
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/screen' && name) {
     const dir = screenDir(name);
     await ensureConfigured();
-    const applied = applyIfFirstPassNewer(assertScreenName(name));
+    const authoringValidation = fs.existsSync(path.join(dir, 'first-pass.json'))
+      ? validateScreenAuthoring(assertScreenName(name))
+      : { valid: false, errors: [], warnings: [], elements: [], status: 'not-authored' };
+    const applied = authoringValidation.valid && applyIfFirstPassNewer(assertScreenName(name));
     const indexPath = path.join(dir, 'index.json');
     const boxesPath = path.join(dir, 'boxes.json');
     const firstPassPath = path.join(dir, 'first-pass.json');
@@ -457,14 +468,15 @@ async function handleInternal(req, res, url) {
       sections = index.sections || [];
     }
     if (fs.existsSync(boxesPath)) {
-      const file = JSON.parse(fs.readFileSync(boxesPath, 'utf8'));
-      boxes = file.boxes || [];
-      labels = file.labels || [];
-      width = file.width || 0;
-      height = file.height || 0;
+      try {
+        const file = JSON.parse(fs.readFileSync(boxesPath, 'utf8'));
+        boxes = Array.isArray(file.boxes) ? file.boxes : [];
+        labels = Array.isArray(file.labels) ? file.labels : [];
+        width = file.width || 0; height = file.height || 0;
+      } catch (_) { /* Authoring diagnostics accompany the last applied runtime. */ }
     }
     if (fs.existsSync(firstPassPath)) {
-      firstPass = JSON.parse(fs.readFileSync(firstPassPath, 'utf8'));
+      try { firstPass = JSON.parse(fs.readFileSync(firstPassPath, 'utf8')); } catch (_) { /* See authoringValidation. */ }
     }
     send(res, 200, {
       name,
@@ -475,6 +487,7 @@ async function handleInternal(req, res, url) {
       boxes,
       labels,
       firstPass,
+      authoringValidation,
       hasBlank: fs.existsSync(path.join(dir, 'blank.png')),
       hasAnnotated: fs.existsSync(path.join(dir, 'boxes-annotated.png')),
       applied,
@@ -535,14 +548,14 @@ async function handleInternal(req, res, url) {
   }
 
   if (req.method === 'PUT' && url.pathname === '/api/first-pass' && name) {
-    const dir = screenDir(name);
     const firstPass = JSON.parse(await readBody(req));
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'first-pass.json'), `${JSON.stringify(firstPass, null, 2)}\n`);
+    if (!firstPass || typeof firstPass !== 'object' || Array.isArray(firstPass)) { send(res, 422, { error: 'Upload must be a non-null authoring object.' }); return; }
+    const options = { confirmLayoutChange: url.searchParams.get('confirmLayoutChange') === 'true', catalogDefaults: readDefaults() };
     await ensureConfigured();
-    const applied = applyIfFirstPassNewer(assertScreenName(name));
-    if (applied) writeScreenCatalog();
-    send(res, 200, { saved: name });
+    const validation = validateScreenAuthoring(assertScreenName(name), firstPass, options);
+    if (!validation.valid) { send(res, 422, { ...validation, error: validation.errors.join(' ') }); return; }
+    const result = applyScreen(assertScreenName(name), firstPass, options);
+    send(res, 200, { saved: name, applied: true, warnings: result.warnings });
     return;
   }
 
@@ -570,11 +583,15 @@ async function handleInternal(req, res, url) {
       send(res, 400, { error: 'no first-pass.json — assign names first' });
       return;
     }
-    const result = applyScreen(assertScreenName(name));
-    writeScreenCatalog(undefined, undefined, readDefaults());
+    const body = JSON.parse(await readBody(req) || '{}');
+    const options = { confirmLayoutChange: body.confirmLayoutChange === true, catalogDefaults: readDefaults() };
+    const validation = validateScreenAuthoring(assertScreenName(name), undefined, options);
+    if (!validation.valid) { send(res, 422, { ...validation, error: validation.errors.join(' ') }); return; }
+    const result = applyScreen(assertScreenName(name), undefined, options);
     send(res, 200, {
       name,
       elements: result.elements.map((el) => el.name),
+      warnings: result.warnings,
     });
     return;
   }
