@@ -9,6 +9,15 @@ report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
 
 class ReportTests(unittest.TestCase):
+    def test_collected_recovery_metadata_is_linked_without_manual_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)/'job'; artifacts=job/'trial/artifacts';artifacts.mkdir(parents=True)
+            (artifacts/'USER-FEEDBACK.md').write_text('Initial guidance')
+            (artifacts/'recovery-contract.json').write_text('{}')
+            output=report.render(job,job/'review.html').read_text()
+            self.assertIn('trial/artifacts/USER-FEEDBACK.md',output)
+            self.assertIn('trial/artifacts/recovery-contract.json',output)
+
     def test_incomplete_trial_is_not_shown_as_success(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp) / 'job'; (job / 'trial').mkdir(parents=True)

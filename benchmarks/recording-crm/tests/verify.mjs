@@ -6,7 +6,7 @@ import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
 import { applyScreen, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
 const output = '/logs/verifier';
 const screens = '/app/submission/screens';
-const result = { schemaVersion: 1, interactionMode: 'unassisted', coverageReview: 'pending-human-review', screens: [], errors: [], sourceFlags: [], executions: [] };
+const result = { schemaVersion: 1, interactionMode: process.env.PSV_INTERACTION_MODE || 'unassisted', coverageReview: 'pending-human-review', screens: [], errors: [], sourceFlags: [], executions: [] };
 const walk = dir => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]) : [];
 const canonical = value => JSON.stringify(value, (_, v) => v && !Array.isArray(v) && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
 const snapshot = dir => Object.fromEntries(walk(dir).sort().filter(f => /\.(png|json)$/.test(f)).map(f => [path.relative(dir, f), fs.readFileSync(f).toString('base64')]));

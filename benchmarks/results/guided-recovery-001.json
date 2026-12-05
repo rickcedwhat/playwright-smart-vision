@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "baselineTrialId": "da7f5b2c-f991-4864-9435-f3eefa0dcfd0",
+  "firstAssistedTrialId": "5b7eb8cb-a20c-4698-9033-4fc21f933812",
+  "firstAssistedRunsPassed": 3,
+  "firstAssistedCoverage": "rejected: wrong contact selection still passes",
+  "negativeControls": [
+    {
+      "name": "wrong-vin",
+      "runsFailed": 3,
+      "expected": "fail at VIN assertion",
+      "met": true
+    },
+    {
+      "name": "wrong-contact",
+      "runsPassed": 3,
+      "expected": "fail at phone selected-state assertion",
+      "met": false
+    }
+  ],
+  "questionsAsked": 0,
+  "assistance": "initial Save-state guidance, then separate dropdown false-positive follow-up",
+  "followUp": "guided-recovery-002 completed",
+  "baselineSubmissionSha256": "a1f3cb0b1333aa49d62c698a493a1664e46aec0405a7c494435e5c1e34e9af3e",
+  "finalAssistedTrialId": "db8327b0-82c6-40a7-b9ca-6859be16592d",
+  "finalAssistedRunsPassed": 3,
+  "finalAssistedCoverage": "bounded source/negative-control review completed; pending Cedrick coverage approval",
+  "finalControls": [
+    {
+      "name": "final-control-wrong-contact",
+      "runsFailedAtExpectedAssertion": 3,
+      "expectedFailure": "selected phone contact method",
+      "observedErrors": [
+        "Error: selected phone contact method at title-relative dropdown; glyph mismatch phone=112, email=19",
+        "Error: selected phone contact method at title-relative dropdown; glyph mismatch phone=112, email=19",
+        "Error: selected phone contact method at title-relative dropdown; glyph mismatch phone=112, email=19"
+      ],
+      "diagnosticOnly": true
+    },
+    {
+      "name": "final-control-wrong-john",
+      "runsFailedAtExpectedAssertion": 3,
+      "expectedFailure": "selected email contact method",
+      "observedErrors": [
+        "Error: selected email contact method at title-relative dropdown; glyph mismatch phone=0, email=102",
+        "Error: selected email contact method at title-relative dropdown; glyph mismatch phone=0, email=102",
+        "Error: selected email contact method at title-relative dropdown; glyph mismatch phone=0, email=102"
+      ],
+      "diagnosticOnly": true
+    }
+  ],
+  "publishedLibraryChanges": false,
+  "maintenanceAttempted": false,
+  "report": "jobs/guided-recovery-002/review.html",
+  "limitations": [
+    "Checkbox pixel workaround",
+    "Dropdown title-relative glyph comparison with fixed crop geometry, ink threshold and margin",
+    "Filled fields read against empty form reference",
+    "Customer number accepts CUST001 or observed OCR CUSTOO01; IL ignores case",
+    "No live questions were asked, so real Q&A exchange was not exercised"
+  ],
+  "baselineUnchanged": true,
+  "firstAssistedSubmissionUnchanged": true,
+  "finalSubmissionSha256": "e1cfb5da422bb07a10310319ed902ded8ec2a396a275204570c10cffc208a011"
+}
