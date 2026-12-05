@@ -1,0 +1,43 @@
+# Recording-to-test agent benchmark
+
+Experimental Harbor adoption for #154. This is developer tooling, not a dependency of the published library. The first scenario is the existing 40-second CRM recording from #135, with an empty authored library and an independently hosted canvas app.
+
+## Prepare
+
+Requires Docker with Compose, Node/pnpm, Python 3.12+ and uv. Run from the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+uv venv benchmarks/.venv --python 3.12
+uv pip install --python benchmarks/.venv/bin/python -r benchmarks/requirements.txt
+node benchmarks/prepare.mjs
+```
+
+Preparation copies only the built library/public docs and authoring tools into the consumer image. Demo source is mounted read-only into a separate app container. No demo tests, screen assets or evaluator checklist are supplied to the agent. The recording is committed here; preparation writes a provenance manifest with the library commit and video/app hashes. Generated payloads and run results are ignored by git.
+
+## Check infrastructure, then run a fresh agent
+
+```sh
+benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a nop -n 1 -o benchmarks/jobs --job-name smoke
+benchmarks/.venv/bin/harbor run -p benchmarks/recording-crm -a codex -m openai/gpt-6-sol --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name creation-001
+```
+
+The no-agent run should finish with failed automated checks (empty submission), not an infrastructure exception. Use `-k 3` for three independent fresh authoring trials. Each trial's verifier separately runs its generated suite three times; those repetitions are not independent authoring attempts. Use a new job name to preserve previous attempts. Harbor stores the run configuration, agent trajectory, usage where available, artifacts and verifier evidence. The example uses this machine's configured model, gpt-6-sol. Specify another supported model with `-m` and pin the agent CLI using `--ak version=...` when comparing configurations; record both rather than assuming parity with desktop subagents.
+
+Harbor can use the existing Codex login or an API key; consult its agent authentication documentation. Do not commit credentials or include them in the task payload. Harbor's Codex ACP bridge currently rejects auth.json authentication, so the initial task is deliberately unassisted. Questions go to submission/questions.json. A later collaborative scenario must record proxy answers and escalate unknown product decisions to Cedrick, rather than inventing user approval.
+
+## Review and regrade
+
+```sh
+python3 benchmarks/report.py benchmarks/jobs/creation-001
+python3 -m http.server 2031 --bind 127.0.0.1 --directory benchmarks/jobs
+```
+
+Open `/creation-001/review.html` on that server. The report links the independent evaluations, agent reports/questions/trajectory and screenshots. Notes persist in that browser and can be exported as JSON; this does not replace #150's server-backed feedback or send comments automatically.
+
+Verification runs in a fresh container using the trusted image and test scripts, with only submission artifacts transferred. It validates runtime image references/bounds, canonical authoring preflight, preservation of semantics/images through Apply, repeated regeneration and three executions under a trusted Playwright config. Static source flags are review hints, not proof of compliance. Generated code executes in the verifier container: this is not a hardened adversarial evaluation. The visual-only app access restriction is an instruction, not a mechanism preventing HTTP source inspection.
+
+The reward has separate `automated_checks` and `coverage_reviewed` dimensions. Coverage stays zero/pending until independently reviewed: a passing weak test must not be mistaken for benchmark success. Review `tests/expected-behavior.json` against the recording, assertions, table targeting, transient states, source flags and template decisions. Preserve unassisted results before any feedback.
+
+Regrade collected artifacts without launching another authoring agent using `benchmarks/.venv/bin/harbor trials regrade benchmarks/jobs/creation-001/<trial-directory> -p benchmarks/recording-crm -o benchmarks/jobs/regrades --trial-name creation-001-regrade`. The source trial is preserved. Maintenance (#147), automated transition evidence (#146), interactive escalation and report-comment synchronization remain subsequent stages after this creation path is proven.

@@ -1,0 +1,38 @@
+{
+  "newCustomer": {
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "email": "ada@example.test",
+    "phone": {
+      "area": "555",
+      "prefix": "010",
+      "line": "1234"
+    },
+    "activeCustomer": true,
+    "contactMethod": "phone"
+  },
+  "saveStates": [
+    "disabled on blank form",
+    "enabled after edit",
+    "loading while saving",
+    "disabled after save completes"
+  ],
+  "lookup": {
+    "query": "1HGBH",
+    "resultVIN": "1HGBH41JXMN109186",
+    "firstName": "John",
+    "lastName": "Smith",
+    "email": "john@example.com",
+    "phone": {
+      "area": "555",
+      "prefix": "123",
+      "line": "4567"
+    }
+  },
+  "importantLimits": [
+    "The demo Save action is mocked; the recording does not demonstrate new-customer persistence in the database. Do not require unseen behavior.",
+    "Logical targets should be reusable across randomized window positions.",
+    "Table row data must be located via current text/visual evidence, not fixed row coordinates or per-customer cell-image assets."
+  ],
+  "successRequires": "Readable authored assets plus meaningful assertions, three clean runs, and candid gaps; passing alone does not establish full coverage."
+}

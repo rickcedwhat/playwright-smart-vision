@@ -1,0 +1,6 @@
+recording-crm/environment/payload/
+recording-crm/environment/demo/
+jobs/
+reports/
+.venv/
+__pycache__/
