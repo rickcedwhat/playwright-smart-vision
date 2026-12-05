@@ -1,0 +1,114 @@
+import { test, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { ScreenResult, type ScreenExtractor } from './screen-result.js';
+import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
+
+function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-frame-'));
+  let frame='',captures=0,active=0,maxActive=0,fail=false,hidden=false;
+  const element=(name:string,value:string):ElementResult=>({name,value,isEmpty:false,confidence:1,location:{x:10,y:10,width:100,height:20}});
+  const extractor:ScreenExtractor={
+    async loadForms(_blank,shot){active++;maxActive=Math.max(maxActive,active);frame=await fs.promises.readFile(shot,'utf8');},
+    async extractElements(cs){
+      const start=frame;
+      try {
+        await delay(5);expect(frame).toBe(start);
+        if(fail){fail=false;throw new ValueReadConfigurationError('bad value geometry');}
+        const elements=cs.map(c=>({...element(c.name,frame),parts:c.parts?.map(p=>element(p.name,frame))}));
+        return {elements,totalElements:elements.length,filledElements:elements.length,emptyElements:0};
+      } finally {active--;}
+    },
+    async locateOnScreenshot(_shot,c){return {...element(c.name,''),confidence:hidden?0:1,isEmpty:true};},
+  };
+  const page={async screenshot({path:file}:{path:string}){const n=++captures;await fs.promises.writeFile(file,'frame-'+n);}};
+  const bind=()=>ScreenResult.bind(page as never,extractor,{name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})},root,{unhover:false});
+  return {root,extractor,bind,counts:()=>({captures,maxActive}),setHidden:()=>{hidden=true;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
+}
+
+test('overlapping bindings keep their own screenshot and load/extract transaction',async()=>{
+  const f=fixture([{name:'selected',ocrSource:'live'}]);
+  try {
+    const a=f.bind(),b=f.bind();
+    await Promise.all([a.refresh(),b.refresh()]);
+    expect(a.elementResult('selected')!.value).toBe('frame-1');
+    expect(b.elementResult('selected')!.value).toBe('frame-2');
+    expect(f.counts().maxActive).toBe(1);
+    expect(fs.readdirSync(f.root)).toEqual(['same-screen-live.png']);
+  } finally {f.close();}
+});
+
+test('same-binding refreshes coalesce and failed extraction does not poison the shared queue',async()=>{
+  const f=fixture([{name:'selected'}]);
+  try {
+    const a=f.bind();await Promise.all([a.refresh(),a.refresh()]);expect(f.counts().captures).toBe(1);
+    f.fail();const b=f.bind();const outcomes=await Promise.allSettled([a.refresh(),b.refresh()]);
+    expect(outcomes.map(x=>x.status).sort()).toEqual(['fulfilled','rejected']);
+    const ok=outcomes.findIndex(x=>x.status==='fulfilled');expect([a,b][ok]!.elementResult('selected')!.value).toBe('frame-'+(ok+2));
+  } finally {f.close();}
+});
+
+test('hidden waits invalidate existing part handles without mixing or partially publishing comparisons',async()=>{
+  const f=fixture([{name:'row',parts:[{name:'choice',x:0,y:0,width:40,height:20,ocrSource:'live'}]},{name:'sibling'}]);
+  try {
+    const r=f.bind();await r.refresh();const part=r.element('row').part('choice');
+    expect(part.confidence()).toBe(1);f.setHidden();await part.toBeHidden({timeout:200});
+    expect(part.confidence()).toBe(0);expect(part.location().width).toBe(0);
+    expect(r.count()).toBe(2);expect(r.allElements().map(e=>e.value())).toEqual(['frame-1','frame-1']);
+    const fresh=f.bind();await fresh.waitFor({visible:false,timeout:200});
+    expect(fresh.count()).toBe(0);expect(fresh.allElements()).toEqual([]);
+  } finally {f.close();}
+});
+
+test.each([undefined,{any:['selected']}])('visible waits propagate permanent read errors (%j)',async ready=>{
+  const f=fixture([{name:'selected'}],ready);
+  try {f.fail();await expect(f.bind().waitFor({timeout:200})).rejects.toThrow('bad value geometry');expect(f.counts().captures).toBe(1);}
+  finally {f.close();}
+});
+
+test('parent freshness follows effective part sources and respects part/clipboard overrides',()=>{
+  const configs:ElementConfig[]=[{name:'row',ocrSource:'changes',parts:[{name:'choice',x:0,y:0,width:40,height:20,ocrSource:'live'}]}];
+  const f=fixture(configs);
+  try {
+    expect(f.bind().matchOptions('row').ocrSource).toBe('live');
+    configs[0]!.ocrSource='live';configs[0]!.parts![0]!.ocrSource='changes';expect(f.bind().matchOptions('row').ocrSource).toBe('changes');
+    expect(f.bind().matchOptions('row','choice').ocrSource).toBe('changes');
+    configs[0]!.parts![0]!.ocrSource='live';configs[0]!.parts![0]!.read='clipboard';expect(f.bind().matchOptions('row').ocrSource).toBe('changes');
+  } finally {f.close();}
+});
+
+test('a newer invalidation is not consumed by an older in-flight refresh',async()=>{
+  const f=fixture([{name:'selected'}]);
+  let release!:()=>void,entered!:()=>void;
+  const held=new Promise<void>(r=>{release=r;}),started=new Promise<void>(r=>{entered=r;});
+  const extract=f.extractor.extractElements!;let first=true;
+  f.extractor.extractElements=async configs=>{if(first){first=false;entered();await held;}return extract(configs);};
+  try {
+    const r=f.bind();const initial=r.refresh();await started;r.markDirty();const fresh=r.ensureFresh();release();await Promise.all([initial,fresh]);
+    expect(f.counts().captures).toBe(2);expect(r.elementResult('selected')!.value).toBe('frame-2');
+  } finally {release();f.close();}
+});
+
+test('an older value extraction cannot erase a newer hidden-part observation',async()=>{
+  const f=fixture([{name:'row',parts:[{name:'choice',x:0,y:0,width:40,height:20}]}]);
+  let release!:()=>void,entered!:()=>void;
+  const held=new Promise<void>(r=>{release=r;}),started=new Promise<void>(r=>{entered=r;});
+  const extract=f.extractor.extractElements!;
+  f.extractor.extractElements=async configs=>{entered();await held;return extract(configs);};
+  try {
+    const r=f.bind(),pending=r.refresh();await started;f.setHidden();await r.waitForElement('row',{visible:false,timeout:200});release();await pending;
+    expect(r.element('row').part('choice').confidence()).toBe(0);
+    expect(r.element('row').part('choice').location().width).toBe(0);
+  } finally {release();f.close();}
+});
+
+test('hidden invalidation includes parts supplied only by a custom extractor',async()=>{
+  const f=fixture([{name:'row'}]);const extract=f.extractor.extractElements!;
+  f.extractor.extractElements=async configs=>{const c=await extract(configs);c.elements[0]!.parts=[{name:'dynamic',value:'email',confidence:1,isEmpty:false,location:{x:10,y:10,width:40,height:20}}];return c;};
+  try {
+    const r=f.bind();await r.refresh();const part=r.element('row').part('dynamic');f.setHidden();await part.toBeHidden({timeout:200});
+    expect(part.confidence()).toBe(0);expect(part.location().width).toBe(0);
+  } finally {f.close();}
+});

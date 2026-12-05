@@ -586,3 +586,56 @@ test('drawing is blocked during reload and after a failed reload', async ({ page
   const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
   expect(after.boxes).toEqual(before.boxes);
 });
+
+test('edits live OCR source and preserves the value read mode through Apply', async ({page,request}) => {
+  const before=await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const target=before.elements.find(e=>['phone','contactPhone'].includes(e.name)).name;
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="'+target+'"]').click();
+  await page.locator('#textSettings').evaluate(el => {el.open=true;});
+  await page.locator('#popRead').selectOption('ocr');
+  await page.locator('#popOcrSource').selectOption('live');
+  await expect(page.locator('#readHelp')).toContainText('unchanged defaults');
+  await expect(page.locator('#ocrValueCanvas')).toBeVisible();
+  await page.locator('#popSaveOpts').click();
+  await expect(page.locator('#status')).toContainText('Saved options for '+target);
+  for (let i=0;i<2;i++) {
+    const applied=await request.post('/template-manager/api/apply?name=customer-information');
+    expect(applied.ok(),await applied.text()).toBe(true);
+  }
+  const data=await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(data.firstPass.elements.find(e=>e.name===target).ocrSource).toBe('live');
+  expect(data.elements.find(e=>e.name===target).ocrSource).toBe('live');
+});
+
+test('switching to clipboard clears the inactive live OCR source', async ({page,request}) => {
+  const before=await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const target=before.elements.find(e=>['phone','contactPhone'].includes(e.name)).name;
+  await request.put('/template-manager/api/element-options?name=customer-information',{data:{element:target,read:'ocr',ocrSource:'live'}});
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="'+target+'"]').click();
+  await page.locator('#textSettings').evaluate(el=>{el.open=true;});
+  await page.locator('#popRead').selectOption('clipboard');
+  await expect(page.locator('#ocrSourceLabel')).toBeHidden();
+  await page.locator('#popSaveOpts').click();
+  await expect(page.locator('#status')).toContainText('Saved options for '+target);
+  const after=await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.elements.find(e=>e.name===target).read).toBe('clipboard');
+  expect(after.elements.find(e=>e.name===target).ocrSource).toBeUndefined();
+  expect(after.firstPass.elements.find(e=>e.name===target).ocrSource).toBeUndefined();
+});
+
+test('live OCR without a value region shows guidance instead of the template preview',async({page})=>{
+  await page.route('**/api/screen?name=customer-information',async route=>{
+    const response=await route.fetch();const data=await response.json();
+    const target=data.elements.find(e=>e.name==='lastName');target.read='ocr';target.ocrSource='live';delete target.ocrRect;delete target.parts;
+    await route.fulfill({response,json:data});
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await expect(page.locator('#readHelp')).toContainText('needs an explicit value region');
+  await expect(page.locator('#ocrSourcePreview')).toBeHidden();
+});

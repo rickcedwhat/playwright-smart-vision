@@ -24,6 +24,7 @@ $('popSaveOpts').textContent = 'Save changes';
 $('textSettings').after($('popSaveOpts'));
 $('popType').addEventListener('change', syncInspectorProperties);
 $('popRead').addEventListener('change', syncInspectorProperties);
+$('popOcrSource').addEventListener('change', syncInspectorProperties);
 $('welcomeCapture').onclick = $('captureScreen').onclick = () => $('captureDialog').showModal();
 $('showDefaults').onclick = () => {
   if (workspaceDirty && !confirm('Discard unsaved element edits to open project settings?')) return;
@@ -37,7 +38,7 @@ function hasUnsavedEdits() { return workspaceDirty; }
 function canLeaveSelection() { return !workspaceDirty || confirm('Discard unsaved element edits?'); }
 function setWorkspaceDirty(value) { workspaceRevision++; workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
 window.addEventListener('beforeunload', event => { if (workspaceDirty) { event.preventDefault(); event.returnValue = ''; } });
-for (const field of ['popType','popRead','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
+for (const field of ['popType','popRead','popOcrSource','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
   $(field).addEventListener('input', () => setWorkspaceDirty(true));
 }
 $('popSwaps').addEventListener('input', () => setWorkspaceDirty(true));
@@ -64,9 +65,18 @@ function syncInspectorProperties() {
   $('controlHelp').textContent = descriptions[type] || '';
   const parentRead = selectedPartName ? catalogElement(pinnedKey)?.read : null;
   const clipboard = ($('popRead').value || parentRead || projectDefaults.read || 'ocr') === 'clipboard';
+  $('ocrSourceLabel').hidden = clipboard;
+  const parentSource = selectedPartName ? catalogElement(pinnedKey)?.ocrSource : null;
+  $('popOcrSource').options[0].textContent = 'default (' + (parentSource === 'live' ? 'current value' : 'changed ink') + ')';
+  const source = $('popOcrSource').value || parentSource || 'changes';
+  const element = catalogElement(pinnedKey);
+  const selectedPart = selectedPartName ? element?.parts?.find(p => p.name === selectedPartName) : null;
+  const hasRegion = !!selectedPart || !!element?.ocrRect;
+  $('ocrSourcePreview').hidden = clipboard || source !== 'live' || !hasRegion;
+  if (!clipboard && source === 'live' && hasRegion && element) drawSourceRect($('ocrValueCanvas'), clickTargetRect(element, selectedPartName), 280, []);
   $('readHelp').textContent = clipboard
     ? 'Reads through the clipboard. The test page needs clipboard permissions; OCR settings are not used.'
-    : 'Reads text from the screenshot. Character sets and corrections can improve recognition.';
+    : source === 'live' && !hasRegion && element?.parts?.length ? 'Reads configured parts. Select a part to preview its value region.' : source === 'live' && !hasRegion ? 'Current value reading needs an explicit value region. Add ocrRect or select an authored part; the template is only an anchor.' : source === 'live' ? 'Reads all text inside the current value region, including unchanged defaults. Exclude labels, arrows and borders; use a stable template anchor. Choices are not guessed.' : 'Reads changed ink against the reference screenshot. Use Current value region for selected dropdown values.';
   $('ocrCorrections').hidden = clipboard;
 }
 

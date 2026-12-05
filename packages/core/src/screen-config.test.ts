@@ -1,0 +1,19 @@
+import { test, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { defineScreen } from './screen-config.js';
+import { ElementType } from './types.js';
+
+test('defineScreen preserves manager live-source parts unless explicitly overridden', () => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-live-part-'));
+  try {
+    fs.writeFileSync(path.join(root,'index.json'),JSON.stringify({elements:[{name:'row',x:100,y:100,width:200,height:40,parts:[{name:'selected',x:4,y:4,width:100,height:20,ocrSource:'live'}]}]}));
+    const base={name:'form',baseDir:root};
+    expect(defineScreen({...base,elements:[{name:'row',template:'row.png',type:ElementType.FIELD}]}).elementConfigs[0]!.parts![0]!.ocrSource).toBe('live');
+    for (const source of [undefined,'changes'] as const) {
+      const config=defineScreen({...base,elements:[{name:'row',template:'row.png',parts:[{name:'selected',x:0,y:0,width:100,height:20,...(source ? {ocrSource:source} : {})}]}]});
+      expect(config.elementConfigs[0]!.parts![0]!.ocrSource).toBe(source ?? 'live');
+    }
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});

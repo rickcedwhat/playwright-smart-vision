@@ -37,7 +37,7 @@ export type {
 } from './types.js';
 
 export { ocrTextMatches, charsetToWhitelist } from './utils/ocr.js';
-export type { Charset, FieldRead, OcrOverflow, OcrSwaps } from './utils/ocr.js';
+export type { Charset, FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js';
 export { Strategies } from './screen.js';
 export type { OcrStrategy, ClickStrategy, FillStrategy, HoverStrategy, DblClickStrategy, CaptureStrategy, InitStrategies } from './screen.js';
 export { presets, mergeInitOptions } from './presets.js';

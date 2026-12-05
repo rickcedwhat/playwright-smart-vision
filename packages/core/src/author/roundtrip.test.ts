@@ -164,3 +164,21 @@ describe('safe authoring round trips', () => {
     expect(() => applyScreen('form', input)).toThrow(/collides/);
   });
 });
+
+  it('persists live OCR source and a detached value region through Apply, patch and load', () => {
+    const input = pass();
+    input.elements[0]!.type = 'dropdown';
+    input.elements[0]!.ocrSource = 'live';
+    input.elements[0]!.ocrRect = {x:80,y:30,width:50,height:15};
+    applyScreen('form',input);
+    applyScreen('form');
+    expect(read().elements[0]).toMatchObject({ocrSource:'live',ocrRect:{x:80,y:30,width:50,height:15}});
+    expect(loadScreen('form').elementConfigs[0]!.ocrSource).toBe('live');
+    patchElementOptions('form','save',{ocrSource:'changes'});
+    applyScreen('form');
+    expect(read().elements[0].ocrSource).toBe('changes');
+    patchElementOptions('form','save',{ocrSource:null});
+    applyScreen('form');
+    expect(read().elements[0].ocrSource).toBeUndefined();
+    expect(read('first-pass.json').elements[0].ocrSource).toBeUndefined();
+  });
