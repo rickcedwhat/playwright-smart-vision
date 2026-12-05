@@ -32,7 +32,8 @@ def render(job: Path, destination: Path):
     video = Path(__file__).parent / 'recording-crm/input/demo-flow.mp4'
     import os
     recording = job / 'original-recording.mp4'
-    shutil.copyfile(video, recording)
+    if not recording.exists():
+        shutil.copyfile(video, recording)
     video_url = quote(os.path.relpath(recording, destination.parent), safe='/')
     page += f'<details><summary>Original recording</summary><video controls preload="metadata" style="width:100%" src="{video_url}"></video></details>'
     expected = json.loads((Path(__file__).parent / 'recording-crm/tests/expected-behavior.json').read_text())

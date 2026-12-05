@@ -32,6 +32,13 @@ class ReportTests(unittest.TestCase):
             self.assertIn('Infrastructure incomplete or failed', output)
             self.assertNotIn('FAKE SUCCESS', output)
 
+    def test_regeneration_preserves_the_jobs_original_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job';job.mkdir()
+            recording = job / 'original-recording.mp4';recording.write_bytes(b'historical input')
+            report.render(job, job / 'review.html')
+            self.assertEqual(recording.read_bytes(), b'historical input')
+
     def test_evidence_links_follow_nested_report_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp) / 'job';trial = job / 'trial';trial.mkdir(parents=True)
