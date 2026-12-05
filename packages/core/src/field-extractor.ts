@@ -112,12 +112,16 @@ export class FieldExtractor {
     const results: ElementResult[] = [];
 
     for (const config of elementConfigs) {
-      const result = await this.extractElement(config, options);
-      results.push(result);
+      try {
+        results.push(await this.extractElement(config, options));
+      } catch (error) {
+        if (!(error instanceof LiveValueUnavailableError) || !error.result) throw error;
+        results.push(error.result);
+      }
     }
 
-    const filledElements = results.filter((r) => !r.isEmpty).length;
-    const emptyElements = results.filter((r) => r.isEmpty).length;
+    const filledElements = results.filter((r) => r.valueState !== 'unavailable' && !r.isEmpty).length;
+    const emptyElements = results.filter((r) => r.valueState !== 'unavailable' && r.isEmpty).length;
 
     return {
       elements: results,
@@ -222,7 +226,11 @@ export class FieldExtractor {
         throw new ValueReadConfigurationError(`Element "${config.name}": live OCR requires an explicit ocrRect excluding labels, borders and menu options.`);
       }
       if (!isCheckbox && hasLive && located.filledConfidence < 0.7) {
-        throw new LiveValueUnavailableError(`Element "${config.name}": live OCR anchor was not located (confidence ${located.filledConfidence.toFixed(3)}).`);
+        const reason = `Element "${config.name}": live OCR anchor was not located (confidence ${located.filledConfidence.toFixed(3)}).`;
+        const unavailable = { value: '', valueState: 'unavailable' as const, unavailableReason: reason,
+          isEmpty: false, confidence: located.filledConfidence, location: filledRect, type: config.type };
+        throw new LiveValueUnavailableError(reason, { ...unavailable, name: config.name,
+          parts: config.parts?.map(part => ({ ...unavailable, name: part.name })) });
       }
       const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
         !config.parts?.length && !isCheckbox && source === 'live');

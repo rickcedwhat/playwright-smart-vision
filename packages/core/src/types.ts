@@ -1,7 +1,9 @@
 import type { FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js';
 
 /** A transient missing visual anchor; value assertions may retry, never accept stale text. */
-export class LiveValueUnavailableError extends Error {}
+export class LiveValueUnavailableError extends Error {
+  constructor(message: string, public readonly result?: ElementResult) { super(message); }
+}
 
 /** Permanent read configuration errors must not be hidden by visibility retries. */
 export class ValueReadConfigurationError extends Error {}
@@ -182,6 +184,10 @@ export interface ElementResult {
   
   /** Extracted value (text for fields, "checked"/"unchecked" for checkboxes, etc.) */
   value: string;
+  /** Unavailable is neither an empty nor a filled value. Omitted means available. */
+  valueState?: 'unavailable';
+  unavailableReason?: string;
+
   
   /** Match confidence score (0-1) */
   confidence?: number | undefined;

@@ -170,12 +170,12 @@ export class ScreenResult {
     if (swaps) match.swaps = swaps;
     if (overflow) match.overflow = overflow;
     if (read) match.read = read;
-    const ocrSource = read === 'clipboard' ? 'changes' : partName
-      ? part?.ocrSource ?? config.ocrSource
+    const ocrSource = partName
+      ? (read === 'clipboard' ? 'changes' : part?.ocrSource ?? config.ocrSource)
       : config.parts?.length ? (config.parts.some(p =>
         (p.read ?? this.host?.initRead ?? config.read ?? strategy?.read) !== 'clipboard'
         && (p.ocrSource ?? config.ocrSource) === 'live') ? 'live' : 'changes')
-      : config.ocrSource;
+      : read === 'clipboard' ? 'changes' : config.ocrSource;
     if (ocrSource) match.ocrSource = ocrSource;
     return match;
   }
@@ -502,7 +502,7 @@ export class ScreenResult {
    */
   filledElements(): ScreenElement[] {
     return this.comparison.elements
-      .filter(e => !e.isEmpty)
+      .filter(e => e.valueState !== 'unavailable' && !e.isEmpty)
       .map(e => new ScreenElement(e, this.page, this.host ? this : undefined));
   }
 
@@ -511,7 +511,7 @@ export class ScreenResult {
    */
   emptyElements(): ScreenElement[] {
     return this.comparison.elements
-      .filter(e => e.isEmpty)
+      .filter(e => e.valueState !== 'unavailable' && e.isEmpty)
       .map(e => new ScreenElement(e, this.page, this.host ? this : undefined));
   }
 

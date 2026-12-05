@@ -137,6 +137,7 @@ export class ScreenElement {
    * Get the element's current value
    */
   value(): string {
+    if (this.result.valueState === 'unavailable') throw new LiveValueUnavailableError(this.result.unavailableReason ?? 'Value unavailable');
     return this.result.value;
   }
 
@@ -671,7 +672,10 @@ export class ScreenElement {
   private async retryAssertion(check: () => string | undefined, timeout: number): Promise<void> {
     // A selected value may have changed via another screen/menu or direct page input.
     if (this.resolvedMatch().ocrSource === 'live') this.live?.markDirty();
-    return retryUntil(this.live, () => this.syncResult(), check, timeout);
+    return retryUntil(this.live, () => {
+      this.syncResult();
+      if (this.result.valueState === 'unavailable') throw new LiveValueUnavailableError(this.result.unavailableReason ?? 'Value unavailable');
+    }, check, timeout);
   }
 
   private async copyFromField(): Promise<string> {
@@ -748,7 +752,10 @@ export class NegatedScreenElement {
     if (match.ocrSource === 'live') i.live?.markDirty();
     return ocrStep(`element('${i.label}').not.toContainText(${formatExpected(expected)})`, async () => {
       try {
-        await retryUntil(i.live, i.sync, () => {
+        await retryUntil(i.live, () => {
+          i.sync();
+          if (i.result.valueState === 'unavailable') throw new LiveValueUnavailableError(i.result.unavailableReason ?? 'Value unavailable');
+        }, () => {
           const actual = i.result.value;
           return ocrTextMatches(actual, expected, { ...(match.swaps && { swaps: match.swaps }) })
             ? `Element "${i.label}" still contains text "${expected}". Actual: "${actual}"`

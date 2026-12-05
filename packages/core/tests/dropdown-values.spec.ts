@@ -68,6 +68,11 @@ test('live value reads defaults and changed selections, rejecting other labels a
     await aggregate.element('contactMethod').toHaveValue('email');
     await draw(page,'phone',220,180);
     await expect(aggregate.element('contactMethod').toHaveValue('email',{timeout:0})).rejects.toThrow(/Actual: "phone"/);
+    const mixed=ScreenResult.bind(page,extractor,{name:'mixed',blankScreenPath:blank,elementConfigs:[{...config,read:'clipboard',parts:[{name:'choice',read:'ocr',x:14,y:82,width:130,height:22,ocrSource:'live'}]}]},root);
+    await mixed.element('contactMethod').toHaveValue('phone',{read:'ocr'});
+    await draw(page,'email',220,180);
+    await expect(mixed.element('contactMethod').toHaveValue('phone',{read:'ocr',timeout:0})).rejects.toThrow(/Actual: "email"/);
+    await expect(mixed.element('contactMethod').toContainText('phone',{timeout:0})).rejects.toThrow();
     await draw(page,'email',220,180);
     await result.refresh();
     const parts=await extractor.extractElement({...config,ocrSource:'changes',parts:[{name:'selected',x:14,y:82,width:130,height:22,ocrSource:'live'}]},{locateOnly:true});
@@ -80,6 +85,13 @@ test('live value reads defaults and changed selections, rejecting other labels a
     expect(overlay.elements).toHaveLength(2);expect(overlay.elements[0]!.ocrLocation).toBeUndefined();expect(overlay.elements[1]!.ocrLocation).toBeUndefined();expect(overlay.elements[0]!.confidence).toBeLessThan(0.7);
     await expect(extractor.extractElement({...config,ocrSource:'live',ocrRect:undefined,parts:[{name:'choice',x:14,y:82,width:130,height:22,ocrSource:'changes'}]})).resolves.toHaveProperty('parts');
     await expect(extractor.extractElement({...config,ocrSource:'changes',parts:[{name:'choice',x:14,y:82,width:130,height:22,ocrSource:'live'}]})).rejects.toThrow(/anchor was not located/);
+    const unavailable=await extractor.extractElements([config,{...config,name:'present',ocrSource:'changes',ocrRect:undefined}]);
+    expect(unavailable.elements).toHaveLength(2);
+    expect(unavailable.elements[0]!.valueState).toBe('unavailable');
+    expect(unavailable.filledElements+unavailable.emptyElements).toBe(1);
+    await expect(field.toBeEmpty({timeout:0})).rejects.toThrow(/anchor was not located/);
+    await expect(field.toHaveValue('',{timeout:0})).rejects.toThrow(/anchor was not located/);
+    await expect(field.not.toContainText('phone',{timeout:0})).rejects.toThrow(/anchor was not located/);
     await expect(field.toHaveValue('email',{timeout:0})).rejects.toThrow(/anchor was not located/);
     const appears=(async()=>{await new Promise(r=>setTimeout(r,250));await draw(page,'email',220,180);})();
     await field.toHaveValue('email',{timeout:3000});
