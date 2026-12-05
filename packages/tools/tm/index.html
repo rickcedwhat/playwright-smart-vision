@@ -1625,9 +1625,13 @@ async function copyText(text, ok) {
 }
 
 let screenLoadGeneration = 0;
+let screenStateValid = false;
 async function loadScreen(name, opts = {}) {
   if (!name) return;
   const generation = ++screenLoadGeneration;
+  screenStateValid = false;
+  draw = null;
+  stage.classList.remove('drawing');
   selectedScreen = name;
   if (!opts.keepFile) selectedFile = '';
   if (!opts.keepFile) treeCursorPath = 'screens/' + name;
@@ -1655,6 +1659,7 @@ async function loadScreen(name, opts = {}) {
     firstPass: data.firstPass || null,
     authoringValidation: data.authoringValidation || null,
   };
+  screenStateValid = true;
   for (const el of state.elements) {
     for (const id of el.boxIds || []) state.names[id] = el.name;
   }
@@ -1822,6 +1827,7 @@ function nextBoxId() {
 }
 
 async function persistBoxes(boxes, status) {
+  if (!screenStateValid) throw new Error('Wait for the screen to load successfully before editing boxes.');
   const name = currentScreen();
   if (!name) throw new Error('select a screen first');
   const result = await api('/api/boxes?name=' + encodeURIComponent(name), {
@@ -1987,6 +1993,7 @@ overlays.addEventListener('click', (e) => {
 const stage = document.getElementById('stage');
 blank.draggable = false;
 stage.addEventListener('pointerdown', (e) => {
+  if (!screenStateValid) return;
   if (view !== 'draft') return;
   if (detectTool === 'select') return;
   if (e.button !== 0) return;

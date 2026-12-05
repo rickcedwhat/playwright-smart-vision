@@ -530,3 +530,59 @@ test('invalid authoring remains inspectable with explicit diagnostics', async ({
   await page.locator('#elementList [data-element="phone"]').click();
   await expect(page.locator('#elementNameInput')).toHaveValue('phone');
 });
+
+test('null authoring upload cannot fall back to a saved definition', async ({ request }) => {
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const result = await request.put('/template-manager/api/first-pass?name=customer-information', { data: 'null', headers: { 'content-type': 'application/json' } });
+  expect(result.status()).toBe(422);
+  expect(await result.text()).toContain('non-null authoring object');
+  const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.firstPass).toEqual(before.firstPass);
+  expect(after.elements).toEqual(before.elements);
+});
+
+test('revised upload requires explicit layout confirmation', async ({ request }) => {
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  const pass = structuredClone(before.firstPass);
+  const target = pass.elements.find(e => !e.section && before.elements.find(old => old.name === e.name)?.ocrRect);
+  target.ocrRect = { x: 2, y: 2, width: 10, height: 10 };
+  target.boxIds = [...new Set([...target.boxIds, ...before.boxes.slice(0, 2).map(b => b.id)])];
+  const rejected = await request.put('/template-manager/api/first-pass?name=customer-information', { data: pass });
+  expect(rejected.status()).toBe(422);
+  expect(await rejected.text()).toContain('Layout changed');
+  const unchanged = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(unchanged.firstPass).toEqual(before.firstPass);
+  const accepted = await request.put('/template-manager/api/first-pass?name=customer-information&confirmLayoutChange=true', { data: pass });
+  expect(accepted.ok(), await accepted.text()).toBe(true);
+  const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.firstPass).toEqual(pass);
+  expect(after.elements.find(e => e.name === target.name).ocrRect).toEqual(target.ocrRect);
+});
+
+test('drawing is blocked during reload and after a failed reload', async ({ page, request }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await expect(page.locator('#blank')).toBeVisible();
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await page.locator('#toolDraw').click();
+  await expect(page.locator('#toolbarDraw')).toBeVisible();
+  const before = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  let writes = 0;
+  page.on('request', r => { if (r.method() === 'PUT' && r.url().includes('/api/boxes')) writes++; });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/screen?name=customer-information', async route => { await gate; await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'reload failed' }) }); });
+  await page.evaluate(() => { document.getElementById('reloadScreen')!.click(); });
+  const drag = async () => {
+    const stage = await page.locator('#stage').boundingBox();
+    await page.mouse.move(stage!.x + 30, stage!.y + 30);await page.mouse.down();
+    await page.mouse.move(stage!.x + 80, stage!.y + 80);await page.mouse.up();
+  };
+  await drag();
+  release();
+  await expect(page.locator('#status')).toContainText('reload failed');
+  await drag();
+  expect(writes).toBe(0);
+  const after = await (await request.get('/template-manager/api/screen?name=customer-information')).json();
+  expect(after.boxes).toEqual(before.boxes);
+});

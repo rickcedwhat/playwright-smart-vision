@@ -35,6 +35,27 @@ beforeEach(async () => {
   await configure({ storage: { root } });
 });
 describe('safe authoring round trips', () => {
+  it('retains explicit rectangles alongside box-based parts across repeated Apply', () => {
+    const input = pass();
+    const rect = { x: 4, y: 3, width: 20, height: 12 };
+    input.elements[1]!.parts!.push({ name: 'local', rect });
+    applyScreen('form', input);
+    const original = read().elements[1].parts;
+    expect(original.map((p: { name: string }) => p.name)).toEqual(['area', 'local']);
+    expect(original[1]).toMatchObject(rect);
+    applyScreen('form');
+    expect(read().elements[1].parts).toEqual(original);
+  });
+  it('rejects refinements on unabsorbed sections while allowing plain sections', () => {
+    const input = pass();input.sections = [{ name: 'header', boxIds: [1] }];
+    expect(validateScreenAuthoring('form', input).valid).toBe(true);
+    for (const refinement of [{ variants: { missing: { filename: 'missing.png' } } }, { ocrRect: { x: 0, y: 0, width: 10, height: 10 } }]) {
+      input.sections = [{ name: 'header', boxIds: [1], ...refinement }];
+      expect(validateScreenAuthoring('form', input).valid).toBe(false);
+      expect(() => applyScreen('form', input)).toThrow(/refinements require section member/);
+    }
+    expect(fs.existsSync(path.join(dir, 'index.json'))).toBe(false);
+  });
   it('preserves legacy runtime variants, explicit value regions, parts and readiness without sidecars', () => {
     applyScreen('form', pass());
     const index = read();

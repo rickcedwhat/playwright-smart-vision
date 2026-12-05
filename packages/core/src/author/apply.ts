@@ -251,6 +251,8 @@ function resolveParts(
       rect = cells[i]!;
     } else if (even[i]) {
       rect = even[i]!;
+    } else if (part.rect) {
+      rect = { ...part.rect, x: crop.x + part.rect.x, y: crop.y + part.rect.y };
     } else {
       continue;
     }
@@ -369,6 +371,7 @@ function validateInputs(pass: FirstPass, file: BoxesFile, width: number, height:
     safeName(section.name, 'section');
     if (sectionNames.has(section.name)) throw new Error(`Duplicate section ${section.name}.`);
     sectionNames.add(section.name);references(section.boxIds, ids, `${section.name}.boxIds`, true);
+    if (!pass.elements.some(el => el?.section === section.name) && (section.variants != null || section.ocrRect != null)) throw new Error(`${section.name}: refinements require section member elements.`);
     if (section.variants != null) validateVariantMap(section.variants, section.name);
     if (section.ocrRect != null) validateRect(section.ocrRect, section.name + '.ocrRect');
   }

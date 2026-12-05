@@ -548,12 +548,13 @@ async function handleInternal(req, res, url) {
   }
 
   if (req.method === 'PUT' && url.pathname === '/api/first-pass' && name) {
-    const dir = screenDir(name);
     const firstPass = JSON.parse(await readBody(req));
+    if (!firstPass || typeof firstPass !== 'object' || Array.isArray(firstPass)) { send(res, 422, { error: 'Upload must be a non-null authoring object.' }); return; }
+    const options = { confirmLayoutChange: url.searchParams.get('confirmLayoutChange') === 'true', catalogDefaults: readDefaults() };
     await ensureConfigured();
-    const validation = validateScreenAuthoring(assertScreenName(name), firstPass);
+    const validation = validateScreenAuthoring(assertScreenName(name), firstPass, options);
     if (!validation.valid) { send(res, 422, { ...validation, error: validation.errors.join(' ') }); return; }
-    const result = applyScreen(assertScreenName(name), firstPass, { catalogDefaults: readDefaults() });
+    const result = applyScreen(assertScreenName(name), firstPass, options);
     send(res, 200, { saved: name, applied: true, warnings: result.warnings });
     return;
   }

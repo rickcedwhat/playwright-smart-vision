@@ -139,3 +139,5 @@ If images are in a custom folder, confirm `<images-dir>/<screen>/blank.png` exis
 ## Walkthrough
 
 POC for AI OCR form field testing (Autosoft Customer Information): https://www.loom.com/share/c82b907ea9a04db1bc3d4983f61ab415
+
+Authoring uploads to `PUT /api/first-pass?name=<screen>` must contain a non-null first-pass object. If revised geometry retains variants or explicit read regions, review those refinements and add `&confirmLayoutChange=true` to confirm the revision. Validation and Apply use the same confirmation; unconfirmed layout changes leave saved data untouched.
