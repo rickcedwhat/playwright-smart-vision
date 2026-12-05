@@ -12,6 +12,6 @@ The package ships ordinary Agent Skills alongside its runtime. Read only the ski
 
 These files travel with the installed npm version. They are documentation, not an automatically installed agent integration. A project can point its AGENTS.md or other agent configuration at the relevant installed file after reviewing it. Paths and registration conventions depend on the chosen agent; simply adding files under node_modules does not prove native auto-discovery.
 
-The same files are compatible with optional TanStack Intent discovery. PSV's visual tests do not require Intent or model credentials. See the repository's guidance evaluation for the tested setup and limits.
+The same files are compatible with optional TanStack Intent discovery. PSV's visual tests do not require Intent or model credentials. See the [guidance evaluation](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/agent-guidance-evaluation.md) for the tested setup and limits.
 
 Source and full documentation: https://github.com/rickcedwhat/playwright-smart-vision

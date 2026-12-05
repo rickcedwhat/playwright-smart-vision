@@ -18,7 +18,7 @@ try {
   const info=fs.lstatSync(generated);
   if(info.isSymbolicLink()||!info.isDirectory())throw new Error('Guidance generated root must be a real directory, not a symlink');
 } catch(error) {if(error.code!=='ENOENT')throw error;}
-withPreparationLock(repo,()=>{ 
+withPreparationLock(repo,()=>{
   reserveDestination(destination);
   execFileSync('pnpm',['build'],{cwd:repo,stdio:'inherit'});
   prepareTask();
