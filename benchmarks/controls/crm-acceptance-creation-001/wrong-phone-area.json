@@ -1,0 +1,17 @@
+{
+  "id": "wrong-phone-area",
+  "requirementId": "ada-phone",
+  "description": "Type phone area 999 instead of 555 while retaining the expected 555 assertion.",
+  "patches": [
+    {
+      "file": "tests/crm-flow.spec.ts",
+      "before": "    await form.element('phone').part('area').fill('555');",
+      "after": "    await form.element('phone').part('area').fill('999');"
+    }
+  ],
+  "errorIncludes": [
+    "phone.area",
+    "value \"555\"",
+    "Actual: \"999\""
+  ]
+}

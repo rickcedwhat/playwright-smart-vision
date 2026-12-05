@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Both entry points share the generated payload and core build output.
+// Task preparation entry points share the generated payload and core build output.
 // Fail fast rather than let another preparer consume partially written files.
 export function withPreparationLock(repo, prepare) {
   const lock = path.join(repo, 'benchmarks/.prepared/preparation.lock');

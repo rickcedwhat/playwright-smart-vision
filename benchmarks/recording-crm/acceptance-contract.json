@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "crm-recording-v1",
+  "revision": 1,
+  "intent": "Recreate the observable CRM recording and verify its values and state transitions with reusable visual tests.",
+  "approval": "supervisor-proposed; pending Cedrick review",
+  "required": [
+    {"id":"open-customers","observation":"Open the customer list from the desktop, then open a new customer form.","recordingSeconds":[0,5]},
+    {"id":"save-blank","observation":"Save is disabled on the untouched new-customer form.","recordingSeconds":[4,6]},
+    {"id":"ada-name","observation":"Enter and assert first name Ada and last name Lovelace.","recordingSeconds":[6,12]},
+    {"id":"ada-email","observation":"Enter and assert ada@example.test.","recordingSeconds":[10,15]},
+    {"id":"ada-phone","observation":"Enter and assert all three phone segments: 555, 010, 1234. Entering them alone is insufficient.","recordingSeconds":[13,19]},
+    {"id":"ada-active","observation":"Change Active Customer from unchecked to checked and assert the resulting state.","recordingSeconds":[18,23]},
+    {"id":"ada-contact","observation":"Assert initial selected contact email, select phone, and assert the selected value phone. A visible menu option alone is insufficient.","recordingSeconds":[19,25]},
+    {"id":"save-edited","observation":"Save is enabled after editing.","recordingSeconds":[7,25]},
+    {"id":"save-loading","observation":"Click Save and assert its transient Saving/loading state.","recordingSeconds":[25,28]},
+    {"id":"save-complete","observation":"Save returns to disabled after saving completes; close the form and return to the customer list.","recordingSeconds":[27,31]},
+    {"id":"vin-search","observation":"Search by VIN prefix 1HGBH, assert the displayed matching full VIN 1HGBH41JXMN109186, and open that result using current visual/text evidence.","recordingSeconds":[30,35]},
+    {"id":"john-identity","observation":"Assert customer CUST001, John Smith, email john@example.com and full VIN 1HGBH41JXMN109186 in the opened form.","recordingSeconds":[34,40]},
+    {"id":"john-phone","observation":"Assert all three phone segments 555, 123, 4567.","recordingSeconds":[34,40]},
+    {"id":"john-address","observation":"Assert address 123 Main St, city Springfield, state IL and ZIP 62701.","recordingSeconds":[34,40]},
+    {"id":"john-birthdate","observation":"Assert month 03, day 15 and year 1985.","recordingSeconds":[34,40]},
+    {"id":"john-state","observation":"Assert Active Customer checked, Do Not Call unchecked, selected contact email and Save disabled.","recordingSeconds":[34,40]}
+  ],
+  "optional": [
+    {"id":"filter-exclusion","observation":"Prove nonmatching rows disappear after searching; asserting the matching VIN alone is positive identity, not exclusion."}
+  ],
+  "outOfScope": [
+    {"id":"persistence","reason":"The visible Save cycle does not establish backend persistence or a newly inserted Ada row."},
+    {"id":"maintenance","reason":"No app-v2 changes, pagination, virtualization, general control support or additional apps are required in this creation trial."},
+    {"id":"unrecorded-fields","reason":"Do not infer entered Ada address/birthdate/VIN values that the video does not show."}
+  ],
+  "evidenceRules": [
+    "Use test.step titles beginning with the relevant contract ID when practical; do not weaken checks to fit a title.",
+    "Write submission/coverage.json with schemaVersion:1, contractId, revision, and requirements:[{id,status:claimed|unmet|unresolved,evidence:[{file,line,note}]}] for every required ID. Evidence files are relative to submission and lines are positive integers.",
+    "Mark unimplemented or uncertain requirements explicitly. Assertions and manifests are author claims until independently reviewed.",
+    "Do not claim persistence, filtering exclusion or complete coverage merely because three executions pass. Human coverage approval remains pending."
+  ]
+}

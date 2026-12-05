@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "trialId": "814b71c7-cec3-4ac5-bb9a-478dbe6f2bcd",
+  "title": "Green tests still leave a coverage question. Now that question is explicit.",
+  "lead": "Issue 160 adds an observable acceptance contract and repeatable wrong-state challenges. This report uses no-agent replays of the previous CRM submission to validate the harness. A separate fresh authoring trial is documented in the acceptance-creation-001 report; it is not included in these results.",
+  "takeaway": "The frozen prior suite passed three times, but the verifier correctly reports coverage incomplete. No human approval or successful fresh-agent creation is claimed.",
+  "sections": [
+    {
+      "id": "intent",
+      "nav": "What is required",
+      "title": "The recording now has 16 reviewable requirements",
+      "paragraphs": [
+        "The contract requires the full demonstrated Ada name, email and three-part phone, Active Customer, selected contact, all four Save states, VIN lookup, and John\u2019s identity, phone, address, birthdate and recorded control states. Optional filtering exclusion is separate from finding a matching VIN.",
+        "Save proves its visible state cycle. It does not prove that Ada was persisted to a database. App-v2 maintenance and unrecorded Ada values stay out of scope. This is the supervisor\u2019s proposed contract; Cedrick\u2019s approval remains pending.",
+        "The image is a frame from the original recording, not a screenshot from an independently passing assertion. It shows the John details that were previously omitted from explicit coverage."
+      ],
+      "images": [
+        {
+          "path": "acceptance-green-incomplete-002__HwoEmFX/review-evidence/recorded-john.png",
+          "caption": "Original recording at 36 seconds: John\u2019s visible values define observable requirements, rather than hidden implementation expectations."
+        }
+      ]
+    },
+    {
+      "id": "claims",
+      "nav": "Claims versus proof",
+      "title": "A source reference is an author claim, not acceptance",
+      "paragraphs": [
+        "The fresh author must map each required ID to source-line evidence, or mark it unmet/unresolved. The verifier checks the contract revision, missing and duplicate IDs, valid statuses, and confined existing file/line references.",
+        "Those checks cannot prove that an assertion is meaningful. Independent source review, actual executions and wrong-state challenges remain necessary. Even a complete, valid manifest keeps coverageAccepted false and the human coverage reward at zero."
+      ]
+    },
+    {
+      "id": "replay",
+      "nav": "Local replay",
+      "title": "Three passes, explicitly coverage incomplete",
+      "paragraphs": [
+        "I copied the earlier frozen submission into a new diagnostic task with the merged runtime and the new contract. No authoring agent ran and no original output was modified. All four screen definitions passed validation and Apply preservation; the suite passed three independent executions.",
+        "The earlier submission has no acceptance manifest and omits several now-required assertions. The verifier reported automated-passed-coverage-incomplete. This is an integration check of the new reporting distinction, not a second independent creation success."
+      ]
+    },
+    {
+      "id": "controls",
+      "nav": "Wrong-state checks",
+      "title": "Mutations live beside the tests they challenge",
+      "paragraphs": [
+        "A reviewer supplies exact action/input replacements in a separate control specification, leaving expected assertions unchanged. Preparation verifies the actual recording, app, library, verifier and contract bytes, reserves a new destination and records source/output fingerprints.",
+        "The wrong-contact control failed at the expected phone-versus-email assertion in 3/3 runs. The wrong-phone-area control entered 999 instead of 555 and passed 3/3: the older suite never asserted that segment. The grader correctly rejected that control as a false positive. These frozen mutations are checked in under benchmarks/controls/crm-previous-submission."
+      ]
+    },
+    {
+      "id": "next",
+      "nav": "What remains",
+      "title": "The fresh trial has its own evidence",
+      "paragraphs": [
+        "The user approved the same Harbor/OpenAI setup. A separate gpt-6-sol trial started with empty assets, the original recording, the merged library and the acceptance contract. It produced five canonical screens and passed three independent executions.",
+        "The fresh trial\u2019s own report audits all 16 requirements and preserves its independent wrong-state controls. This older-suite coverage failure stays intact for comparison; these no-agent replays are not additional authoring attempts."
+      ]
+    }
+  ]
+}

@@ -68,7 +68,7 @@ def render_raw(job: Path, destination: Path):
         evaluation = json.loads(evaluation_path.read_text()) if evaluation_path.exists() else {}
         def link(p):
             return quote(os.path.relpath(p, destination.parent), safe='/')
-        evidence = [p for p in trial.rglob('*') if p.is_file() and (p.name in {'evaluation.json', 'trajectory.json', 'AUTHORING-REPORT.md', 'questions.json', 'initial-user-feedback.md', 'USER-FEEDBACK.md', 'supervisor-log.jsonl', 'recovery-contract.json', 'parent-review.json', 'provenance.json', 'observed-input-provenance.json', 'observed-consumer-package-lock.json', 'consumer-package-lock.json', 'result.json', 'run-1.json', 'run-2.json', 'run-3.json', 'trace.zip'} or p.name.endswith(('.question.json', '.answer.json')))]
+        evidence = [p for p in trial.rglob('*') if p.is_file() and (p.name in {'acceptance-contract.json', 'coverage.json', 'negative-control.json', 'negative-control-result.json', 'coverage-review.json', 'evaluation.json', 'trajectory.json', 'AUTHORING-REPORT.md', 'questions.json', 'initial-user-feedback.md', 'USER-FEEDBACK.md', 'supervisor-log.jsonl', 'recovery-contract.json', 'parent-review.json', 'provenance.json', 'observed-input-provenance.json', 'observed-consumer-package-lock.json', 'consumer-package-lock.json', 'result.json', 'run-1.json', 'run-2.json', 'run-3.json', 'trace.zip'} or p.name.endswith(('.question.json', '.answer.json')))]
         links = ''.join(f'<li><a href="{link(p)}">{html.escape(str(p.relative_to(trial)))}</a></li>' for p in evidence)
         references = list(trial.glob('artifacts/**/screens/*/blank.png'))
         templates = list(trial.glob('artifacts/**/screens/*/templates/**/*.png'))
@@ -86,6 +86,13 @@ def render_raw(job: Path, destination: Path):
         metrics += f'<br>{sum(bool(s.get("valid")) for s in screens)}/{len(screens)} authoring validations passed · {sum(bool(s.get("roundtrip")) for s in screens)}/{len(screens)} Apply round trips passed'
         if (result.get('config', {}).get('source_trial') or {}).get('action') == 'regrade':
             metrics += '<br>Regrade of saved artifacts; no authoring agent launched.'
+        acceptance = evaluation.get('acceptance') or {}
+        if acceptance:
+            requirements = acceptance.get('requirements', [])
+            claimed = sum(row.get('claimedStatus') == 'claimed' and not row.get('referenceIssues') for row in requirements)
+            metrics += f'<br>Acceptance contract: {html.escape(str(acceptance.get("contractId", "unavailable")))} · {claimed}/{len(requirements)} required checks claimed with valid references · independent coverage approval pending'
+            errors_list = acceptance.get('errors', [])
+            metrics += ''.join(f'<br>Coverage gap: {html.escape(str(error))}' for error in errors_list)
         phase = result.get('agent_execution') or {}
         duration = 'not available'
         if phase.get('started_at') and phase.get('finished_at'):

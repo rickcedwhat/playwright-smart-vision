@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "kind": "no-agent-harness-regression",
+  "trialId": "814b71c7-cec3-4ac5-bb9a-478dbe6f2bcd",
+  "libraryCommit": "932d6936583399a40000fd3bc7830ae629d95b49",
+  "sourceAuthoringTrialId": "a00c8546-cb04-4548-b2a6-a4f2045a5559",
+  "independentAuthoringAttempt": false,
+  "automatedChecksPassed": true,
+  "overallStatus": "automated-passed-coverage-incomplete",
+  "executionsPassed": 3,
+  "humanApproval": "pending",
+  "controls": [
+    {
+      "job": "acceptance-previous-wrong-contact",
+      "trialId": "79f87358-637a-497d-863e-2a4e6c399e49",
+      "schemaVersion": 1,
+      "controlId": "previous-wrong-contact",
+      "requirementId": "ada-contact",
+      "mutation": "Leave email selected while phone remains visible in the open menu; retain the expected-phone assertion.",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "title": "demo-flow.spec.ts > create an active phone contact, then find and inspect an existing customer",
+              "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "title": "demo-flow.spec.ts > create an active phone contact, then find and inspect an existing customer",
+              "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "rejected-as-expected",
+          "failures": [
+            {
+              "title": "demo-flow.spec.ts > create an active phone contact, then find and inspect an existing customer",
+              "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+            }
+          ]
+        }
+      ],
+      "validAssets": true,
+      "rejectedAsExpected": true,
+      "coverageAccepted": false,
+      "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+    },
+    {
+      "job": "acceptance-previous-wrong-phone-area",
+      "trialId": "dc33c0bc-1718-4cb2-873d-d790201e7669",
+      "schemaVersion": 1,
+      "controlId": "previous-wrong-phone-area",
+      "requirementId": "ada-phone",
+      "mutation": "Enter 999 instead of area 555, retaining all existing assertions. This older submission has no area assertion, so this control should expose a false positive.",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "wrong-state-passed",
+          "failures": []
+        },
+        {
+          "run": 2,
+          "outcome": "wrong-state-passed",
+          "failures": []
+        },
+        {
+          "run": 3,
+          "outcome": "wrong-state-passed",
+          "failures": []
+        }
+      ],
+      "validAssets": true,
+      "rejectedAsExpected": false,
+      "coverageAccepted": false,
+      "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+    }
+  ]
+}

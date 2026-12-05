@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 export function treeHash(dir) {
+  if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Fingerprint root must not be a symlink.');
   const digest = crypto.createHash('sha256');
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name)).forEach(entry => {
     const file = path.join(folder, entry.name);

@@ -85,11 +85,34 @@ test('a symlink invocation still enters the preparation lock before building',()
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-preparation-entry-'));
   try {
     fs.mkdirSync(path.join(root,'benchmarks/recovery'),{recursive:true});
-    for (const file of ['prepare.mjs','recovery/preparation-lock.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
+    for (const file of ['prepare.mjs','recovery/preparation-lock.mjs','recovery/fingerprint.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
     const alias=path.join(root,'prepare-alias.mjs');fs.symlinkSync(path.join(root,'benchmarks/prepare.mjs'),alias);
     withPreparationLock(root,()=>{
       const result=spawnSync(process.execPath,[alias],{encoding:'utf8'});
       assert.notEqual(result.status,0);assert.match(result.stderr,/Another preparation owns/);
+    });
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('acceptance destination aliases cannot nest output in source inputs',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-acceptance-alias-'));
+  try {
+    fs.mkdirSync(path.join(root,'benchmarks/recovery'),{recursive:true});
+    fs.mkdirSync(path.join(root,'benchmarks/recording-crm'),{recursive:true});
+    for(const file of ['prepare-acceptance.mjs','prepare.mjs','recovery/preparation-lock.mjs','recovery/fingerprint.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
+    for(const source of ['benchmarks/recording-crm','packages/core','packages/tools']) {
+      fs.mkdirSync(path.join(root,source),{recursive:true});
+      const alias=path.join(root,'source-alias');fs.symlinkSync(path.join(root,source),alias);
+      for(const destination of [path.join(root,source,'nested'),path.join(alias,'nested')]) {
+        const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-acceptance.mjs'),destination],{encoding:'utf8'});
+        assert.notEqual(result.status,0);assert.match(result.stderr,/outside source inputs/);
+        assert.equal(fs.existsSync(path.join(root,source,'nested')),false);
+      }
+      fs.unlinkSync(alias);
+    }
+    withPreparationLock(root,()=>{
+      const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-acceptance.mjs')],{encoding:'utf8'});
+      assert.match(result.stderr,/Another preparation owns/); // Default destination passed the source guard.
     });
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });

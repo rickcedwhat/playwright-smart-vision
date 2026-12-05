@@ -144,3 +144,5 @@ jobs:
       - run: node --check benchmarks/recovery/ask-user.mjs
       - run: node --check benchmarks/prepare.mjs
       - run: node --check benchmarks/recording-crm/tests/verify.mjs
+      - run: node --check benchmarks/prepare-acceptance.mjs
+      - run: node --check benchmarks/negative-controls.mjs

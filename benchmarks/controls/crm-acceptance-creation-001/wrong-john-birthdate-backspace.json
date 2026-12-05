@@ -1,0 +1,17 @@
+{
+  "id": "wrong-john-birthdate-backspace",
+  "requirementId": "john-birthdate",
+  "description": "Replace the two-character recorded birth month with 04 using a named visual target and two explicit Backspace events, retaining expected 03. This avoids assuming select-all support in the canvas app.",
+  "patches": [
+    {
+      "file": "tests/crm-flow.spec.ts",
+      "before": "  await test.step('john-birthdate: assert month, day and year', async () => {",
+      "after": "  await test.step('john-birthdate: assert month, day and year', async () => {\n    await form.element('birthdate').part('month').click();\n    await page.keyboard.press('Backspace');\n    await page.keyboard.press('Backspace');\n    await page.keyboard.type('04');"
+    }
+  ],
+  "errorIncludes": [
+    "birthdate.month",
+    "value \"03\"",
+    "Actual: \"04\""
+  ]
+}
