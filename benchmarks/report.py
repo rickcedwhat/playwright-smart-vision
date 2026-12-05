@@ -68,7 +68,7 @@ def render_raw(job: Path, destination: Path):
         evaluation = json.loads(evaluation_path.read_text()) if evaluation_path.exists() else {}
         def link(p):
             return quote(os.path.relpath(p, destination.parent), safe='/')
-        evidence = [p for p in trial.rglob('*') if p.is_file() and (p.name in {'evaluation.json', 'trajectory.json', 'AUTHORING-REPORT.md', 'questions.json', 'parent-review.json', 'provenance.json', 'observed-input-provenance.json', 'observed-consumer-package-lock.json', 'consumer-package-lock.json', 'result.json', 'run-1.json', 'run-2.json', 'run-3.json', 'trace.zip'})]
+        evidence = [p for p in trial.rglob('*') if p.is_file() and (p.name in {'evaluation.json', 'trajectory.json', 'AUTHORING-REPORT.md', 'questions.json', 'initial-user-feedback.md', 'supervisor-log.jsonl', 'recovery-contract.json', 'parent-review.json', 'provenance.json', 'observed-input-provenance.json', 'observed-consumer-package-lock.json', 'consumer-package-lock.json', 'result.json', 'run-1.json', 'run-2.json', 'run-3.json', 'trace.zip'} or p.name.endswith(('.question.json', '.answer.json')))]
         links = ''.join(f'<li><a href="{link(p)}">{html.escape(str(p.relative_to(trial)))}</a></li>' for p in evidence)
         references = list(trial.glob('artifacts/**/screens/*/blank.png'))
         templates = list(trial.glob('artifacts/**/screens/*/templates/**/*.png'))
@@ -82,6 +82,7 @@ def render_raw(job: Path, destination: Path):
         screens = evaluation.get('screens', [])
         executions = evaluation.get('executions', [])
         metrics = f'{len(screens)} screens · {sum(len(s.get("elements", [])) for s in screens)} targets · {sum(bool(r.get("passed")) for r in executions)}/{len(executions)} successful executions · {len(evaluation.get("sourceFlags", []))} source flags to review'
+        metrics += f'<br>Interaction mode: {html.escape(str(evaluation.get("interactionMode", "not graded")))}'
         metrics += f'<br>{sum(bool(s.get("valid")) for s in screens)}/{len(screens)} authoring validations passed · {sum(bool(s.get("roundtrip")) for s in screens)}/{len(screens)} Apply round trips passed'
         if (result.get('config', {}).get('source_trial') or {}).get('action') == 'regrade':
             metrics += '<br>Regrade of saved artifacts; no authoring agent launched.'

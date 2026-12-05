@@ -68,3 +68,27 @@ Without a reviewer briefing, the page shows a conservative factual summary acros
 The verifier has 300 seconds overall. Its three complete Playwright invocations share 270 wall-clock seconds, including process startup and inter-run bookkeeping; the remaining 30 seconds allow setup, asset validation and final reporting. Each invocation may use the remaining shared budget, rather than an undocumented per-run limit. Exhausted budgets produce an incomplete/failed execution, never a pass. `PSV_PLAYWRIGHT_BUDGET_MS` in task.toml records that execution allowance.
 
 Reports prefer a saved input video when one is available. If it is absent, the current source recording may be copied only when its SHA-256 matches the trial provenance. Missing or conflicting input identity produces an explicit unavailable-recording notice. A mismatching preserved file is left untouched and is not displayed as the original.
+
+## Guided recovery with a supervising user proxy
+
+Keep an unsuccessful unassisted trial frozen. To create a separate assisted task from its collected submission:
+
+```sh
+pnpm build
+node benchmarks/prepare-recovery.mjs /absolute/path/to/frozen-trial
+CODEX_FORCE_AUTH_JSON=1 benchmarks/.venv/bin/harbor run \
+  -p benchmarks/.prepared/guided-recovery-001 -a codex -m openai/gpt-6-sol \
+  --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name guided-recovery-001
+```
+
+The preparer copies the failed output, excludes prior test/report output, reuses its dependency lockfile, and verifies the recording, app and library source are unchanged. The destination must be new and outside the baseline. A recovery contract records the original submission fingerprint and initial feedback. The default feedback is specifically for the initial Save-state failure; provide a different fourth argument for another recovery. This is a fresh-context continuation from artifacts, not a native conversation resume or a new independent authoring attempt.
+
+The supervisor must actively monitor `/app/submission/questions` in the running agent container. The agent calls `node /app/ask-user.mjs` with a JSON question on stdin. Each `<id>.question.json` remains in the submission. Answer known product-context questions by writing a JSON response locally and copying it into the container under a temporary filename, then atomically renaming it to `<id>.answer.json`:
+
+```json
+{"questionId":"<recorded-id>","answer":"The actual answer","respondent":"supervising agent acting as user","source":"known product context"}
+```
+
+Record each response in a separate supervisor log beside the trial. Do not edit the agent's implementation or invent answers/approval. If a decision needs Cedrick's input, ask him, keep the question pending, and allow only independent work to continue. A question waits up to three minutes; that wait consumes the 15-minute agent budget. An unanswered timeout is not consent. The report must distinguish initial guidance from later Q&A and describe any unresolved questions.
+
+This file-based bridge works with the existing Codex login and does not require ACP. It is a supervised, non-adversarial protocol: the actor must not write its own answer files. It does not claim authenticated human approval. Preserve baseline and assisted results separately, verify the original fingerprint afterward, run the same independent checks, and write a reviewer narrative explaining the outcome and the assistance actually provided.

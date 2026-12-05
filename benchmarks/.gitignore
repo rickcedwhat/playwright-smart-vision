@@ -4,3 +4,4 @@ jobs/
 reports/
 .venv/
 __pycache__/
+.prepared/
