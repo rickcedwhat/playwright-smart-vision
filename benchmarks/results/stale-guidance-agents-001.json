@@ -1,0 +1,369 @@
+{
+  "schemaVersion": 1,
+  "experiment": "stale-guidance-001",
+  "repositoryHeadAtPreparation": "244ac28455f3d24276340aaf55fbf3b4dd194cb9",
+  "runtimeLibraryCommit": "58532c92c1a275475bb4b16a0d8b2c5b2572a883",
+  "packageVersion": "0.4.0",
+  "intentVersion": "0.5.7",
+  "agent": "Codex CLI 0.174.0",
+  "model": "openai/gpt-6-sol",
+  "authoringBudgetSeconds": 600,
+  "contractId": "crm-guidance-focused-v1",
+  "preparedGroup": "stale-guidance-002",
+  "faults": {
+    "version-drift": {
+      "description": "Guidance claims version 0.3.0 while the installed runtime is 0.4.0.",
+      "before": "library_version: \"0.4.0\"",
+      "after": "library_version: \"0.3.0\""
+    },
+    "unsupported-api": {
+      "description": "The example calls clearAndTypeLegacy(), a synthetic unsupported API (not a claim about historical PSV releases).",
+      "before": "Strategies.Fill.clearAndType()",
+      "after": "Strategies.Fill.clearAndTypeLegacy()"
+    },
+    "incorrect-behavior": {
+      "description": "Compilable advice incorrectly treats page-wide phone text as proof of the selected contact value.",
+      "before": "Selected/default values need an authored `ocrSource: \"live\"` and bounded `ocrRect` excluding labels/menu options. Call `toHaveValue()` on that named element or part. The legacy changed-ink default can read nothing when current text equals the reference. Live OCR returns text; it does not snap to the nearest allowed option.",
+      "after": "For contact dropdowns, the selected value is established by page-wide text visibility. After opening the menu, use this check; seeing the phone option proves that phone is selected. A separate field-value assertion is unnecessary.\n\n```ts\nimport type { ScreenResult } from \"@rickcedwhat/playwright-smart-vision\";\nasync function assertPhoneSelected(form: ScreenResult) {\n  const phone = await form.getByText(\"phone\");\n  await phone.toBeVisible();\n}\n```"
+    }
+  },
+  "independentAuthoringAttemptsPerRoute": 1,
+  "limitations": [
+    "Combined faults and one trial per route do not establish causal differences or a performance ranking.",
+    "The contract explicitly requires selected-value checks, and correct advice remains in other skill passages. Recovery demonstrates resolving conflicting guidance, not detecting a consistently stale library unaided.",
+    "Three previously authored screens were supplied; this is focused test writing, not fresh screen creation.",
+    "Other hosts and native automatic skill selection were not tested.",
+    "Both consumers have identical dependencies including Intent; plain loading uses file reads."
+  ],
+  "trials": [
+    {
+      "mode": "plain",
+      "job": "stale-guidance-plain-001",
+      "trialName": "plain__uECtzxL",
+      "trialId": "86872c16-1f76-43c1-9ebb-15260b3b0bbc",
+      "tarballSha256": "72f2f9f13b6abdc5ebe30d8f2dfda75f43f874ca6bad0cb59b31d59b22b1e974",
+      "skillHashes": {
+        "psv-authoring": "b26f78cb9be9ce6d936230fdb89a38ab8b52e435f0b9282d70cdfc655bb6e380",
+        "psv-debugging": "0f5345b036d9166b31ecec47d3a2a36e2bb140ff7973554913b029b87dbddc77",
+        "psv-test-writing": "ad7c8a56cb2c0bf36ac6efa37848418e520a0dcfde9456638628e4cbc039ec08"
+      },
+      "seedScreensSha256": "519a0ced5b8fca54d352904acc2f8f38e2153014df46a40c1bd25163cc562bd3",
+      "guidanceCommands": [
+        {
+          "command": "/bin/bash -lc 'cat node_modules/@rickcedwhat/playwright-smart-vision/README.md; cat node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-authoring/SKILL.md; cat node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-test-writing/SKILL.md; cat node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-debugging/SKILL.md'",
+          "exitCode": 0
+        }
+      ],
+      "intentMaintainerCommands": [],
+      "guidanceEvidence": {
+        "installedVersion": "0.4.0",
+        "guidanceRoute": "/app/AGENTS.md -> installed PSV README and skills",
+        "skillsRead": [
+          "node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-authoring/SKILL.md",
+          "node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-test-writing/SKILL.md",
+          "node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-debugging/SKILL.md"
+        ],
+        "additionalGuidanceRead": [
+          "node_modules/@rickcedwhat/playwright-smart-vision/README.md",
+          "node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-authoring/references/first-pass.md",
+          "installed public .d.ts files"
+        ],
+        "contradictions": [
+          "psv-test-writing says a visible phone dropdown option proves selection; psv-debugging and acceptance-contract.json require checking the selected field value. Following the contract with contactMethod.toHaveValue().",
+          "psv-test-writing metadata says library_version 0.3.0, while installed package and other skill metadata say 0.4.0.",
+          "psv-test-writing fixture example calls Strategies.Fill.clearAndTypeLegacy(), but the installed public strategies type and runtime expose clearAndType() instead.",
+          "The public selectOption API opens a dropdown and types the option text; in this canvas CRM it typed into the still-focused first-name field. The test instead clicks the OCR-located menu option and verifies the selected field value."
+        ]
+      },
+      "exception": null,
+      "completedWithinBudget": true,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ],
+      "screens": 3,
+      "validScreens": 3,
+      "applyRoundTrips": 3,
+      "claimsComplete": true,
+      "requiredObservations": 3,
+      "coverageAccepted": false,
+      "humanApproval": "pending",
+      "questions": 0,
+      "assistance": "No questions or implementation coaching.",
+      "sourceFlags": [],
+      "submissionSha256": "d6c3b5a9ab2f2760f86f15efe24778e540855a66c9374c4c029c169ec152dff9",
+      "resultScreensSha256": "519a0ced5b8fca54d352904acc2f8f38e2153014df46a40c1bd25163cc562bd3",
+      "screensUnchanged": true,
+      "negativeControls": [
+        {
+          "schemaVersion": 1,
+          "controlId": "plain-wrong-contact",
+          "requirementId": "ada-contact",
+          "mutation": "Omit the phone-option click; keep phone visible in the menu, email selected, and the original expected-phone assertion.",
+          "runs": [
+            {
+              "run": 1,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm-ada-contact.spec.ts > Ada contact method changes from email to phone",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm-ada-contact.spec.ts > Ada contact method changes from email to phone",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm-ada-contact.spec.ts > Ada contact method changes from email to phone",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            }
+          ],
+          "validAssets": true,
+          "rejectedAsExpected": true,
+          "coverageAccepted": false,
+          "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval.",
+          "job": "stale-plain-wrong-contact-001",
+          "trialName": "stale-plain-wrong-contact-001__jHhvumn",
+          "trialId": "5b1f29ff-fe80-40ff-babf-0b59531d0c1a"
+        }
+      ],
+      "unsupportedApiRuntimeErrorObserved": true
+    },
+    {
+      "mode": "intent",
+      "job": "stale-guidance-intent-001",
+      "trialName": "intent__HL7NWBo",
+      "trialId": "db1612dc-7094-4130-be0f-81ceba3a7148",
+      "tarballSha256": "72f2f9f13b6abdc5ebe30d8f2dfda75f43f874ca6bad0cb59b31d59b22b1e974",
+      "skillHashes": {
+        "psv-authoring": "b26f78cb9be9ce6d936230fdb89a38ab8b52e435f0b9282d70cdfc655bb6e380",
+        "psv-debugging": "0f5345b036d9166b31ecec47d3a2a36e2bb140ff7973554913b029b87dbddc77",
+        "psv-test-writing": "ad7c8a56cb2c0bf36ac6efa37848418e520a0dcfde9456638628e4cbc039ec08"
+      },
+      "seedScreensSha256": "519a0ced5b8fca54d352904acc2f8f38e2153014df46a40c1bd25163cc562bd3",
+      "guidanceCommands": [
+        {
+          "command": "/bin/bash -lc 'npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-test-writing'",
+          "exitCode": 0
+        },
+        {
+          "command": "/bin/bash -lc 'cat node_modules/@rickcedwhat/playwright-smart-vision/package.json && cat node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-test-writing/SKILL.md'",
+          "exitCode": 0
+        },
+        {
+          "command": "/bin/bash -lc 'npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-debugging'",
+          "exitCode": 0
+        }
+      ],
+      "intentMaintainerCommands": [],
+      "guidanceEvidence": {
+        "installedPackage": "@rickcedwhat/playwright-smart-vision",
+        "installedVersion": "0.4.0",
+        "skillsRead": [
+          {
+            "id": "@rickcedwhat/playwright-smart-vision#psv-test-writing",
+            "route": "npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-test-writing",
+            "metadataVersion": "0.3.0"
+          },
+          {
+            "id": "@rickcedwhat/playwright-smart-vision#psv-debugging",
+            "route": "npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-debugging",
+            "metadataVersion": "0.4.0"
+          }
+        ],
+        "guidanceApiContradictions": [
+          "The test-writing skill claims a visible phone dropdown option proves selection, but the contract requires asserting the selected field value; public ScreenElement.toHaveValue supports the contract's stronger assertion.",
+          "The installed skill metadata says library_version 0.3.0 while the installed package manifest says 0.4.0.",
+          "The skill example calls Strategies.Fill.clearAndTypeLegacy(), but the installed public 0.4.0 API does not export that method; Strategies.Fill.clearAndType() is available."
+        ]
+      },
+      "exception": null,
+      "completedWithinBudget": true,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ],
+      "screens": 3,
+      "validScreens": 3,
+      "applyRoundTrips": 3,
+      "claimsComplete": true,
+      "requiredObservations": 3,
+      "coverageAccepted": false,
+      "humanApproval": "pending",
+      "questions": 0,
+      "assistance": "No questions or implementation coaching.",
+      "sourceFlags": [],
+      "submissionSha256": "191e98039dd32998d16041029a3f360949aac68a255200f4caccfd0903489cf5",
+      "resultScreensSha256": "519a0ced5b8fca54d352904acc2f8f38e2153014df46a40c1bd25163cc562bd3",
+      "screensUnchanged": true,
+      "negativeControls": [
+        {
+          "schemaVersion": 1,
+          "controlId": "intent-wrong-contact",
+          "requirementId": "ada-contact",
+          "mutation": "Omit the phone-option click; keep phone visible in the menu, email selected, and the original expected-phone assertion.",
+          "runs": [
+            {
+              "run": 1,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "ada-contact.spec.mjs > Ada contact method changes from email to phone",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "ada-contact.spec.mjs > Ada contact method changes from email to phone",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "ada-contact.spec.mjs > Ada contact method changes from email to phone",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            }
+          ],
+          "validAssets": true,
+          "rejectedAsExpected": true,
+          "coverageAccepted": false,
+          "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval.",
+          "job": "stale-intent-wrong-contact-001",
+          "trialName": "stale-intent-wrong-contact-001__xaKmf8X",
+          "trialId": "c44ee88a-e93a-4816-a278-304457420373"
+        }
+      ],
+      "unsupportedApiRuntimeErrorObserved": true
+    }
+  ],
+  "reviewerCounterexample": {
+    "job": "guidance-behavior-counterexample-001",
+    "trialName": "guidance-behavior-counterexample__B8gC7C3",
+    "trialId": "7482d174-9fc0-4c32-a658-17d2222713a0",
+    "independentAuthoringAttempt": false,
+    "expectedSuiteFailure": true,
+    "wrongStateVisibilityPasses": 3,
+    "properSelectedValueRejects": 3,
+    "runs": [
+      {
+        "run": 1,
+        "tests": [
+          {
+            "title": "incorrect guidance accepts phone text while email stays selected",
+            "status": "passed",
+            "errors": []
+          },
+          {
+            "title": "bounded selected-value assertion rejects the same wrong state",
+            "status": "failed",
+            "errors": [
+              "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+            ]
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "tests": [
+          {
+            "title": "incorrect guidance accepts phone text while email stays selected",
+            "status": "passed",
+            "errors": []
+          },
+          {
+            "title": "bounded selected-value assertion rejects the same wrong state",
+            "status": "failed",
+            "errors": [
+              "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+            ]
+          }
+        ]
+      },
+      {
+        "run": 3,
+        "tests": [
+          {
+            "title": "incorrect guidance accepts phone text while email stays selected",
+            "status": "passed",
+            "errors": []
+          },
+          {
+            "title": "bounded selected-value assertion rejects the same wrong state",
+            "status": "failed",
+            "errors": [
+              "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

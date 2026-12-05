@@ -632,3 +632,8 @@ comparison. `count()` and `allElements()` describe the last complete extraction
 A missing live anchor is unreadable rather than an empty value. Animated presence
 detection and live OCR are separate modes and cannot be combined; clipboard
 reads ignore the OCR image-source setting.
+
+
+## Installed-version guidance for coding agents
+
+The core npm package includes focused `skills/psv-test-writing`, `skills/psv-authoring` and `skills/psv-debugging` guides. Read the relevant installed `SKILL.md` directly, or opt into TanStack Intent discovery; PSV runtime tests require neither Intent nor model credentials. A project must configure its chosen agent to discover/load the files. See [the evaluation and consumer setup](docs/agent-guidance-evaluation.md) for tested behavior, release stamping and limits.

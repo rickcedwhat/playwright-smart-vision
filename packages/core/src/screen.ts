@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test as base, type Page, type TestType } from '@playwright/test';
+import { test as base, type Page, type TestType, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from '@playwright/test';
 import type { ScreenConfig } from './screen-config.js';
 import { loadScreen, clearConfigUnhoverPoint, configure } from './configure.js';
 import { clearScreenHandlers } from './screen-handler.js';
@@ -283,7 +283,7 @@ interface ScreenWorkerFixtures {
  *     actionStrategies: { fill: Strategies.Fill.clearAndType() } });
  *   const desktop = screen('desktop');
  */
-export function createFixture(): TestType<ScreenFixtures, ScreenWorkerFixtures> {
+export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions> {
   return base.extend<ScreenFixtures, ScreenWorkerFixtures>({
     _ocrReady: [
       async ({}, use) => {
@@ -334,5 +334,5 @@ export function createFixture(): TestType<ScreenFixtures, ScreenWorkerFixtures> 
         extractor.cleanup();
       }
     },
-  }) as unknown as TestType<ScreenFixtures, ScreenWorkerFixtures>;
+  }) as unknown as TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions>;
 }

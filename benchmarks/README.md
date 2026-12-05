@@ -1,5 +1,13 @@
 # Recording-to-test agent benchmark
 
+For the paired installed-package guidance experiment (#143), see
+[the Intent/plain skill evaluation](../docs/agent-guidance-evaluation.md).
+`node benchmarks/prepare-guidance.mjs` prepares fresh `plain/` and `intent/`
+consumers with the same packed library, skills, lockfile, recording and acceptance
+contract. Their project guidance routes differ. Neither receives repository
+authoring tools or existing screens. Run each explicitly with the Harbor command
+below and its own job name; preparation and CI never launch a model.
+
 Experimental Harbor adoption for #154. This is developer tooling, not a dependency of the published library. The first scenario is the existing 40-second CRM recording from #135, with an empty authored library and an independently hosted canvas app.
 
 ## Prepare

@@ -51,8 +51,11 @@ export function assessControl(evaluation,reports,control) {
 export function validatePreparedInputs(baseTask,provenance) {
   const payload=path.join(baseTask,'environment/payload');
   const files={videoSha256:path.join(payload,'input/demo-flow.mp4'),appSha256:path.join(baseTask,'environment/demo/index.html'),acceptanceContractSha256:path.join(payload,'acceptance-contract.json'),instructionSha256:path.join(baseTask,'instruction.md'),taskSha256:path.join(baseTask,'task.toml'),consumerLockSha256:path.join(payload,'package-lock.json')};
+  if(provenance.tarballSha256)files.tarballSha256=path.join(payload,'packages/library.tgz');
   for(const [key,file] of Object.entries(files)) if(!provenance[key]||hash(fs.readFileSync(file))!==provenance[key])throw new Error(`Prepared input bytes changed: ${key}`);
-  for(const [key,dir] of [['libraryDistributionSha256',path.join(payload,'vendor/core/dist')],['verifierInputsSha256',path.join(baseTask,'tests')]]) if(!provenance[key]||treeHash(dir)!==provenance[key])throw new Error(`Prepared input bytes changed: ${key}`);
+  const trees=[['verifierInputsSha256',path.join(baseTask,'tests')]];
+  if(!provenance.tarballSha256)trees.push(['libraryDistributionSha256',path.join(payload,'vendor/core/dist')]);
+  for(const [key,dir] of trees) if(!provenance[key]||treeHash(dir)!==provenance[key])throw new Error(`Prepared input bytes changed: ${key}`);
 }
 export function prepareControl(baseTask,trial,destination,control) {
   // Share the writer lock even for canonical (rather than frozen) task inputs.
@@ -72,7 +75,7 @@ function prepareControlLocked(baseTask,trial,destination,control) {
   const provenance=JSON.parse(fs.readFileSync(path.join(trial,'artifacts/provenance.json')));
   const prepared=JSON.parse(fs.readFileSync(path.join(baseTask,'environment/payload/provenance.json')));
   validatePreparedInputs(baseTask,prepared);
-  for(const key of ['libraryCommit','libraryDistributionSha256','videoSha256','appSha256','acceptanceContractSha256','verifierInputsSha256']) if(!provenance[key]||provenance[key]!==prepared[key]) throw new Error(`Control input mismatch: ${key}`);
+  for(const key of ['libraryCommit',prepared.tarballSha256?'tarballSha256':'libraryDistributionSha256','videoSha256','appSha256','acceptanceContractSha256','verifierInputsSha256']) if(!provenance[key]||provenance[key]!==prepared[key]) throw new Error(`Control input mismatch: ${key}`);
   reserveDestination(destination);
   fs.cpSync(baseTask,destination,{recursive:true});
   const payload=path.join(destination,'environment/payload');

@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "experiment": "installed-guidance-001",
+  "issue": 143,
+  "libraryCommit": "58532c92c1a275475bb4b16a0d8b2c5b2572a883",
+  "packageVersion": "0.4.0",
+  "intentVersion": "0.5.7",
+  "agent": "Codex CLI 0.174.0",
+  "model": "openai/gpt-6-sol",
+  "authoringBudgetSeconds": 900,
+  "independentAuthoringAttemptsPerRoute": 1,
+  "runtimeDependencyAdded": false,
+  "recommendation": "Ship shared standard skills; plain project pointers and optional Intent consumers; pinned development validation; defer full managed maintainer workflow.",
+  "limits": [
+    "One sample per route cannot rank agent quality, speed or token efficiency.",
+    "Both authoring sessions timed out; preserved suites were graded separately.",
+    "Native skill auto-discovery and other agent hosts were not tested.",
+    "Plain mode also had Intent available to keep dependency locks identical; its observed loading route used direct file reads.",
+    "Trial tarball predates a final README documentation pointer; skills and runtime source are unchanged."
+  ],
+  "trials": [
+    {
+      "mode": "plain",
+      "trialId": "59bd8135-a312-4745-b040-b2bdec113384",
+      "trialName": "plain__PxpA94x",
+      "job": "installed-guidance-plain-001",
+      "tarballSha256": "5ea933492858ce01cdf53c6fb4a05fd913d2b228056ff080cb4adcf9ea5ceed6",
+      "skillHashes": {
+        "psv-authoring": "b26f78cb9be9ce6d936230fdb89a38ab8b52e435f0b9282d70cdfc655bb6e380",
+        "psv-debugging": "0f5345b036d9166b31ecec47d3a2a36e2bb140ff7973554913b029b87dbddc77",
+        "psv-test-writing": "3fb2c36105c15738a9c968744d78b939b6390db25ca09544e8b9a17fa227307a"
+      },
+      "exception": "AgentTimeoutError",
+      "guidanceLoads": [
+        {
+          "command": "/bin/bash -lc 'cat /app/node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-debugging/SKILL.md'",
+          "exitCode": 0,
+          "outputCharacters": 3617
+        },
+        {
+          "command": "/bin/bash -lc 'cat /app/node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-test-writing/SKILL.md'",
+          "exitCode": 0,
+          "outputCharacters": 3836
+        },
+        {
+          "command": "/bin/bash -lc 'cat /app/node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-authoring/SKILL.md'",
+          "exitCode": 0,
+          "outputCharacters": 3421
+        }
+      ],
+      "screens": 5,
+      "targets": 43,
+      "validScreens": 5,
+      "applyRoundTrips": 5,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ],
+      "overallStatus": "awaiting-human-coverage-review",
+      "claimsComplete": true,
+      "coverageAccepted": false,
+      "humanApproval": "pending",
+      "questions": 0,
+      "assistance": "No product questions or implementation coaching.",
+      "handoffFiles": {
+        "AUTHORING-REPORT.md": true,
+        "coverage.json": true,
+        "guidance-evidence.json": true
+      },
+      "sourceFlags": [
+        {
+          "file": "capture-states.mjs",
+          "line": 22,
+          "text": "await page.mouse.dblclick(90, 130);"
+        },
+        {
+          "file": "capture-states.mjs",
+          "line": 24,
+          "text": "await page.mouse.click(o.x + 615, o.y + 105);"
+        },
+        {
+          "file": "capture-states.mjs",
+          "line": 26,
+          "text": "await page.mouse.click(o.x + 220, o.y + 122);"
+        },
+        {
+          "file": "capture-states.mjs",
+          "line": 30,
+          "text": "await page.mouse.click(o.x + 220, o.y + 538);"
+        },
+        {
+          "file": "capture.mjs",
+          "line": 20,
+          "text": "await page.mouse.dblclick(90, 130);"
+        },
+        {
+          "file": "capture.mjs",
+          "line": 23,
+          "text": "await page.mouse.click(o.x + 615, o.y + 105);"
+        },
+        {
+          "file": "capture.mjs",
+          "line": 27,
+          "text": "await page.mouse.click(o.x + 340, o.y + 538);"
+        },
+        {
+          "file": "capture.mjs",
+          "line": 30,
+          "text": "await page.mouse.click(o.x + 350, o.y + 105);"
+        },
+        {
+          "file": "capture.mjs",
+          "line": 34,
+          "text": "await page.mouse.click(o.x + 500, o.y + 200);"
+        }
+      ],
+      "negativeControls": [
+        {
+          "schemaVersion": 1,
+          "controlId": "plain-wrong-contact",
+          "requirementId": "ada-contact",
+          "mutation": "Leave email selected while phone remains visible in the open menu; retain the expected-phone assertion.",
+          "runs": [
+            {
+              "run": 1,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm-flow.spec.ts > recorded CRM customer flow",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm-flow.spec.ts > recorded CRM customer flow",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm-flow.spec.ts > recorded CRM customer flow",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            }
+          ],
+          "validAssets": true,
+          "rejectedAsExpected": true,
+          "coverageAccepted": false,
+          "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval.",
+          "trialId": "760f6ca1-ed54-4926-ba80-fe2392d52bc8",
+          "job": "guidance-plain-wrong-contact-001",
+          "trialName": "guidance-plain-wrong-contact-001__i8xoE7C"
+        }
+      ],
+      "submissionSha256": "b7cc5d61f504665d4ad95f3f6c0428a1d6a85cebc4ae868e25ce230cb87dce43"
+    },
+    {
+      "mode": "intent",
+      "trialId": "16d96620-bfeb-4363-8503-e1ee8c4fcf08",
+      "trialName": "intent__MRgxtaQ",
+      "job": "installed-guidance-intent-001",
+      "tarballSha256": "5ea933492858ce01cdf53c6fb4a05fd913d2b228056ff080cb4adcf9ea5ceed6",
+      "skillHashes": {
+        "psv-authoring": "b26f78cb9be9ce6d936230fdb89a38ab8b52e435f0b9282d70cdfc655bb6e380",
+        "psv-debugging": "0f5345b036d9166b31ecec47d3a2a36e2bb140ff7973554913b029b87dbddc77",
+        "psv-test-writing": "3fb2c36105c15738a9c968744d78b939b6390db25ca09544e8b9a17fa227307a"
+      },
+      "exception": "AgentTimeoutError",
+      "guidanceLoads": [
+        {
+          "command": "/bin/bash -lc 'npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-authoring'",
+          "exitCode": 0,
+          "outputCharacters": 3492
+        },
+        {
+          "command": "/bin/bash -lc 'npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-debugging'",
+          "exitCode": 0,
+          "outputCharacters": 3617
+        },
+        {
+          "command": "/bin/bash -lc 'npm exec --no -- intent load @rickcedwhat/playwright-smart-vision#psv-test-writing'",
+          "exitCode": 0,
+          "outputCharacters": 3836
+        }
+      ],
+      "screens": 3,
+      "targets": 22,
+      "validScreens": 3,
+      "applyRoundTrips": 3,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ],
+      "overallStatus": "automated-passed-coverage-incomplete",
+      "claimsComplete": false,
+      "coverageAccepted": false,
+      "humanApproval": "pending",
+      "questions": 0,
+      "assistance": "No product questions or implementation coaching.",
+      "handoffFiles": {
+        "AUTHORING-REPORT.md": false,
+        "coverage.json": false,
+        "guidance-evidence.json": false
+      },
+      "sourceFlags": [],
+      "negativeControls": [
+        {
+          "schemaVersion": 1,
+          "controlId": "intent-wrong-contact",
+          "requirementId": "ada-contact",
+          "mutation": "Leave email selected while phone remains visible in the open menu; retain the expected-phone assertion.",
+          "runs": [
+            {
+              "run": 1,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm.spec.mjs > recorded CRM customer workflow",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm.spec.mjs > recorded CRM customer workflow",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "outcome": "rejected-as-expected",
+              "failures": [
+                {
+                  "errorCount": 1,
+                  "title": "crm.spec.mjs > recorded CRM customer workflow",
+                  "messages": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"\n"
+                }
+              ]
+            }
+          ],
+          "validAssets": true,
+          "rejectedAsExpected": true,
+          "coverageAccepted": false,
+          "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval.",
+          "trialId": "76da4966-5f0e-45eb-bb72-ccaaa2c0e809",
+          "job": "guidance-intent-wrong-contact-001",
+          "trialName": "guidance-intent-wrong-contact-00__xXXfoYp"
+        }
+      ],
+      "submissionSha256": "41fca4a61c9731c57aec24bafa60b1983bf1af593dff24f9192029b12a539d42"
+    }
+  ]
+}

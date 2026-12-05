@@ -1,0 +1,40 @@
+---
+name: psv-authoring
+description: Authors and regenerates human-reviewable Playwright Smart Vision screens and templates from screenshots or recordings using capture, Detect, canonical first-pass definitions and Apply. Use when creating or changing PSV assets, rather than ordinary runtime assertions.
+metadata:
+  library: "@rickcedwhat/playwright-smart-vision"
+  library_version: "0.4.0"
+  type: core
+  source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts"
+---
+
+# Author editable screen assets
+
+Use the installed public authoring API. Preserve `{screen}/blank.png`, `boxes.json`, `first-pass.json`, `index.json` and `templates/` so a human or Template Manager can inspect/edit the result and Apply can regenerate it.
+
+```ts
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+import { detectScreen, applyScreen, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
+
+await configure({ storage: { root: './submission/screens' } });
+// First capture the reference as ./submission/screens/customer-form/blank.png.
+const detected = await detectScreen('customer-form');
+console.log(detected.boxesPath, detected.annotatedPath);
+// Write first-pass.json using IDs inspected in these actual detection outputs.
+const validation = validateScreenAuthoring('customer-form');
+if (!validation.valid) throw new Error(validation.errors.join('\n'));
+const applied = applyScreen('customer-form');
+console.log(applied.warnings);
+```
+
+Read [the first-pass schema and refinement rules](references/first-pass.md) when assigning boxes, adding read regions/variants, or handling grouped fields.
+
+Capture stable identity separately from changing values. Detect proposes boxes/labels; inspect its annotated image before assigning names. Missing or merged boxes can be corrected through manual Draw / `writeBoxes()`, using geometry measured from the capture. Manually cropped PNGs alone are not a canonical authoring definition. Do not invent box IDs or emit only runtime rectangles as first-pass input.
+
+Keep templates reusable: stable labels/titles/control structure, semantic names and only the targets needed for the accepted flow plus justified nearby reuse. A filled customer's email/phone is data, not a reusable table target. Window movement does not automatically require a new screen. Distinguish a different screen from loading, focus, hover or open-menu states of the same place.
+
+For a recording, inspect transitions as well as stationary frames. If a brief required state is unclear, inspect nearby frames more closely and report uncertainty; a fixed low sampling rate can miss it. A demonstrated Save cycle does not establish unseen persistence.
+
+After authoring, validate and Apply, then verify the runtime semantics/images survive a second Apply. Runtime refinements include readiness, variants, part/read regions and OCR settings; use supported authoring/options APIs and canonical files instead of restoration sidecars. An explicit layout-change confirmation acknowledges review, not correctness. Validate against a representative current capture and rerun the relevant behavior.
+
+Offer a reviewable result: named screens/targets, annotated captures, the final tests, validation commands/results, uncertainties and exclusions. Ask about unexpected or ambiguous product changes before replacing an appearance or adding a variant that would hide them.

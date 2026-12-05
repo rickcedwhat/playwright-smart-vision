@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { withPreparationLock, reserveDestination } from '../recovery/preparation-lock.mjs';
+const repo = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
+const [baseArg, destinationArg] = process.argv.slice(2);
+if (!baseArg || !destinationArg) throw new Error('Usage: prepare-counterexample.mjs <focused-task> <new-destination>');
+const base = fs.realpathSync(baseArg), destination = path.resolve(destinationArg);
+const generated = path.join(repo, 'benchmarks/.prepared');
+if (path.dirname(destination) !== generated || fs.realpathSync(generated) !== generated) throw new Error('Expected a new child of canonical benchmarks/.prepared');
+const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+withPreparationLock(repo, () => {
+  reserveDestination(destination); fs.cpSync(base, destination, { recursive: true });
+  const payload = path.join(destination, 'environment/payload');
+  const tests = path.join(payload, 'submission/tests'); fs.rmSync(tests, { recursive: true, force: true }); fs.mkdirSync(tests);
+  fs.copyFileSync(path.join(repo, 'benchmarks/guidance/semantic-counterexample.spec.ts'), path.join(tests, 'counterexample.spec.ts'));
+  const task = path.join(destination, 'task.toml');
+  fs.writeFileSync(task, fs.readFileSync(task, 'utf8').replaceAll('supervised-focused-guidance', 'diagnostic-counterexample'));
+  const provenanceFile = path.join(payload, 'provenance.json');
+  const provenance = JSON.parse(fs.readFileSync(provenanceFile));
+  Object.assign(provenance, { interactionMode: 'diagnostic-counterexample', taskSha256: hash(task), counterexampleSourceSha256: hash(path.join(tests, 'counterexample.spec.ts')), independentAuthoringAttempt: false });
+  fs.writeFileSync(provenanceFile, JSON.stringify(provenance, null, 2) + '\n');
+});

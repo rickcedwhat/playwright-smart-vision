@@ -76,6 +76,9 @@ jobs:
         working-directory: packages/core
         run: npm version ${{ steps.check_version.outputs.version }} --no-git-tag-version
 
+      - name: Stamp and validate packaged guidance for the release version
+        run: pnpm skills:stamp
+
       - name: Publish Core to npm
         working-directory: packages/core
         run: |

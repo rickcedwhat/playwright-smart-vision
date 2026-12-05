@@ -1,0 +1,17 @@
+{
+  "id": "plain-wrong-contact",
+  "requirementId": "ada-contact",
+  "description": "Omit the phone-option click; keep phone visible in the menu, email selected, and the original expected-phone assertion.",
+  "patches": [
+    {
+      "file": "tests/crm-ada-contact.spec.ts",
+      "before": "await phoneOptions[0].click();",
+      "after": "// Reviewer diagnostic: leave email selected."
+    }
+  ],
+  "errorIncludes": [
+    "contactMethod",
+    "value \"phone\"",
+    "Actual: \"email\""
+  ]
+}
