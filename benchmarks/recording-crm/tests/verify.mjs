@@ -73,7 +73,7 @@ try {
 } catch (error) { result.acceptance={coverageAccepted:false,humanApproval:'pending',errors:[error.message]}; }
 const automated = !result.errors.length && result.executions.length === 3 && result.executions.every(r => r.passed);
 result.automatedChecksPassed = automated;
-result.overallStatus = automated ? 'awaiting-human-coverage-review' : 'automated-checks-failed';
+result.overallStatus = !automated ? 'automated-checks-failed' : result.acceptance.claimsComplete ? 'awaiting-human-coverage-review' : 'automated-passed-coverage-incomplete';
 fs.writeFileSync(`${output}/evaluation.json`, JSON.stringify(result, null, 2)+'\n');
 // Deliberately no successful benchmark reward before independent coverage/policy review.
 fs.writeFileSync(`${output}/reward.json`, JSON.stringify({ automated_checks: automated ? 1 : 0, coverage_reviewed: 0 })+'\n');

@@ -101,3 +101,24 @@ If a wrong state still passes, retain that result as a coverage failure and give
 Both preparation entry points use an exclusive repository-local lock for the shared core build/payload generation and copy. A concurrent preparation fails with a busy error and can be retried when the owner finishes. Each recovery destination is atomically reserved before building; an existing destination is never merged or overwritten. Failed preparation directories remain for inspection; choose a new destination for a retry. If a preparer is forcibly killed, first confirm no preparation is running before manually removing `benchmarks/.prepared/preparation.lock`.
 
 New recovery tasks automatically collect `/app/USER-FEEDBACK.md` and `/app/recovery-contract.json` as artifacts. The report links the collected files; manual copying is no longer required for those inputs. Historical trial snapshots remain unchanged.
+
+## Observable acceptance and independent negative controls (#160)
+
+`recording-crm/acceptance-contract.json` versions the observable intent separately from implementation choices: 16 required observations, optional filtering exclusion, and explicit exclusions including backend persistence. The current contract is supervisor-proposed, pending Cedrick review. It does not reveal evaluator internals, coordinates, template choices or screen counts. `prepareTask()` supplies that exact contract and hashes it in provenance. Standard unassisted instructions remain historical; the opt-in acceptance preparation explicitly asks the author to follow the contract.
+
+```sh
+node benchmarks/prepare-acceptance.mjs benchmarks/.prepared/acceptance-creation-001
+# Then run this task with the usual Harbor Codex command and monitor logged user questions.
+```
+
+This starts empty, preserves product Q&A and collects the contract. The actor writes `submission/coverage.json` with one required-ID entry per observation, a claimed/unmet/unresolved status and source-line evidence. The independent verifier validates identity/revision, completeness and confined existing references. It **does not** infer behavioral coverage from syntax, reference validity, or a green run. Missing claims produce `automated-passed-coverage-incomplete` even if all three suite executions pass. `coverageAccepted` remains false and the human coverage reward remains zero. Supervisor review must inspect assertions, actual executions and deliberate wrong-state challenges, then leave Cedrick's approval pending.
+
+To challenge a frozen successful output, write a reviewer-owned control specification outside the author's task. A specification names `id`, `requirementId`, `description`, exact source `patches` (`file`, `before`, `after`), and nonempty `errorIncludes` strings that identify the intended value/state mismatch; optional `testTitle` narrows matching. Mutate the action/input, keeping its expected assertion unchanged. Review patches yourself: the utility verifies exact matching and confinement, not their semantic quality.
+
+```sh
+node benchmarks/negative-controls.mjs prepare <original-prepared-task> <frozen-trial> <new-control-task> <control.json>
+# Run the new task with Harbor -a nop: no authoring agent, no edits to the positive output.
+node benchmarks/negative-controls.mjs grade <control-trial>
+```
+
+Preparation rejects mismatching library/recording/app/contract identities, reserves a new destination and preserves the source fingerprint. It records exact mutations, pre/post hashes, source trial and diagnostic mode; task and dependency-lock hashes are refreshed. Every control gets independent canonical checks and three Playwright runs. Grading accepts only three explicit failures containing the intended mismatch, with valid regenerable assets; green wrong-state runs, timeouts, missing reports and unrelated failures do not qualify. Inspect the complete error reports as well. Diagnostic executions are not additional authoring attempts or coverage approval. Keep all negative controls and earlier baselines separate.

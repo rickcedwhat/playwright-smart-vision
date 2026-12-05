@@ -18,6 +18,16 @@ class ReportTests(unittest.TestCase):
             self.assertIn('trial/artifacts/USER-FEEDBACK.md',output)
             self.assertIn('trial/artifacts/recovery-contract.json',output)
 
+    def test_acceptance_claims_stay_distinct_from_approval_and_are_escaped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)/'job'; verifier=job/'trial/verifier';verifier.mkdir(parents=True)
+            (verifier/'evaluation.json').write_text(json.dumps({'acceptance': {'contractId':'crm<test>', 'requirements':[{'claimedStatus':'claimed'},{'claimedStatus':'unmet'}], 'errors':['<gap>']}}))
+            output=report.render(job,job/'review.html').read_text()
+            self.assertIn('1/2 required checks claimed',output)
+            self.assertIn('independent coverage approval pending',output)
+            self.assertIn('crm&lt;test&gt;',output)
+            self.assertIn('&lt;gap&gt;',output)
+
     def test_incomplete_trial_is_not_shown_as_success(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp) / 'job'; (job / 'trial').mkdir(parents=True)
