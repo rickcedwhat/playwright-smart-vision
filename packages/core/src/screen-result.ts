@@ -1,3 +1,4 @@
+import type { ActionStrategies } from './strategies.js';
 import { ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
@@ -41,6 +42,7 @@ export type ScreenHost = {
   unhover?: boolean;
   /** init()-level read override — wins over index.json, loses to call site. */
   initRead?: FieldRead;
+  actions?: ActionStrategies;
 };
 
 async function extractComparison(
@@ -110,7 +112,7 @@ export class ScreenResult {
     extractor: ScreenExtractor,
     screen: ScreenConfig,
     shotDir: string,
-    options: { overlay?: boolean; unhover?: boolean; initRead?: FieldRead } = {},
+    options: { overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
   ): ScreenResult {
     return new ScreenResult({
       elements: [],
@@ -121,6 +123,7 @@ export class ScreenResult {
       extractor,
       screen,
       shotDir,
+      ...(options.actions !== undefined && { actions: { ...options.actions } }),
       ...(options.overlay !== undefined && { overlay: options.overlay }),
       ...(options.unhover !== undefined && { unhover: options.unhover }),
       ...(options.initRead !== undefined && { initRead: options.initRead }),
@@ -179,6 +182,8 @@ export class ScreenResult {
     if (ocrSource) match.ocrSource = ocrSource;
     return match;
   }
+
+  actionStrategies(): ActionStrategies | undefined { return this.host?.actions; }
 
   markDirty(): void {
     this.dirty = true;
@@ -433,6 +438,7 @@ export class ScreenResult {
               this.host.shotDir,
               this.host.screen.name,
               this.host.unhover,
+              this.host.actions,
             );
           }
         } catch {
@@ -461,6 +467,7 @@ export class ScreenResult {
         this.host?.shotDir,
         this.host?.screen.name,
         this.host?.unhover,
+        this.host?.actions,
       ));
     });
   }

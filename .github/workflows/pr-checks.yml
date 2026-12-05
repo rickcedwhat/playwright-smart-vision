@@ -115,6 +115,9 @@ jobs:
       - name: Canvas dropdown value regressions
         if: needs.changes.outputs.core == 'true'
         run: pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown
+      - name: Scoped canvas/native action regressions
+        if: needs.changes.outputs.core == 'true'
+        run: pnpm --filter @rickcedwhat/playwright-smart-vision test:actions
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -122,6 +125,7 @@ jobs:
           path: |
             packages/tools/test-results
             packages/core/test-results/dropdown
+            packages/core/test-results/actions
 
   benchmark-tooling:
     name: Benchmark Tooling Tests
