@@ -30,21 +30,28 @@ export function applyPatches(root,patches) {
 }
 export function assessControl(evaluation,reports,control) {
   const runs=(evaluation.executions||[]).map((run,index)=>{
-    const failures=[];
+    const failures=[];let invalidResult=false;
     const walk=(suites,parent=[])=>{for(const suite of suites||[]) {
       for(const spec of suite.specs||[]) for(const test of spec.tests||[]) for(const result of test.results||[]) {
+        if (!['passed','failed'].includes(result.status)) invalidResult=true;
         if(result.status==='failed') failures.push({title:[...parent,suite.title,spec.title].filter(Boolean).join(' > '),messages:(result.errors||[]).map(error=>error.message||'').join('\n').replace(/\x1b\[[0-9;]*m/g,'')});
       }
       walk(suite.suites,[...parent,suite.title]);
     }};
     walk(reports[index]?.suites);
-    const intended=failures.some(f=>(!control.testTitle||f.title.includes(control.testTitle))&&control.errorIncludes.every(text=>f.messages.includes(text)));
+    const intended=failures.length>0&&!invalidResult&&!(reports[index]?.errors||[]).length&&!(reports[index]?.stats?.skipped)&&failures.every(f=>(!control.testTitle||f.title.includes(control.testTitle))&&control.errorIncludes.every(text=>f.messages.includes(text)));
     return {run:run.run,outcome:run.passed?'wrong-state-passed':run.exitCode===1&&!run.error&&intended?'rejected-as-expected':'unrelated-or-incomplete-failure',failures};
   });
   const validAssets=!(evaluation.errors||[]).length&&evaluation.screens?.length>0&&evaluation.screens.every(screen=>screen.valid&&screen.roundtrip);
   return {schemaVersion:1,controlId:control.id,requirementId:control.requirementId,mutation:control.description,
     runs,validAssets,rejectedAsExpected:validAssets&&runs.length===3&&runs.every(run=>run.outcome==='rejected-as-expected'),
     coverageAccepted:false,note:'Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval.'};
+}
+export function validatePreparedInputs(baseTask,provenance) {
+  const payload=path.join(baseTask,'environment/payload');
+  const files={videoSha256:path.join(payload,'input/demo-flow.mp4'),appSha256:path.join(baseTask,'environment/demo/index.html'),acceptanceContractSha256:path.join(payload,'acceptance-contract.json'),instructionSha256:path.join(baseTask,'instruction.md'),taskSha256:path.join(baseTask,'task.toml'),consumerLockSha256:path.join(payload,'package-lock.json')};
+  for(const [key,file] of Object.entries(files)) if(!provenance[key]||hash(fs.readFileSync(file))!==provenance[key])throw new Error(`Prepared input bytes changed: ${key}`);
+  for(const [key,dir] of [['libraryDistributionSha256',path.join(payload,'vendor/core/dist')],['verifierInputsSha256',path.join(baseTask,'tests')]]) if(!provenance[key]||treeHash(dir)!==provenance[key])throw new Error(`Prepared input bytes changed: ${key}`);
 }
 export function prepareControl(baseTask,trial,destination,control) {
   baseTask=fs.realpathSync(baseTask);trial=fs.realpathSync(trial);
@@ -59,7 +66,8 @@ export function prepareControl(baseTask,trial,destination,control) {
   const baseline=JSON.parse(fs.readFileSync(path.join(trial,'result.json')));
   const provenance=JSON.parse(fs.readFileSync(path.join(trial,'artifacts/provenance.json')));
   const prepared=JSON.parse(fs.readFileSync(path.join(baseTask,'environment/payload/provenance.json')));
-  for(const key of ['libraryCommit','videoSha256','appSha256','acceptanceContractSha256']) if(!provenance[key]||provenance[key]!==prepared[key]) throw new Error(`Control input mismatch: ${key}`);
+  validatePreparedInputs(baseTask,prepared);
+  for(const key of ['libraryCommit','libraryDistributionSha256','videoSha256','appSha256','acceptanceContractSha256','verifierInputsSha256']) if(!provenance[key]||provenance[key]!==prepared[key]) throw new Error(`Control input mismatch: ${key}`);
   reserveDestination(destination);
   fs.cpSync(baseTask,destination,{recursive:true});
   const payload=path.join(destination,'environment/payload');
