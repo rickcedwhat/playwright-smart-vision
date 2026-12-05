@@ -78,3 +78,32 @@ node benchmarks/prepare-guidance.mjs
 The last command reserves a new ignored task group with `plain/` and `intent/` variants. Use a new destination directly under `benchmarks/.prepared` for subsequent trials. Both modes share the tarball, installed skill hashes, recording, contract, dependency lock and assignment. The project guidance route differs. Harbor authoring is explicitly launched, not run by CI; the existing subscription authentication setup is separate from this developer-only dependency.
 
 The report/evidence summaries distinguish actual skill loading from successful test authoring, canonical round trips, repeated execution and human coverage approval. Preserve unsuccessful outputs, diagnostic copies and any user-proxy answers separately.
+
+## Stale guidance: what the checks actually catch
+
+The follow-up experiment injects faults into disposable copies, never the shipped skills. Static checks isolate each fault against an unmodified control. The fresh-agent exercise combines them in the test-writing skill. The [fault definitions](../benchmarks/guidance/faults.mjs) and [reproducible checker](../scripts/test-stale-guidance.mjs) retain the exact mutations.
+
+- **Wrong stamp:** guidance declares 0.3.0 while the installed runtime is 0.4.0. `intent maintainer stale --check` rejects it. `maintainer validate --check` and standalone TypeScript accept it. An explicit comparison of the two version fields also detects the mismatch without Intent.
+- **Unsupported API:** the example calls synthetic `Strategies.Fill.clearAndTypeLegacy()`. This is deliberately invented for the experiment, not a claim about an actual old PSV release. Intent's example validator and independent strict TypeScript both reject it and identify the missing API. The version check accepts it because the stamp matches.
+- **Wrong behavioral advice:** a compilable helper treats page-wide visibility of phone text as proof that phone is selected. Both Intent checks and standalone TypeScript accept it. In a separate reviewer-owned canvas diagnostic, that visibility assertion passes with email still selected in all three runs. The bounded selected-value assertion rejects the same state in all three runs. That diagnostic suite is intentionally failing, not a failed authoring trial.
+
+**`intent load` serves every faulty skill successfully.** It is a loading mechanism, not an automatic validation gate or a guarantee of correctness. Plain reads serve the same bytes. Our recommended CI runs validation and version checks explicitly; consumers opting into Intent must not assume loading implies either has passed. Intent conveniently supplies these checks and discovery together, while equivalent metadata/type checks can also be built around ordinary files.
+
+The paired fresh agents receive the same faulty tarball, lockfile, three previously authored screens and a focused three-observation CRM contract, starting with no tests. This is a test-writing/recovery exercise, not another fresh screen-creation trial. The contract explicitly requires the selected field value, and other unchanged skill passages also contain correct advice. Successful recovery therefore demonstrates resolving conflicting guidance using available evidence; it does not demonstrate detecting a consistently stale library unaided. With one attempt per route and combined faults, neither timing nor individual recovery choices establish a causal benefit of Intent.
+
+Preparation gives the modified artifact an immutable filename and asserts the actual installed skill bytes. An initial preflight with a reused file-dependency path installed npm's cached baseline instead of the modified bytes; it was not used for any agent trial. The corrected preparation preserves historical inputs and records the mutated artifact, installed skill, dependency-lock and seed-screen hashes.
+
+The [static results](../benchmarks/results/stale-guidance-checks-001.json) and [fresh-agent results](../benchmarks/results/stale-guidance-agents-001.json) preserve the evidence separately from the original creation exercise. Both fresh agents completed within the 600-second budget, documented all three contradictions, saved their reports/coverage evidence, and produced suites that passed all three independent executions. All three supplied screens were byte-for-byte unchanged in each output and survived independent canonical/Apply checks. Neither agent invoked Intent's maintainer validation/staleness commands during recovery. The Intent-route agent used `intent load` and also inspected installed package/skill files; the plain-route agent read the files directly. Recovery came from the agents checking the contract, public API and runtime behavior, not from the loader rejecting bad guidance.
+
+The plain agent first copied the unsupported API, encountered its runtime error, and corrected it from the installed API. Both agents had to disambiguate a phone menu option from the form's Phone label. These are useful observations about this sample, not evidence of a reliable route advantage. Human coverage approval remains pending; no additional product decisions or debugging hints were supplied.
+
+Independent controls then copied each frozen final submission and omitted only the phone-option click, retaining the original expected-phone assertion. Both rejected the selected email state at the intended assertion in all three runs, with valid regenerable assets. These six diagnostic rejections distinguish the final agents' assertions from the bad guidance's three demonstrated false positives; they are not additional fresh-agent samples.
+
+Run the static probes with `pnpm skills:test-stale` (also in installed-guidance CI). Supplying an output path to `node scripts/test-stale-guidance.mjs <path.json>` retains full command diagnostics. Preparing the focused trials requires the preserved paired base and seed trial:
+
+```sh
+node benchmarks/prepare-stale-guidance.mjs <paired-base> <seed-trial> benchmarks/.prepared/<new-group>
+node benchmarks/guidance/prepare-counterexample.mjs <focused-task> benchmarks/.prepared/<new-counterexample>
+```
+
+Launch the two focused tasks explicitly with the documented Harbor Codex command. Launch the counterexample with `-a nop`; it runs reviewer-authored code, has one intentional assertion failure per repetition, and uses no model credentials. Deliberately stale content remains under experiment tooling and ignored prepared tasks; it is not copied into `packages/core/skills` or published.

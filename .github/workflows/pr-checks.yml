@@ -169,3 +169,4 @@ jobs:
       - run: pnpm build
       - run: pnpm skills:check
       - run: node scripts/test-installed-guidance.mjs
+      - run: node scripts/test-stale-guidance.mjs

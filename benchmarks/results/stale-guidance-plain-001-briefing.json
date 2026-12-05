@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "trialId": "86872c16-1f76-43c1-9ebb-15260b3b0bbc",
+  "targetsLabel": "supplied named targets",
+  "title": "Intent catches stale APIs. It does not catch wrong advice.",
+  "lead": "We injected a wrong version stamp, an unsupported API example and compilable but incorrect selection advice. This report follows the plain guidance route. Both fresh agents recovered and produced passing focused tests; Intent’s loader itself accepted every faulty skill.",
+  "takeaway": "Keep Intent as optional discovery and explicit development validation. Use a clear acceptance contract and behavioral negative controls for mistakes that still compile.",
+  "sections": [
+    {
+      "id": "checks",
+      "nav": "What the tools catch",
+      "title": "There are three different kinds of stale",
+      "paragraphs": [
+        "Wrong stamp: guidance said 0.3.0 while the installed package was 0.4.0. Intent’s stale command caught the mismatch. Its example validator did not. Comparing the two version fields explicitly also detects it without Intent.",
+        "Unsupported API: we replaced clearAndType() with the synthetic clearAndTypeLegacy(). Intent’s example validator and a standalone strict TypeScript check both rejected the missing API. This is an injected test fault, not a claim that PSV once had that method.",
+        "Wrong advice: we added a compilable helper claiming that seeing phone text proves phone is selected. Intent’s validator, version check and TypeScript all accepted it. Plain file reads and intent load served all the faulty content successfully. Loading does not imply validation passed."
+      ],
+      "code": [
+        {
+          "label": "Incorrect advice that compiles",
+          "text": "const phone = await form.getByText(\"phone\");\nawait phone.toBeVisible();\n// Incorrect conclusion: phone is selected."
+        },
+        {
+          "label": "The actual selected-value check",
+          "text": "await form.element(\"contactMethod\")\n  .toHaveValue(\"phone\");"
+        }
+      ]
+    },
+    {
+      "id": "counterexample",
+      "nav": "The false positive",
+      "title": "The bad advice really can pass the wrong state",
+      "paragraphs": [
+        "This was a separate reviewer-authored diagnostic on the real canvas app, with no authoring agent. Both tests opened the menu while email remained selected. The visibility-only test passed three times, and explicitly confirmed email was still selected. The selected-value test rejected that same state three times.",
+        "The diagnostic suite is intentionally red: one passing weak assertion and one correctly failing strong assertion per run. That is evidence of the behavioral blind spot, not an infrastructure failure or a fresh-agent result."
+      ],
+      "images": [
+        {
+          "path": "plain__uECtzxL/review-evidence/behavior-counterexample.png",
+          "caption": "Reviewer diagnostic: phone is visible in the menu while email remains selected. The proper selected-value assertion correctly fails."
+        }
+      ]
+    },
+    {
+      "id": "assignment",
+      "nav": "What the agents got",
+      "title": "A focused task, with misleading package guidance",
+      "paragraphs": [
+        "Both fresh agents got the same faulty npm tarball, dependency lock and three existing authored screens. They started with no tests. The assignment was to open a new customer, enter and read Ada, then verify selected contact changes from email to phone. This did not repeat full screen creation, Save or VIN lookup.",
+        "The original CRM recording was supplied as context; only that contract subset was required. The three screens and 22 targets counted above were supplied, not authored anew. Neither agent changed their bytes, and both libraries passed independent validation and two Apply passes.",
+        "The contract explicitly says a visible option alone is insufficient. Other skill passages also retain correct advice. This tests recovery from conflicting guidance with useful evidence available, not a wholly stale library with no reliable references."
+      ],
+      "video": true
+    },
+    {
+      "id": "recovery",
+      "nav": "How they recovered",
+      "title": "Both agents checked the guidance against stronger evidence",
+      "paragraphs": [
+        "The plain-route agent read the installed skills directly. It first copied clearAndTypeLegacy(), hit an error, checked the installed API and switched to clearAndType(). It documented all three contradictions and used bounded field-value assertions.",
+        "Neither agent ran Intent’s maintainer validation or staleness commands during recovery. They checked the contract, public types and live results themselves. Intent did not block the faulty guidance on their behalf.",
+        "Both agents finished within the 10-minute budget and saved the test, authoring report, three-observation coverage map and guidance evidence. Each final suite passed three independent runs. No product questions or implementation coaching occurred.",
+        "One fresh attempt per route cannot establish that either is safer or faster. Correct redundant guidance and the explicit acceptance contract likely helped; this exercise does not isolate their individual effects."
+      ]
+    },
+    {
+      "id": "challenge",
+      "nav": "Challenge the final tests",
+      "title": "Their final checks rejected the mistake the stale advice accepted",
+      "paragraphs": [
+        "I copied each frozen final submission and omitted only its phone-option click. Phone remained visible in the menu; email stayed selected. The expected-phone assertions were unchanged.",
+        "Both suites rejected that wrong state in all three independent diagnostic runs, at contactMethod: expected phone, actual email. The assets remained valid and regenerable. This is separate reviewer evidence, not the agents’ own validation claims or additional fresh-agent attempts."
+      ],
+      "images": [
+        {
+          "path": "plain__uECtzxL/review-evidence/final-suite-wrong-contact.png",
+          "caption": "Independent negative control for the plain final suite: its selected-value assertion correctly rejects email, even with phone visible."
+        }
+      ]
+    },
+    {
+      "id": "decision",
+      "nav": "What changes in the PR",
+      "title": "Intent is a useful check runner, not a correctness guarantee",
+      "paragraphs": [
+        "The adoption recommendation remains small: ship portable skills in PSV’s npm package, offer Intent discovery, and explicitly run its pinned validation and version checks in development. A plain-file workflow can implement equivalent metadata and type checks; Intent provides those tools together.",
+        "The PR now includes reproducible fault injection in CI. It checks that version drift and unsupported examples fail the appropriate checks, and preserves the accepted behavioral fault as a documented limit. The bad content stays in experimental copies; shipped skills remain unchanged.",
+        "Behavioral correctness still needs observable acceptance, live checks and deliberate wrong-state challenges. Both final tests look aligned with this focused contract, but human coverage approval remains pending."
+      ]
+    }
+  ]
+}

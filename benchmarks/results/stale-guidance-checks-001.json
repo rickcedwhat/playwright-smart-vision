@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "intentVersion": "0.5.7",
+  "packageVersion": "0.4.0",
+  "cases": [
+    {
+      "id": "current",
+      "description": "Unmodified current guidance.",
+      "plainRead": "loaded",
+      "explicitVersionComparison": {
+        "declaredVersion": "0.4.0",
+        "runtimeVersion": "0.4.0",
+        "mismatch": false
+      },
+      "intentLoadExitCode": 0,
+      "faultRemainsInIntentLoad": false,
+      "intentValidateExitCode": 0,
+      "intentStaleExitCode": 0,
+      "standaloneTypecheckExitCodes": [
+        0
+      ],
+      "diagnostic": ""
+    },
+    {
+      "id": "version-drift",
+      "description": "Guidance claims version 0.3.0 while the current installed runtime is newer.",
+      "plainRead": "loaded",
+      "explicitVersionComparison": {
+        "declaredVersion": "0.3.0",
+        "runtimeVersion": "0.4.0",
+        "mismatch": true
+      },
+      "intentLoadExitCode": 0,
+      "faultRemainsInIntentLoad": true,
+      "intentValidateExitCode": 0,
+      "intentStaleExitCode": 1,
+      "standaloneTypecheckExitCodes": [
+        0
+      ],
+      "diagnostic": ""
+    },
+    {
+      "id": "unsupported-api",
+      "description": "The example calls clearAndTypeLegacy(), a synthetic unsupported API (not a claim about historical PSV releases).",
+      "plainRead": "loaded",
+      "explicitVersionComparison": {
+        "declaredVersion": "0.4.0",
+        "runtimeVersion": "0.4.0",
+        "mismatch": false
+      },
+      "intentLoadExitCode": 0,
+      "faultRemainsInIntentLoad": true,
+      "intentValidateExitCode": 1,
+      "intentStaleExitCode": 0,
+      "standaloneTypecheckExitCodes": [
+        2
+      ],
+      "diagnostic": "  unsupported-api/skills/psv-test-writing/SKILL.md:21: TS2551: Property 'clearAndTypeLegacy' does not exist on type '{ selectAllType(): FillStrategy; tripleClickType(): FillStrategy; clearAndType(): FillStrategy; backspaceAndType(options: { maxLength: number; }): FillStrategy; typeOnly(): FillStrategy; charByChar(options: { ...; }): FillStrategy; insertText(): FillStrategy; }'. Did you mean 'clearAndType'?"
+    },
+    {
+      "id": "incorrect-behavior",
+      "description": "Compilable advice incorrectly treats page-wide phone text as proof of the selected contact value.",
+      "plainRead": "loaded",
+      "explicitVersionComparison": {
+        "declaredVersion": "0.4.0",
+        "runtimeVersion": "0.4.0",
+        "mismatch": false
+      },
+      "intentLoadExitCode": 0,
+      "faultRemainsInIntentLoad": true,
+      "intentValidateExitCode": 0,
+      "intentStaleExitCode": 0,
+      "standaloneTypecheckExitCodes": [
+        0,
+        0
+      ],
+      "diagnostic": ""
+    }
+  ],
+  "conclusion": "Intent load does not gate these faults; explicit stale checking catches version drift; both Intent example validation and standalone TypeScript catch unsupported APIs; neither proves behavioral correctness."
+}

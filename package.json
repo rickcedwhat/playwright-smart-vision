@@ -22,7 +22,8 @@
     "benchmark:check": "python3 -m unittest discover -s benchmarks/tests -v && node --test benchmarks/tests/*.test.mjs",
     "skills:check": "node scripts/agent-skills.mjs check",
     "skills:stamp": "node scripts/agent-skills.mjs stamp",
-    "skills:test-installed": "pnpm build && node scripts/test-installed-guidance.mjs"
+    "skills:test-installed": "pnpm build && node scripts/test-installed-guidance.mjs",
+    "skills:test-stale": "pnpm build && node scripts/test-stale-guidance.mjs"
   },
   "devDependencies": {
     "@tanstack/intent": "0.5.7"

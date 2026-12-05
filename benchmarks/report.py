@@ -239,7 +239,8 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
     technical = raw[start:raw.rfind('<script>')]
     # The old whole-trial note keys and storage prefix remain intact.
     navigation += '<a href="#evidence">Evidence & details</a>'
-    stats = f'<div class="stats"><div><strong>{roundtrips}/{len(screens)}</strong><span>screens survived Apply</span></div><div><strong>{passed}/{len(executions)}</strong><span>independent flow runs passed</span></div><div><strong>{sum(len(s.get("elements", [])) for s in screens)}</strong><span>named targets authored</span></div></div>'
+    targets_label = esc(briefing.get('targetsLabel', 'named targets authored'))
+    stats = f'<div class="stats"><div><strong>{roundtrips}/{len(screens)}</strong><span>screens survived Apply</span></div><div><strong>{passed}/{len(executions)}</strong><span>independent flow runs passed</span></div><div><strong>{sum(len(s.get("elements", [])) for s in screens)}</strong><span>{targets_label}</span></div></div>'
     template = (Path(__file__).with_name('report-template.html')).read_text()
     replacements = {'__TITLE__':esc(briefing['title']), '__LEAD__':esc(briefing['lead']), '__TAKEAWAY__':esc(briefing['takeaway']), '__NAV__':navigation, '__STATS__':stats, '__CHAPTERS__':content, '__EVIDENCE__':technical, '__OUTCOME_NOTE__':note('outcome')}
     page = template
