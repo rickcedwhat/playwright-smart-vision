@@ -36,3 +36,19 @@ test('prepared bytes must match provenance before any diagnostic is copied',()=>
   assert.throws(()=>validatePreparedInputs(root,{videoSha256:'original hash'}),/bytes changed: videoSha256/);
  } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('prepared identity checks rehash every file and tree; metadata alone is insufficient',async()=>{
+ const {createHash}=await import('node:crypto');
+ const {treeHash}=await import('../recovery/fingerprint.mjs');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-input-identities-'));
+ try {
+  const files={videoSha256:'environment/payload/input/demo-flow.mp4',appSha256:'environment/demo/index.html',acceptanceContractSha256:'environment/payload/acceptance-contract.json',instructionSha256:'instruction.md',taskSha256:'task.toml',consumerLockSha256:'environment/payload/package-lock.json'};
+  const trees={libraryDistributionSha256:'environment/payload/vendor/core/dist',verifierInputsSha256:'tests'};
+  const provenance={};
+  for(const [key,relative] of Object.entries(files)) {const file=path.join(root,relative);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'original');provenance[key]=createHash('sha256').update('original').digest('hex');}
+  for(const [key,relative] of Object.entries(trees)){const dir=path.join(root,relative);fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'source.mjs'),'original');provenance[key]=treeHash(dir);}
+  assert.doesNotThrow(()=>validatePreparedInputs(root,provenance));
+  for(const [key,relative] of Object.entries(files)){const file=path.join(root,relative);fs.writeFileSync(file,'changed');assert.throws(()=>validatePreparedInputs(root,provenance),new RegExp(key));fs.writeFileSync(file,'original');}
+  for(const [key,relative] of Object.entries(trees)){const file=path.join(root,relative,'source.mjs');fs.writeFileSync(file,'changed');assert.throws(()=>validatePreparedInputs(root,provenance),new RegExp(key));fs.writeFileSync(file,'original');}
+ } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
