@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { reserveDestination } from './recovery/preparation-lock.mjs';
+import { reserveDestination, withPreparationLock } from './recovery/preparation-lock.mjs';
 import { treeHash } from './recovery/fingerprint.mjs';
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
 function inside(root,relative) {
   if (typeof relative!=='string'||path.isAbsolute(relative)) throw new Error('Expected a relative submission path');
@@ -54,6 +55,10 @@ export function validatePreparedInputs(baseTask,provenance) {
   for(const [key,dir] of [['libraryDistributionSha256',path.join(payload,'vendor/core/dist')],['verifierInputsSha256',path.join(baseTask,'tests')]]) if(!provenance[key]||treeHash(dir)!==provenance[key])throw new Error(`Prepared input bytes changed: ${key}`);
 }
 export function prepareControl(baseTask,trial,destination,control) {
+  // Share the writer lock even for canonical (rather than frozen) task inputs.
+  return withPreparationLock(repo, () => prepareControlLocked(baseTask,trial,destination,control));
+}
+function prepareControlLocked(baseTask,trial,destination,control) {
   baseTask=fs.realpathSync(baseTask);trial=fs.realpathSync(trial);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(control.id)||!control.requirementId||!control.description||!Array.isArray(control.errorIncludes)||!control.errorIncludes.length||control.errorIncludes.some(text=>typeof text!=='string'||!text.trim())) throw new Error('Control needs id, requirementId, description and nonempty errorIncludes');
   // Resolve the existing ancestor so aliases cannot place a diagnostic inside a frozen input.
@@ -78,7 +83,14 @@ export function prepareControl(baseTask,trial,destination,control) {
   const record={...control,changes,baselineTrialId:baseline.id,baselineSubmissionSha256:before,mutatedSubmissionSha256:treeHash(path.join(payload,'submission'))};
   fs.writeFileSync(path.join(payload,'negative-control.json'),JSON.stringify(record,null,2)+'\n');
   const task=path.join(destination,'task.toml');
-  fs.writeFileSync(task,fs.readFileSync(task,'utf8').replace('artifacts = [','artifacts = [\n  { source = "/app/negative-control.json", destination = "negative-control.json" },').replace(/interaction_mode = "[^"]+"/,'interaction_mode = "diagnostic-replay"').replace(/PSV_INTERACTION_MODE = "[^"]+"/,'PSV_INTERACTION_MODE = "diagnostic-replay"'));
+  let taskText=fs.readFileSync(task,'utf8').replace('artifacts = [','artifacts = [\n  { source = "/app/negative-control.json", destination = "negative-control.json" },').replace(/interaction_mode = "[^"]+"/,'interaction_mode = "diagnostic-replay"');
+  if (/PSV_INTERACTION_MODE\s*=/.test(taskText)) {
+    taskText=taskText.replace(/PSV_INTERACTION_MODE\s*=\s*"[^"]*"/,'PSV_INTERACTION_MODE = "diagnostic-replay"');
+  } else {
+    if (!/\benv\s*=\s*\{/.test(taskText)) throw new Error('Expected an inline verifier env table for diagnostic mode');
+    taskText=taskText.replace(/\benv\s*=\s*\{/, '$& PSV_INTERACTION_MODE = "diagnostic-replay",');
+  }
+  fs.writeFileSync(task,taskText);
   const hashFile=file=>hash(fs.readFileSync(file));
   Object.assign(prepared,{interactionMode:'diagnostic-replay',baselineTrialId:baseline.id,negativeControlId:control.id,baselineSubmissionSha256:before,taskSha256:hashFile(task),consumerLockSha256:hashFile(path.join(payload,'package-lock.json'))});
   fs.writeFileSync(path.join(payload,'provenance.json'),JSON.stringify(prepared,null,2)+'\n');

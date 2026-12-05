@@ -100,9 +100,19 @@ test('acceptance destination aliases cannot nest output in source inputs',()=>{
     fs.mkdirSync(path.join(root,'benchmarks/recovery'),{recursive:true});
     fs.mkdirSync(path.join(root,'benchmarks/recording-crm'),{recursive:true});
     for(const file of ['prepare-acceptance.mjs','prepare.mjs','recovery/preparation-lock.mjs','recovery/fingerprint.mjs']) fs.copyFileSync(fileURLToPath(new URL('../'+file,import.meta.url)),path.join(root,'benchmarks',file));
-    fs.symlinkSync(path.join(root,'benchmarks/recording-crm'),path.join(root,'source-alias'));
-    const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-acceptance.mjs'),path.join(root,'source-alias/nested')],{encoding:'utf8'});
-    assert.notEqual(result.status,0);assert.match(result.stderr,/outside source inputs/);
-    assert.equal(fs.existsSync(path.join(root,'benchmarks/recording-crm/nested')),false);
+    for(const source of ['benchmarks/recording-crm','packages/core','packages/tools']) {
+      fs.mkdirSync(path.join(root,source),{recursive:true});
+      const alias=path.join(root,'source-alias');fs.symlinkSync(path.join(root,source),alias);
+      for(const destination of [path.join(root,source,'nested'),path.join(alias,'nested')]) {
+        const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-acceptance.mjs'),destination],{encoding:'utf8'});
+        assert.notEqual(result.status,0);assert.match(result.stderr,/outside source inputs/);
+        assert.equal(fs.existsSync(path.join(root,source,'nested')),false);
+      }
+      fs.unlinkSync(alias);
+    }
+    withPreparationLock(root,()=>{
+      const result=spawnSync(process.execPath,[path.join(root,'benchmarks/prepare-acceptance.mjs')],{encoding:'utf8'});
+      assert.match(result.stderr,/Another preparation owns/); // Default destination passed the source guard.
+    });
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });

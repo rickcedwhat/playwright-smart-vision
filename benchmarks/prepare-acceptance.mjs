@@ -10,7 +10,7 @@ let destination = path.resolve(process.argv[2] || path.join(repo,'benchmarks/.pr
 let ancestor=destination;const suffix=[];
 while(!fs.existsSync(ancestor)){suffix.unshift(path.basename(ancestor));ancestor=path.dirname(ancestor);}
 destination=path.join(fs.realpathSync(ancestor),...suffix);
-for(const source of [path.join(repo,'benchmarks/recording-crm'),path.join(repo,'packages/core')]) {
+for(const source of [path.join(repo,'benchmarks/recording-crm'),path.join(repo,'packages/core'),path.join(repo,'packages/tools')]) {
   if(destination===source||destination.startsWith(source+path.sep)) throw new Error('Acceptance destination must be outside source inputs');
 }
 withPreparationLock(repo, () => {
