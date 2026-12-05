@@ -422,7 +422,9 @@ For non-fixture integrations, existing presets and `init()` remain supported. A 
 Custom recipes implement the exported `FillStrategy` object interface:
 
 ```ts
-const customFill = {
+import type { FillStrategy } from '@rickcedwhat/playwright-smart-vision';
+
+const customFill: FillStrategy = {
   async fill(page, rect, text) {
     await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
     await page.keyboard.type(text);
