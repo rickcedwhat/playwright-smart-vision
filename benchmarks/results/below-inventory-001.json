@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "issue": 87,
+  "trialId": "9df110f7-09f8-4032-82f8-57d521e862de",
+  "trialTarballSha256": "2e19aa11de21ec4e7fb9fff35388a39021b260c8abfe4030f12a0359d207a971",
+  "trialProvenanceNote": "Preparation recorded the earlier local commit. The packed working tree already included below() and excluded the rectangle prototype. Final-build replay used efc044a.",
+  "screens": [
+    "desktop",
+    "inventory",
+    "item-details"
+  ],
+  "coverageClaimsComplete": true,
+  "coverageAccepted": false,
+  "freshAgentExecutions": [
+    {
+      "run": 1,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 2,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 3,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    }
+  ],
+  "finalBuildExecutions": [
+    {
+      "run": 1,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 2,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 3,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    }
+  ],
+  "emptyResultsControl": {
+    "schemaVersion": 1,
+    "controlId": "inventory-empty-results",
+    "requirementId": "filter-inventory",
+    "mutation": "Suppress the result row when LT240 is typed; the input still shows LT240.",
+    "runs": [
+      {
+        "run": 1,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > opens the filtered Label Tape details",
+            "messages": "Error: Screen does not contain text LT240 within 5000ms\n"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > opens the filtered Label Tape details",
+            "messages": "Error: Screen does not contain text LT240 within 5000ms\n"
+          }
+        ]
+      },
+      {
+        "run": 3,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > opens the filtered Label Tape details",
+            "messages": "Error: Screen does not contain text LT240 within 5000ms\n"
+          }
+        ]
+      }
+    ],
+    "validAssets": true,
+    "rejectedAsExpected": true,
+    "coverageAccepted": false,
+    "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+  }
+}
