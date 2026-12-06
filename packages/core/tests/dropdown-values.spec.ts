@@ -51,14 +51,18 @@ test('live value reads defaults and changed selections, rejecting other labels a
     await page.evaluate(() => {
       const canvas = document.querySelector('canvas')!;
       canvas.addEventListener('click', event => {
-        if (event.offsetY < 170) return;
         const ctx = canvas.getContext('2d')!;
+        ctx.font = '16px Arial';
+        const phoneLeft = 64 + ctx.measureText('email   ').width;
+        const phoneRight = phoneLeft + ctx.measureText('phone').width;
+        if (event.offsetX < phoneLeft || event.offsetX > phoneRight ||
+            event.offsetY < 174 || event.offsetY > 194) return;
         ctx.fillStyle = '#fff';
         ctx.fillRect(74, 122, 130, 22);
         ctx.fillStyle = '#111';
         ctx.font = '16px Arial';
         ctx.fillText('phone', 75, 139);
-      }, { once: false });
+      });
     });
     await field.selectOption('phone', { strategy });
     await field.toHaveValue('phone');

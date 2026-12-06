@@ -52,8 +52,7 @@ Keep required observations, optional checks and exclusions explicit. A green run
 
 For a mouse-driven dropdown with a known menu region, use
 `selectOption(value, { strategy: Strategies.SelectOption.visualMenu(region) })`.
-The rectangle is relative to the top left of the matched value region (or the
-template bounds if no value region exists). Include the menu rows and exclude
+The rectangle is relative to the top left of the required live OCR value region. Include the menu rows and exclude
 the control itself and unrelated labels. The recipe opens the control, clicks
 only a unique text match inside the region on the first capture, and verifies the actual selected
 value. Explicit recipes require a bounded live OCR value region and do not

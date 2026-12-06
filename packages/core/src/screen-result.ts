@@ -456,10 +456,10 @@ export class ScreenResult {
    * Returns immediately with whatever matches are currently visible — no implicit wait.
    * Use for list rows, repeated badges, or any case where multiple matches are expected.
    */
-  async getAllByText(query: TextQuery): Promise<TextElement[]> {
+  async getAllByText(query: TextQuery, options?: { preservePunctuation?: boolean }): Promise<TextElement[]> {
     return ocrStep(`screen.getAllByText(${String(query)})`, async () => {
       const { words } = await this.captureWords();
-      const matches = findAllMatches(words, query);
+      const matches = findAllMatches(words, query, options);
       return matches.map((m) => new TextElement(
         m,
         query,

@@ -53,7 +53,7 @@ export type LiveScreen = {
   elementResult(name: string, partName?: string): ElementResult | undefined;
   matchOptions(name: string, partName?: string): MatchOptions;
   actionStrategies?(): ActionStrategies | undefined;
-  getAllByText?(value: string): ReturnType<import('./strategies.js').SelectOptionContext['findText']>;
+  getAllByText?(value: string, options?: { preservePunctuation?: boolean }): ReturnType<import('./strategies.js').SelectOptionContext['findText']>;
   markDirty(): void;
   ensureFresh(): Promise<void>;
   paintOverlay(result: ElementResult, label?: string): Promise<void>;
@@ -563,7 +563,7 @@ export class ScreenElement {
           open: async () => { await this.withOverlay(() => this.clickRect(rect)); },
           findText: query => {
             if (!this.live?.getAllByText) throw new Error('Visual menu selection requires a live screen.');
-            return this.live.getAllByText(query);
+            return this.live.getAllByText(query, { preservePunctuation: true });
           },
         });
       } finally {
