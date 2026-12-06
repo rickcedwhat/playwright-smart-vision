@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "issue": 147,
+  "trialId": "0482430a-77e4-4c14-ae12-5a84f0b48421",
+  "creationBaselinePassed": 3,
+  "assetRoundTrips": 5,
+  "standardRuns": [
+    {
+      "run": 1,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 2,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 3,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    }
+  ],
+  "alternateRuns": [
+    {
+      "run": 1,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 2,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 3,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    }
+  ],
+  "regression": {
+    "schemaVersion": 1,
+    "controlId": "crm-maintenance-email-regression",
+    "requirementId": "john-identity",
+    "mutation": "The app displays a different email for the same John Smith record.",
+    "runs": [
+      {
+        "run": 1,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+            "messages": "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"\n"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+            "messages": "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"\n"
+          }
+        ]
+      },
+      {
+        "run": 3,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "crm-flow.spec.ts > replays the recorded CRM customer flow",
+            "messages": "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"\n"
+          }
+        ]
+      }
+    ],
+    "validAssets": true,
+    "rejectedAsExpected": true,
+    "coverageAccepted": false,
+    "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+  },
+  "coverageManifestValid": false,
+  "coverageAccepted": false,
+  "questionsAnswered": 1
+}
