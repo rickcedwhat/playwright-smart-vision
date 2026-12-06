@@ -82,7 +82,11 @@ Save submission/AUTHORING-REPORT.md with observed failures, questions, asset dec
 `);
 }
 const toml = path.join(destination, 'task.toml');
-fs.writeFileSync(toml, fs.readFileSync(toml, 'utf8').replaceAll('supervised-creation', 'crm-maintenance'));
+let task = fs.readFileSync(toml, 'utf8').replaceAll('supervised-creation', 'crm-maintenance');
+if (mode === 'alternate') {
+  task = task.replace('PSV_INTERACTION_MODE = "crm-maintenance"', 'PSV_INTERACTION_MODE = "crm-maintenance", CRM_DEPLOYMENT = "alternate"');
+}
+fs.writeFileSync(toml, task);
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const provenance = path.join(payload, 'provenance.json');
 fs.writeFileSync(provenance, JSON.stringify({
