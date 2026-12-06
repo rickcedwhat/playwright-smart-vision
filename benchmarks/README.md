@@ -158,3 +158,9 @@ author's question and response before accepting the result.
 
 Run `node benchmarks/grade-maintenance.mjs <standard-trial> <alternate-trial> <regression-trial>`
 to check the three independent replays and the specific email mismatch.
+
+The maintenance task seeds one unresolved coverage entry per required
+observation. Update those entries using the maintenance results and run
+`node /app/check-coverage.mjs` before submitting. It uses the independent
+verifier's schema and evidence checks. Valid manifests can record unmet and
+unresolved observations while coverage approval remains pending.

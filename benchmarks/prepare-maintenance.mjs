@@ -72,13 +72,23 @@ if (mode === 'maintenance') {
     }
     fs.rmSync(previous, { recursive: true, force: true });
   }
+  const contract = JSON.parse(fs.readFileSync(path.join(destination, 'tests/acceptance-contract.json')));
+  const manifest = {
+    schemaVersion: 1,
+    contractId: contract.id,
+    revision: contract.revision,
+    requirements: contract.required.map(({ id }) => ({ id, status: 'unresolved', evidence: [] })),
+  };
+  fs.writeFileSync(path.join(payload, 'submission/coverage.json'), JSON.stringify(manifest, null, 2) + '\n');
+  fs.copyFileSync(path.join(destination, 'tests/coverage.mjs'), path.join(payload, 'coverage.mjs'));
+  fs.copyFileSync(path.join(repo, 'benchmarks/recovery/check-coverage.mjs'), path.join(payload, 'check-coverage.mjs'));
   fs.writeFileSync(instruction, `Maintain the supplied full CRM visual suite and canonical screen assets against http://demo:3456/. Run the suite to inspect current failures. The supplied acceptance contract remains authoritative.
  
 Product context: the New Customer button was permanently renamed to Add Customer. The alternate deployment at http://demo:3456/?alternate=1 legitimately shows Saving now while the standard deployment shows Saving.... Both must satisfy the same loading assertion. Use actual canvas captures and keep canonical definitions regenerable through Apply.
  
 Investigate any other failure and ask for product context if expected behavior is uncertain. Run node /app/ask-user.mjs with a JSON question on stdin and record the response. Preserve assertions and expected business values. Use the public package and visual evidence only. Do not inspect demo source or use app internals. Leave reproducible failures visible and explain them.
  
-Save submission/AUTHORING-REPORT.md with observed failures, questions, asset decisions and run results. Use /app/baseline-coverage.json as a reference and write submission/coverage.json, including unmet observations. Preserve working checks and keep screenshots or traces for review.
+Save submission/AUTHORING-REPORT.md with observed failures, questions, asset decisions and run results. Update the starter submission/coverage.json in place. Use claimed only for observations verified in this maintenance run, unmet for observed failures, and unresolved for checks that could not run. Evidence paths are relative to submission and each reference needs a positive source line and a note. Use /app/baseline-coverage.json only as historical context. Run node /app/check-coverage.mjs before submission and fix any reported schema or reference errors. A valid manifest can include unmet or unresolved observations. Preserve working checks and keep screenshots or traces for review.
 `);
 }
 const toml = path.join(destination, 'task.toml');
