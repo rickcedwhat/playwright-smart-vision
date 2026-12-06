@@ -41,10 +41,20 @@ function targetRect(value: Rect): boolean {
     value.width > 0 && value.height > 0 && value.x >= 0 && value.y >= 0;
 }
 
+async function readLibraryFile(directory: string, filename: string): Promise<Buffer> {
+  const file = await fs.realpath(path.resolve(directory, filename));
+  if (!file.startsWith(directory + path.sep)) throw new Error('Asset escapes its screen directory');
+  if (!(await fs.stat(file)).isFile()) throw new Error('Asset must be a regular file');
+  return fs.readFile(file);
+}
+
 async function readCandidate(directory: string, name: string, screenshotHash: string): Promise<Candidate> {
-  const index = JSON.parse(await fs.readFile(path.join(directory, 'index.json'), 'utf8'));
+  const index = JSON.parse((await readLibraryFile(directory, 'index.json')).toString('utf8'));
   if (!Array.isArray(index.elements)) throw new Error('Missing elements array in index.json');
-  const expected = await fs.readFile(path.join(directory, 'blank.png')).catch(() => undefined);
+  const expected = await readLibraryFile(directory, 'blank.png').catch(error => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
   const targets: Target[] = [];
   const templateRoot = path.join(directory, 'templates');
   for (const row of index.elements) {
@@ -59,9 +69,7 @@ async function readCandidate(directory: string, name: string, screenshotHash: st
     for (const { filename, variant } of files) {
       try {
         if (typeof filename !== 'string') throw new Error('Missing template filename');
-        const file = await fs.realpath(path.resolve(templateRoot, filename));
-        if (!file.startsWith(templateRoot + path.sep)) throw new Error('Template escapes its screen directory');
-        const image = await fs.readFile(file);
+        const image = await readLibraryFile(templateRoot, filename);
         target.templates.push({ image, identity: digest(image), ...(variant !== undefined && { variant }) });
       } catch (error) {
         target.errors.push(error instanceof Error ? error.message : String(error));
