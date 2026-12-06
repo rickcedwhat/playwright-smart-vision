@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { renderProbeReport } from './probe-report.mjs';
 import { probeElement } from '../../packages/core/dist/author/index.js';
 
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
@@ -58,22 +59,4 @@ try {
   await fs.writeFile(path.join(output, 'probe.json'), JSON.stringify(checks, null, 2) + '\n');
 }
 
-const sections = checks.map(check => {
-  const boxes = check.candidates.map(({ bounds, confidence }, index) =>
-    `<span class="box candidate-${index}" style="left:${bounds.x / 12}%;top:${bounds.y / 8}%;width:${bounds.width / 12}%;height:${bounds.height / 8}%"
-      title="Candidate ${index + 1}, confidence ${confidence.toFixed(3)}"></span>`).join('');
-  return `<section><h2>${check.name} · ${check.seed}</h2><p>${check.status}</p>
-    <div class="shot"><img src="${check.file}" alt="Inventory capture for ${check.name}">${boxes}</div>
-    <p>${check.candidates.map((candidate, index) => `Candidate ${index + 1}: ${candidate.confidence.toFixed(3)}`).join(' · ')}</p></section>`;
-}).join('');
-await fs.writeFile(path.join(output, 'review.html'), `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width"><title>Inventory element probe</title>
-<style>
-body{font:16px/1.5 system-ui,sans-serif;margin:40px auto;padding:0 20px;max-width:900px;color:#17283c;background:#f6f8fb}
-section{margin-bottom:24px;padding:20px;background:white;border:1px solid #d8e1e8}
-h2{margin:0}.shot{position:relative}.shot img{display:block;width:100%}
-.box{position:absolute;box-sizing:border-box;border:2px solid #25c496;box-shadow:0 0 0 1px #173454}
-.candidate-1{border-color:#ffb956}
-</style><h1>Inventory element probe</h1>
-<p>Green marks the highest scoring candidate and amber marks the runner-up. A box shows a candidate, even when the evidence is insufficient.</p>
-<p><a href="probe.json">Full probe evidence</a></p>${sections}</html>`);
+await renderProbeReport(output, path.join(storageRoot, 'inventory/templates/sku-header.png'));
