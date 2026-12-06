@@ -71,6 +71,18 @@ test('requires multiple distinct templates with a consistent translation', { tim
     assert.equal(duplicate.status, 'insufficient evidence');
     assert.equal(duplicate.candidates[0]?.distinctiveMatches, 1);
     assert(duplicate.candidates[0]?.targets.some(target => target.outcome === 'duplicate'));
+
+    await fs.symlink(screenshot, path.join(storageRoot, 'inventory/blank.png'));
+    const externalReference = await identifyScreen({ screenshot, storageRoot });
+    assert.match(externalReference.unreadableScreens[0]?.error, /escapes its screen directory/);
+    await fs.unlink(path.join(storageRoot, 'inventory/blank.png'));
+    const externalIndex = path.join(temp, 'external-index.json');
+    await fs.rename(index, externalIndex);
+    await fs.symlink(externalIndex, index);
+    const externalDefinition = await identifyScreen({ screenshot, storageRoot });
+    assert.equal(externalDefinition.candidates.length, 0);
+    assert.match(externalDefinition.unreadableScreens[0]?.error, /escapes its screen directory/);
+
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }
