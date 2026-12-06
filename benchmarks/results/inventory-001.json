@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "issue": 148,
+  "trialId": "ff235eb5-5752-4279-803a-10b4bed9ff8c",
+  "libraryCommit": "bd70fcd106ff116de6f51546efda1cfd500b8d09",
+  "tarballSha256": "0476f06b754a6893e2535f899e67a1fc677e9af01b01f67bd13d31b1b1b570bf",
+  "appSha256": "1e15836d7caa9e6150ac976b16f69e3be7b8c14313954eddf3b7ced2249a1bab",
+  "videoSha256": "3e01ec1c878bcb11ab8c5459e85dd480128d4be5909cbdfda1a37752281f6ed0",
+  "screens": 3,
+  "targets": 8,
+  "executions": [
+    {
+      "run": 1,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 2,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    },
+    {
+      "run": 3,
+      "exitCode": 0,
+      "tests": 1,
+      "skipped": 0,
+      "passed": true
+    }
+  ],
+  "claimsComplete": true,
+  "coverageAccepted": false,
+  "control": {
+    "trialId": "7579e88b-6d68-4727-93c4-686d658ee412",
+    "schemaVersion": 1,
+    "controlId": "inventory-reserve-wrong-status",
+    "requirementId": "reserve-item",
+    "mutation": "Selecting Reserved leaves the rendered selected value In stock.",
+    "runs": [
+      {
+        "run": 1,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > reserves Label Tape in Warehouse Inventory",
+            "messages": "Error: Element \"availability\" does not have value \"Reserved\". Actual: \"In stock\"\n"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > reserves Label Tape in Warehouse Inventory",
+            "messages": "Error: Element \"availability\" does not have value \"Reserved\". Actual: \"In stock\"\n"
+          }
+        ]
+      },
+      {
+        "run": 3,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > reserves Label Tape in Warehouse Inventory",
+            "messages": "Error: Element \"availability\" does not have value \"Reserved\". Actual: \"In stock\"\n"
+          }
+        ]
+      }
+    ],
+    "validAssets": true,
+    "rejectedAsExpected": true,
+    "coverageAccepted": false,
+    "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+  },
+  "crmRegressionCheck": "Five demo tests passed. Existing VIN search failed on searchCustomers at confidence 0.672, reproduced against the unmodified main app."
+}

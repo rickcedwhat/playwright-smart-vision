@@ -164,3 +164,20 @@ observation. Update those entries using the maintenance results and run
 `node /app/check-coverage.mjs` before submitting. It uses the independent
 verifier's schema and evidence checks. Valid manifests can record unmet and
 unresolved observations while coverage approval remains pending.
+
+## Warehouse Inventory recording (#148)
+
+The playground desktop has a separate Inventory launcher. Search for LT240,
+open Label Tape, change Availability to Reserved, and apply the change. Closing
+and reopening Inventory resets its demo data and moves the window.
+
+Run the playground server and record the flow with
+`node benchmarks/inventory/record.mjs <new-output.mp4>`. The checked-in
+reference is `benchmarks/inventory/demo-flow.mp4`. The independent verifier uses
+the inventory contract and the same Apply and three-run checks as CRM.
+
+Prepare a fresh plain installed-guidance task using `prepare-guidance.mjs`,
+then run `node benchmarks/prepare-inventory.mjs <prepared-group>/plain
+benchmarks/.prepared/inventory-001`. The inventory task has its own recording,
+contract, and empty asset library. Run it with the Harbor Codex command and use a
+unique job name. The starter coverage manifest and checker are included.

@@ -18,6 +18,19 @@ class ReportTests(unittest.TestCase):
             self.assertIn('trial/artifacts/USER-FEEDBACK.md',output)
             self.assertIn('trial/artifacts/recovery-contract.json',output)
 
+    def test_mixed_trial_job_renders_each_collected_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'
+            for name, observation in [('inventory', 'Reserve <Label Tape>'), ('crm', 'Open customer details')]:
+                artifacts = job / name / 'artifacts'
+                artifacts.mkdir(parents=True)
+                (artifacts / 'acceptance-contract.json').write_text(json.dumps({'required': [{'observation': observation}]}))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertEqual(output.count('Human coverage checklist'), 2)
+            self.assertIn('Reserve &lt;Label Tape&gt;', output)
+            self.assertIn('Open customer details', output)
+            self.assertNotIn('Ada', output)
+
     def test_acceptance_claims_stay_distinct_from_approval_and_are_escaped(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)/'job'; verifier=job/'trial/verifier';verifier.mkdir(parents=True)

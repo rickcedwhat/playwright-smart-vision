@@ -58,6 +58,23 @@ def recording_for_job(job: Path, current_recording: Path | None = None):
     return None, warning
 
 
+def coverage_checklist(trial: Path):
+    artifacts = trial / 'artifacts'
+    contract = artifacts / 'acceptance-contract.json'
+    provenance = artifacts / 'provenance.json'
+    try:
+        if contract.is_file() and contract.resolve().is_relative_to(trial.resolve()):
+            expected = json.loads(contract.read_text())
+        else:
+            metadata = json.loads(provenance.read_text()) if provenance.is_file() else {}
+            if contract.exists() or not isinstance(metadata, dict) or metadata.get('scenario', 'recording-crm') != 'recording-crm':
+                return '<p>Coverage contract unavailable for this trial.</p>'
+            expected = json.loads((Path(__file__).parent / 'recording-crm/tests/expected-behavior.json').read_text())
+    except (OSError, ValueError):
+        return '<p>Coverage contract unreadable for this trial.</p>'
+    return '<details><summary>Human coverage checklist</summary><pre>' + html.escape(json.dumps(expected, indent=2)) + '</pre></details>'
+
+
 def render_raw(job: Path, destination: Path):
     destination.parent.mkdir(parents=True, exist_ok=True)
     cards = []
@@ -120,7 +137,7 @@ def render_raw(job: Path, destination: Path):
                 except json.JSONDecodeError:
                     errors += f'<li>Run {execution["run"]}: no readable Playwright JSON report</li>'
         # All agent-produced text is escaped; HTML reports from agents are never embedded.
-        cards.append(f'<section><h2>{html.escape(trial.name)}</h2><p><strong>{html.escape(status)}</strong></p><p>{metrics}</p><p>Coverage and policy review: {html.escape(evaluation.get("coverageReview", "not performed"))}</p><ul>{errors}</ul><details><summary>Independent validation details</summary><pre>{html.escape(json.dumps(evaluation or result, indent=2))}</pre></details>{images}<details><summary>Evidence and agent report</summary><ul>{links}</ul></details><label>Review notes<textarea data-trial="{html.escape(trial.name, quote=True)}" placeholder="Coverage gaps, questionable templates, follow-up questions…"></textarea></label></section>')
+        cards.append(f'<section><h2>{html.escape(trial.name)}</h2><p><strong>{html.escape(status)}</strong></p><p>{metrics}</p><p>Coverage and policy review: {html.escape(evaluation.get("coverageReview", "not performed"))}</p><ul>{errors}</ul>{coverage_checklist(trial)}<details><summary>Independent validation details</summary><pre>{html.escape(json.dumps(evaluation or result, indent=2))}</pre></details>{images}<details><summary>Evidence and agent report</summary><ul>{links}</ul></details><label>Review notes<textarea data-trial="{html.escape(trial.name, quote=True)}" placeholder="Coverage gaps, questionable templates, follow-up questions…"></textarea></label></section>')
     config = job / 'config.json'
     configuration = json.loads(config.read_text()) if config.exists() else {}
     page = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agent trial review</title><style>body{font:16px system-ui;max-width:1100px;margin:40px auto;padding:0 20px;color:#222;background:#fafafa}section{background:white;border:1px solid #ddd;border-radius:8px;padding:24px;margin:24px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;margin:12px 0}.gallery{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;width:300px}img{max-width:100%;max-height:240px;border:1px solid #ddd}figcaption{font-size:13px;overflow-wrap:anywhere}textarea{display:block;width:95%;min-height:100px;margin:8px 0}button{padding:8px 14px}a{color:#24529a}</style><h1>Recording-to-test agent trial</h1><p>Automated evidence supports review; it does not establish recording coverage or acceptable test design. Independent agent trials and repeated executions of one suite are different measurements.</p><p>Notes are stored in this browser for this job. Export them to share with an agent; there is no automatic notification or server synchronization.</p><button id="export">Export review notes</button>'''
@@ -131,9 +148,7 @@ def render_raw(job: Path, destination: Path):
     else:
         recording_html = f'<p>{html.escape(recording_warning)}</p>'
     page += f'<details><summary>Original recording</summary>{recording_html}</details>'
-    expected = json.loads((Path(__file__).parent / 'recording-crm/tests/expected-behavior.json').read_text())
-    page += '<details><summary>Human coverage checklist</summary><pre>' + html.escape(json.dumps(expected, indent=2)) + '</pre></details>'
-    page += ''.join(cards) + '<details><summary>Run configuration</summary><pre>' + html.escape(json.dumps(configuration, indent=2)) + '</pre></details>'
+    page += '<!-- trial evidence -->' + ''.join(cards) + '<details><summary>Run configuration</summary><pre>' + html.escape(json.dumps(configuration, indent=2)) + '</pre></details>'
     page += '''<script>const key='psv-harbor-notes:'+location.pathname;let notes={};try{notes=JSON.parse(localStorage.getItem(key)||'{}')}catch{}document.querySelectorAll('textarea').forEach(el=>{el.value=notes[el.dataset.trial]||'';el.oninput=()=>{notes[el.dataset.trial]=el.value;localStorage.setItem(key,JSON.stringify(notes))}});document.getElementById('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,job:location.pathname,notes},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='review-notes.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};</script></html>'''
     return page
 
@@ -232,10 +247,10 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
         poster = f' poster="{url(job / "recording-poster.jpg")}"' if recording == job/'original-recording.mp4' and (job / 'recording-poster.jpg').exists() else ''
         video = ''
         if section.get('video'):
-            video = f'<figure><video controls preload="metadata"{poster} src="{url(recording)}"></video><figcaption>The original 40-second input recording—not a replay of the generated test.</figcaption></figure>' if recording else f'<p class="takeaway">{esc(recording_warning)}</p>'
+            video = f'<figure><video controls preload="metadata"{poster} src="{url(recording)}"></video><figcaption>The original input recording.</figcaption></figure>' if recording else f'<p class="takeaway">{esc(recording_warning)}</p>'
         content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{code}{figures}{note(section_id)}</section>'
     has_video = any(section.get('video') for section in briefing.get('sections', []))
-    start = raw.index('<details><summary>Human coverage checklist' if has_video else '<details><summary>Original recording')
+    start = raw.index('<!-- trial evidence -->' if has_video else '<details><summary>Original recording')
     technical = raw[start:raw.rfind('<script>')]
     # The old whole-trial note keys and storage prefix remain intact.
     navigation += '<a href="#evidence">Evidence & details</a>'
