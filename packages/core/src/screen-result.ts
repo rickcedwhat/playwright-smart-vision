@@ -377,6 +377,7 @@ export class ScreenResult {
     await this.page!.screenshot({ path: shot, timeout: 2_000 });
     const handled = this.host && await runHandlers(shot, this.host, this.page!);
     if (handled && recaptureAfterHandlers) {
+      await unhoverBeforeCapture(this.page!, this.host?.unhover);
       await this.page!.screenshot({ path: shot, timeout: 2_000 });
     }
   }
