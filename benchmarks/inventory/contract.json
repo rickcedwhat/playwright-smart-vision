@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "inventory-recording-v1",
+  "revision": 1,
+  "intent": "Reserve Label Tape from the Warehouse Inventory desktop app.",
+  "approval": "supervisor-proposed; pending Cedrick review",
+  "required": [
+    { "id": "open-inventory", "observation": "Launch Inventory from the desktop and verify Warehouse Inventory opens." },
+    { "id": "filter-inventory", "observation": "Enter LT240 in Find item. Verify the result contains LT240 and Label Tape and excludes the other items." },
+    { "id": "item-details", "observation": "Open the result and verify the selected item details show Label Tape, LT240 and 24 units." },
+    { "id": "reserve-item", "observation": "Verify Availability starts at In stock. Select Reserved and verify the actual selected field value reads Reserved. A visible menu option alone is insufficient." },
+    { "id": "save-status", "observation": "Click Apply status and verify the visible Status saved confirmation." }
+  ],
+  "optional": [],
+  "outOfScope": [{ "id": "persistence", "reason": "The recording establishes a visible save confirmation, not persistence across launches." }]
+}
