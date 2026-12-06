@@ -130,3 +130,58 @@ test('live value reads defaults and changed selections, rejecting other labels a
 
   } finally {extractor.cleanup();await cleanupOCR();fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('scopes duplicate text below a visual header and follows it when the window moves', async ({ page }) => {
+  await page.setContent('<canvas width="1000" height="600"></canvas><style>body{margin:0}</style>');
+  const paint = (offset: number, result = true, header = true) => page.evaluate(({ offset, result, header }) => {
+    const ctx = document.querySelector('canvas')!.getContext('2d')!;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, 1000, 600);
+    if (header) {
+      ctx.fillStyle = '#173d65';
+      ctx.fillRect(80, offset + 75, 110, 32);
+      ctx.fillStyle = 'white';
+      ctx.font = 'bold 22px Arial';
+      ctx.fillText('SKU', 93, offset + 99);
+    }
+    ctx.fillStyle = 'black';
+    ctx.font = '24px Arial';
+    ctx.fillText('LT240', 93, offset + 49);
+    if (result) ctx.fillText('LT240', 93, offset + 150);
+  }, { offset, result, header });
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'psv-scoped-text-'));
+  try {
+    await ensureOcrRuntime();
+    await paint(30);
+    const blank = path.join(root, 'blank.png');
+    const template = path.join(root, 'sku.png');
+    await page.screenshot({ path: blank });
+    await page.screenshot({ path: template, clip: { x: 80, y: 105, width: 110, height: 32 } });
+    const result = ScreenResult.bind(page, new FieldExtractor(await getOCRUtil()), {
+      name: 'inventory', blankScreenPath: blank,
+      elementConfigs: [{ name: 'skuHeader', type: ElementType.LABEL, templatePath: template }],
+    }, root);
+    const rows = result.below('skuHeader');
+    expect(await result.getAllByText('LT240')).toHaveLength(2);
+    expect(await rows.getAllByText('LT240')).toHaveLength(1);
+    const row = await rows.getByText('LT240');
+    expect(row.bounds().y).toBeGreaterThan(137);
+    await paint(210);
+    await page.evaluate(() => {
+      document.querySelector('canvas')!.addEventListener('click', event => {
+        document.title = String(event.offsetY);
+      });
+    });
+    await row.click();
+    expect(Number(await page.title())).toBeGreaterThan(317);
+    await paint(210, false);
+    expect(await rows.getAllByText('LT240')).toEqual([]);
+    await row.toBeHidden({ timeout: 0 });
+    await expect(row.click()).rejects.toThrow('no longer visible');
+    await paint(210, true, false);
+    await expect(rows.getAllByText('LT240')).rejects.toThrow('anchor "skuHeader" is not visible');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
