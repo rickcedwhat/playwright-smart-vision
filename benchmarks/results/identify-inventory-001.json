@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "issue": 140,
+  "librarySource": "below-inventory-001",
+  "captureViewport": {
+    "width": 1200,
+    "height": 800
+  },
+  "cases": [
+    {
+      "view": "desktop",
+      "seed": 0.25,
+      "status": "insufficient evidence",
+      "ranking": [
+        {
+          "name": "desktop",
+          "score": 0.9887186884880066,
+          "consistentMatches": 1,
+          "distinctiveMatches": 1
+        },
+        {
+          "name": "inventory",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "inventory",
+      "seed": 0.25,
+      "status": "likely match",
+      "ranking": [
+        {
+          "name": "inventory",
+          "score": 0.9565768639246622,
+          "consistentMatches": 3,
+          "distinctiveMatches": 3
+        },
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "item-details",
+      "seed": 0.25,
+      "status": "likely match",
+      "ranking": [
+        {
+          "name": "item-details",
+          "score": 0.9490396976470947,
+          "consistentMatches": 5,
+          "distinctiveMatches": 5
+        },
+        {
+          "name": "inventory",
+          "score": 0.6365422407786051,
+          "consistentMatches": 2,
+          "distinctiveMatches": 2
+        },
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "lookalike",
+      "seed": 0.25,
+      "status": "ambiguous",
+      "ranking": [
+        {
+          "name": "item-details",
+          "score": 0.9490396976470947,
+          "consistentMatches": 5,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details-copy",
+          "score": 0.9490396976470947,
+          "consistentMatches": 5,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "partial",
+      "seed": 0.25,
+      "status": "insufficient evidence",
+      "ranking": [
+        {
+          "name": "inventory",
+          "score": 0.31683554251988727,
+          "consistentMatches": 1,
+          "distinctiveMatches": 1
+        },
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "unknown",
+      "seed": 0.25,
+      "status": "insufficient evidence",
+      "ranking": [
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "inventory",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "desktop",
+      "seed": 0.75,
+      "status": "insufficient evidence",
+      "ranking": [
+        {
+          "name": "desktop",
+          "score": 0.9887186884880066,
+          "consistentMatches": 1,
+          "distinctiveMatches": 1
+        },
+        {
+          "name": "inventory",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "inventory",
+      "seed": 0.75,
+      "status": "likely match",
+      "ranking": [
+        {
+          "name": "inventory",
+          "score": 0.9565760095914205,
+          "consistentMatches": 3,
+          "distinctiveMatches": 3
+        },
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "item-details",
+      "seed": 0.75,
+      "status": "likely match",
+      "ranking": [
+        {
+          "name": "item-details",
+          "score": 0.9490424394607544,
+          "consistentMatches": 5,
+          "distinctiveMatches": 5
+        },
+        {
+          "name": "inventory",
+          "score": 0.6365424990653992,
+          "consistentMatches": 2,
+          "distinctiveMatches": 2
+        },
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "partial",
+      "seed": 0.75,
+      "status": "insufficient evidence",
+      "ranking": [
+        {
+          "name": "inventory",
+          "score": 0.3168354630470276,
+          "consistentMatches": 1,
+          "distinctiveMatches": 1
+        },
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    },
+    {
+      "view": "unknown",
+      "seed": 0.75,
+      "status": "insufficient evidence",
+      "ranking": [
+        {
+          "name": "desktop",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "inventory",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        },
+        {
+          "name": "item-details",
+          "score": 0,
+          "consistentMatches": 0,
+          "distinctiveMatches": 0
+        }
+      ]
+    }
+  ]
+}

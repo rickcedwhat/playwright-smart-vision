@@ -16,3 +16,6 @@ export { kebab, unionRects, insetRect } from './geometry.js';
 export type { DetectedBox, BoxCluster } from './geometry.js';
 
 export type { DetectedLabel } from './labels.js';
+
+export { identifyScreen } from './identify.js';
+export type { ScreenIdentification, ScreenTargetEvidence } from './identify.js';
