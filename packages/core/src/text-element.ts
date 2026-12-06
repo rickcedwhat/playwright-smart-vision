@@ -47,13 +47,17 @@ function groupIntoLines(words: WordBox[]): WordBox[][] {
   return lines;
 }
 
+function testRegex(query: RegExp, text: string): boolean {
+  return query.global || query.sticky ? new RegExp(query.source, query.flags).test(text) : query.test(text);
+}
+
 /**
  * Test a phrase (joined from a word window) against a query.
  * String query: normalised case-insensitive equality.
  * RegExp query: tested against the raw joined phrase.
  */
 function phraseMatches(rawPhrase: string, query: TextQuery): boolean {
-  if (query instanceof RegExp) return query.test(rawPhrase);
+  if (query instanceof RegExp) return testRegex(query, rawPhrase);
   return normalise(rawPhrase) === normalise(query);
 }
 
@@ -142,6 +146,7 @@ export type TextElementOptions = {
  * Does not support fill/toHaveValue — use a registered element for inputs.
  */
 export class TextElement {
+  private readonly originalText: string;
   constructor(
     private match: TextMatch,
     private query: TextQuery,
@@ -151,7 +156,9 @@ export class TextElement {
     private unhover?: boolean,
     private actions?: ActionStrategies,
     private scopedMatches?: () => Promise<TextMatch[]>,
-  ) {}
+  ) {
+    this.originalText = match.text;
+  }
 
   /** The bounding rect of the matched text in screen coordinates. */
   bounds(): Rect {
@@ -169,7 +176,7 @@ export class TextElement {
       if (!this.page) throw new Error('click() requires a live page');
       if (this.scopedMatches) {
         const current = (await this.scopedMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
-        if (!current || current.text !== this.match.text) {
+        if (!current || current.text !== this.originalText) {
           throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible at its matched position in the result order.`);
         }
         this.match = current;
@@ -219,14 +226,33 @@ export class TextElement {
     return ocrStep(`getByText(${formatQuery(this.query)}).toHaveText(${formatQuery(expected)})`, async () => {
       const check = () => {
         const actual = this.match.text;
-        const ok = expected instanceof RegExp ? expected.test(actual) : normalise(actual) === normalise(expected);
+        const ok = expected instanceof RegExp ? testRegex(expected, actual) : normalise(actual) === normalise(expected);
         if (!ok) return `Expected text ${formatQuery(expected)}, got "${actual}"`;
         return undefined;
       };
       if (this.scopedMatches) {
-        const found = (await this.scopedMatches())[0];
-        if (!found) throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible.`);
-        this.match = found;
+        const deadline = Date.now() + (options?.timeout ?? expectTimeout());
+        let issue: string | undefined;
+        let cause: unknown;
+        do {
+          let found: TextMatch | undefined;
+          try {
+            found = (await this.scopedMatches())[0];
+            cause = undefined;
+          } catch (error) {
+            cause = error;
+          }
+          if (found) {
+            this.match = found;
+            issue = check();
+            if (issue === undefined) return;
+          } else {
+            issue = `Scoped text ${formatQuery(this.query)} is no longer visible.`;
+          }
+          if (Date.now() >= deadline) break;
+          await new Promise<void>(resolve => setTimeout(resolve, 150));
+        } while (true);
+        throw new Error(issue, { cause });
       }
       const first = check();
       if (first === undefined) return;

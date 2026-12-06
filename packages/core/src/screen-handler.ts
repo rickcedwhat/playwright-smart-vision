@@ -131,7 +131,8 @@ export function clearScreenHandlers(): void {
  * Check all registered handlers against an already-taken screenshot.
  * Called from ScreenResult.captureLive() after every live screenshot.
  */
-export async function runHandlers(shot: string, host: ScreenHost, page: Page): Promise<void> {
+export async function runHandlers(shot: string, host: ScreenHost, page: Page): Promise<boolean> {
+  let fired = false;
   for (const entry of [...handlers]) {
     if (activeTargets.has(entry.target)) continue;
     if (entry.fireCount >= entry.times) continue;
@@ -146,6 +147,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
 
     activeTargets.add(entry.target);
     entry.fireCount++;
+    fired = true;
     try {
       const handlerHost: ScreenHost = {
         extractor: host.extractor,
@@ -180,6 +182,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
       if (idx !== -1) handlers.splice(idx, 1);
     }
   }
+  return fired;
 }
 
 async function waitUntilGone(

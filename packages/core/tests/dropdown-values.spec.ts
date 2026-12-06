@@ -168,7 +168,7 @@ test('scopes duplicate text below a visual header and follows it when the window
     expect(await rows.getAllByText('LT240')).toHaveLength(1);
     expect(await result.getAllByText('Boundary item')).toHaveLength(1);
     expect(await rows.getAllByText('Boundary item')).toEqual([]);
-    const row = await rows.getByText('LT240');
+    const row = await rows.getByText(/LT240/g);
     expect(row.bounds().y).toBeGreaterThan(137);
     await paint(210);
     await page.evaluate(() => {
@@ -178,14 +178,37 @@ test('scopes duplicate text below a visual header and follows it when the window
     });
     await row.click();
     expect(Number(await page.title())).toBeGreaterThan(317);
-    const [pattern] = await rows.getAllByText(/^LT24[01]$/);
+    const handlerDir = path.join(root, 'handler');
+    fs.mkdirSync(path.join(handlerDir, 'templates'), { recursive: true });
+    fs.copyFileSync(blank, path.join(handlerDir, 'blank.png'));
+    fs.copyFileSync(template, path.join(handlerDir, 'templates/sku.png'));
+    fs.writeFileSync(path.join(handlerDir, 'index.json'), JSON.stringify({
+      elements: [{ name: 'skuHeader', filename: 'sku.png', type: 'label' }],
+    }));
+    await configure({ storage: { root } });
+    const remove = addScreenHandler('handler.skuHeader', async () => paint(300), { times: 1, noWaitAfter: true });
+    try {
+      await row.click();
+      expect(Number(await page.title())).toBeGreaterThan(407);
+    } finally {
+      remove();
+    }
+
+    const [pattern] = await rows.getAllByText(/^LT24[01]$/y);
     expect(pattern).toBeDefined();
     await paint(210, true, true, 'LT241');
+    await pattern!.toBeVisible();
+    await pattern!.toHaveText('LT241');
     await expect(pattern!.click()).rejects.toThrow('no longer visible');
     await paint(210, false);
     expect(await rows.getAllByText('LT240')).toEqual([]);
     await row.toBeHidden({ timeout: 0 });
     await expect(row.click()).rejects.toThrow('no longer visible');
+    await expect(row.toHaveText('LT240', { timeout: 0 })).rejects.toThrow('no longer visible');
+    await Promise.all([
+      row.toHaveText('LT240', { timeout: 5_000 }),
+      page.waitForTimeout(350).then(() => paint(210)),
+    ]);
     await paint(210, true, false);
     await expect(rows.getAllByText('LT240')).rejects.toThrow('anchor "skuHeader" is not visible');
   } finally {

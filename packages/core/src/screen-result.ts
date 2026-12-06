@@ -359,23 +359,26 @@ export class ScreenResult {
     this.locationOverrides.set(located.name, { result: { ...located, parts }, frame });
   }
 
-  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>): Promise<T> {
+  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, recaptureAfterHandlers = false): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
     const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
-    try { await this.captureLive(shot); return await read(shot, frame); }
+    try { await this.captureLive(shot, recaptureAfterHandlers); return await read(shot, frame); }
     finally {
       if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
       fs.rmSync(shot, {force:true});
     }
   }
 
-  private async captureLive(shot: string): Promise<void> {
+  private async captureLive(shot: string, recaptureAfterHandlers: boolean): Promise<void> {
     await unhoverBeforeCapture(this.page!, this.host?.unhover);
     await this.page!.screenshot({ path: shot, timeout: 2_000 });
-    if (this.host) await runHandlers(shot, this.host, this.page!);
+    const handled = this.host && await runHandlers(shot, this.host, this.page!);
+    if (handled && recaptureAfterHandlers) {
+      await this.page!.screenshot({ path: shot, timeout: 2_000 });
+    }
   }
 
   private async loadExtracted(shot: string, frame: CapturedFrame): Promise<void> {
@@ -438,7 +441,7 @@ export class ScreenResult {
       }
       const words = await (await getOCRUtil()).extractPageWords(await fs.promises.readFile(shot));
       return { words: words.filter(word => word.y >= y + height) };
-    });
+    }, true);
   }
 
   private textElement(match: TextMatch, query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions, index = 0): TextElement {
