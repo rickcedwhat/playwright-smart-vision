@@ -2,7 +2,7 @@ import type { ActionStrategies } from './strategies.js';
 import { ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
-import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
+import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { TextElement, findAllMatches, extractWords, type TextQuery, type TextElementOptions, type TextMatch, type WordBox } from './text-element.js';
@@ -31,10 +31,7 @@ export type ScreenExtractor = {
   }>;
 };
 
-/** A viewport rectangle or a rectangle relative to a named template's top-left. */
-export type TextScope = Rect | { anchor: string; rect: Rect };
 type TextMatchOptions = { preservePunctuation?: boolean };
-type ResolvedTextScope = { rect: Rect; anchor?: ElementConfig };
 
 export interface ScopedTextLookup {
   getByText(query: TextQuery, options?: TextElementOptions): Promise<TextElement>;
@@ -414,16 +411,11 @@ export class ScreenResult {
   // Text locators
   // ---------------------------------------------------------------------------
 
-  /** Scope OCR text lookups to a viewport or template-relative rectangle. */
-  within(scope: TextScope): ScopedTextLookup {
-    if (!this.host || !this.page) throw new Error('within requires ScreenResult.bind(page, ...)');
-    const rect = { ...('anchor' in scope ? scope.rect : scope) };
-    if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width <= 0 || rect.height <= 0) {
-      throw new Error('within requires finite bounds with positive width and height.');
-    }
-    const anchor = 'anchor' in scope ? this.host.screen.elementConfigs.find(config => config.name === scope.anchor) : undefined;
-    if ('anchor' in scope && !anchor) throw new Error(`Unknown text scope anchor "${scope.anchor}".`);
-    const resolved = anchor ? { rect, anchor } : { rect };
+  /** Search below the bottom edge of a named visual landmark on each capture. */
+  below(name: string): ScopedTextLookup {
+    if (!this.host || !this.page) throw new Error('below requires ScreenResult.bind(page, ...)');
+    const resolved = this.host.screen.elementConfigs.find(config => config.name === name);
+    if (!resolved) throw new Error(`Unknown text scope anchor "${name}".`);
     return {
       getByText: (query, options) => this.findText(query, options, resolved),
       getAllByText: (query, options) => this.findAllText(query, options, resolved),
@@ -431,31 +423,24 @@ export class ScreenResult {
     };
   }
 
-  private async captureWords(scope?: ResolvedTextScope): Promise<{ words: WordBox[] }> {
+  private async captureWords(scope?: ElementConfig): Promise<{ words: WordBox[] }> {
     const host = this.host;
     if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
     if (!scope) return extractWords(this.page, host.shotDir, host.screen.name, host.unhover);
     return this.withLiveShot(async shot => {
-      const { anchor, rect } = scope;
-      let x = rect.x;
-      let y = rect.y;
-      if (anchor) {
-        const found = await host.extractor.locateOnScreenshot(shot, anchor);
-        if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE || found.location.width <= 0 || found.location.height <= 0) {
-          throw new Error(`Text scope anchor "${anchor.name}" is not visible.`);
-        }
-        x += found.location.x;
-        y += found.location.y;
+      const found = await host.extractor.locateOnScreenshot(shot, scope);
+      const { y, height, width } = found.location;
+      if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE || ![y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+        throw new Error(`Text scope anchor "${scope.name}" is not visible.`);
       }
       const words = await (await getOCRUtil()).extractPageWords(await fs.promises.readFile(shot));
-      return { words: words.filter(word => word.x >= x && word.y >= y &&
-        word.x + word.width <= x + rect.width && word.y + word.height <= y + rect.height) };
+      return { words: words.filter(word => word.y >= y + height) };
     });
   }
 
-  private textElement(match: TextMatch, query: TextQuery, scope?: ResolvedTextScope, options?: TextMatchOptions, index = 0): TextElement {
+  private textElement(match: TextMatch, query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions, index = 0): TextElement {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope ? async () => findAllMatches((await this.captureWords(scope)).words, query, options).slice(index, index + 1) : undefined);
@@ -474,8 +459,8 @@ export class ScreenResult {
     return this.findText(query, options);
   }
 
-  private async findText(query: TextQuery, options?: TextElementOptions, scope?: ResolvedTextScope): Promise<TextElement> {
-    return ocrStep(`${scope ? 'screen.within()' : 'screen'}.getByText(${String(query)})`, async () => {
+  private async findText(query: TextQuery, options?: TextElementOptions, scope?: ElementConfig): Promise<TextElement> {
+    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getByText(${String(query)})`, async () => {
       if (!this.host || !this.page) {
         throw new Error('getByText requires ScreenResult.bind(page, ...)');
       }
@@ -509,8 +494,8 @@ export class ScreenResult {
     return this.findAllText(query, options);
   }
 
-  private async findAllText(query: TextQuery, options?: TextMatchOptions, scope?: ResolvedTextScope): Promise<TextElement[]> {
-    return ocrStep(`${scope ? 'screen.within()' : 'screen'}.getAllByText(${String(query)})`, async () => {
+  private async findAllText(query: TextQuery, options?: TextMatchOptions, scope?: ElementConfig): Promise<TextElement[]> {
+    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getAllByText(${String(query)})`, async () => {
       const { words } = await this.captureWords(scope);
       return findAllMatches(words, query, options).map((match, index) => this.textElement(match, query, scope, options, index));
     });
@@ -527,8 +512,8 @@ export class ScreenResult {
     return this.assertContainsText(query, options);
   }
 
-  private async assertContainsText(query: TextQuery, options?: TextElementOptions, scope?: ResolvedTextScope): Promise<void> {
-    return ocrStep(`${scope ? 'screen.within()' : 'screen'}.toContainText(${String(query)})`, async () => {
+  private async assertContainsText(query: TextQuery, options?: TextElementOptions, scope?: ElementConfig): Promise<void> {
+    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.toContainText(${String(query)})`, async () => {
       const timeout = options?.timeout ?? expectTimeout();
       const deadline = Date.now() + timeout;
       while (true) {
