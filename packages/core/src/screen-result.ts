@@ -416,6 +416,7 @@ export class ScreenResult {
     if (!this.host || !this.page) throw new Error('below requires ScreenResult.bind(page, ...)');
     const resolved = this.host.screen.elementConfigs.find(config => config.name === name);
     if (!resolved) throw new Error(`Unknown text scope anchor "${name}".`);
+    if (!resolved.templatePath) throw new Error(`Text scope anchor "${name}" requires a base template.`);
     return {
       getByText: (query, options) => this.findText(query, options, resolved),
       getAllByText: (query, options) => this.findAllText(query, options, resolved),

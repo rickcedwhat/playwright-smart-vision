@@ -169,7 +169,9 @@ export class TextElement {
       if (!this.page) throw new Error('click() requires a live page');
       if (this.scopedMatches) {
         const current = (await this.scopedMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
-        if (!current) throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible.`);
+        if (!current || current.text !== this.match.text) {
+          throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible at its matched position in the result order.`);
+        }
         this.match = current;
       }
       const { x, y } = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(this.match.location);
@@ -265,8 +267,10 @@ export class TextElement {
     let lastConf = this.scopedMatches ? 0 : this.match.confidence;
     const already = (wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE);
     if (!this.scopedMatches && already) return;
-    if (!this.scopedMatches) await new Promise<void>((r) => setTimeout(r, Math.min(150, timeout)));
-    do {
+    let firstScopedCapture = Boolean(this.scopedMatches);
+    while (firstScopedCapture || Date.now() < deadline) {
+      if (!firstScopedCapture) await new Promise<void>((r) => setTimeout(r, 150));
+      firstScopedCapture = false;
       try {
         const found = await this.currentMatches();
         lastConf = found[0]?.confidence ?? 0;
@@ -276,9 +280,7 @@ export class TextElement {
       } catch {
         // navigation / partial screenshot
       }
-      if (Date.now() >= deadline) break;
-      await new Promise<void>((r) => setTimeout(r, 150));
-    } while (true);
+    }
     const state = wantVisible ? 'visible' : 'hidden';
     throw new Error(
       `Text ${formatQuery(this.query)} not ${state} within ${timeout}ms (confidence: ${lastConf.toFixed(3)})`,

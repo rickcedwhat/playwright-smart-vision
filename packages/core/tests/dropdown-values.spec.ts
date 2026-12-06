@@ -133,7 +133,7 @@ test('live value reads defaults and changed selections, rejecting other labels a
 
 test('scopes duplicate text below a visual header and follows it when the window moves', async ({ page }) => {
   await page.setContent('<canvas width="1000" height="600"></canvas><style>body{margin:0}</style>');
-  const paint = (offset: number, result = true, header = true) => page.evaluate(({ offset, result, header }) => {
+  const paint = (offset: number, result = true, header = true, sku = 'LT240') => page.evaluate(({ offset, result, header, sku }) => {
     const ctx = document.querySelector('canvas')!.getContext('2d')!;
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, 1000, 600);
@@ -147,8 +147,9 @@ test('scopes duplicate text below a visual header and follows it when the window
     ctx.fillStyle = 'black';
     ctx.font = '24px Arial';
     ctx.fillText('LT240', 93, offset + 49);
-    if (result) ctx.fillText('LT240', 93, offset + 150);
-  }, { offset, result, header });
+    if (result) ctx.fillText(sku, 93, offset + 150);
+    ctx.fillText('Boundary item', 248, offset + 115);
+  }, { offset, result, header, sku });
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'psv-scoped-text-'));
   try {
@@ -165,6 +166,8 @@ test('scopes duplicate text below a visual header and follows it when the window
     const rows = result.below('skuHeader');
     expect(await result.getAllByText('LT240')).toHaveLength(2);
     expect(await rows.getAllByText('LT240')).toHaveLength(1);
+    expect(await result.getAllByText('Boundary item')).toHaveLength(1);
+    expect(await rows.getAllByText('Boundary item')).toEqual([]);
     const row = await rows.getByText('LT240');
     expect(row.bounds().y).toBeGreaterThan(137);
     await paint(210);
@@ -175,6 +178,10 @@ test('scopes duplicate text below a visual header and follows it when the window
     });
     await row.click();
     expect(Number(await page.title())).toBeGreaterThan(317);
+    const [pattern] = await rows.getAllByText(/^LT24[01]$/);
+    expect(pattern).toBeDefined();
+    await paint(210, true, true, 'LT241');
+    await expect(pattern!.click()).rejects.toThrow('no longer visible');
     await paint(210, false);
     expect(await rows.getAllByText('LT240')).toEqual([]);
     await row.toBeHidden({ timeout: 0 });
