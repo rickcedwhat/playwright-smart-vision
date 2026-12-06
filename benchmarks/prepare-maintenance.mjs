@@ -24,6 +24,13 @@ treeHash(preparedRoot); // Reject symlinks before copying and rewriting any file
 const preparedProvenance = JSON.parse(fs.readFileSync(path.join(preparedRoot, 'environment/payload/provenance.json')));
 const trialProvenance = JSON.parse(fs.readFileSync(path.join(trial, 'artifacts/provenance.json')));
 validatePreparedInputs(preparedRoot, preparedProvenance);
+if (mode === 'maintenance') {
+  const agentContract = fs.readFileSync(path.join(preparedRoot, 'environment/payload/acceptance-contract.json'));
+  const verifierContract = fs.readFileSync(path.join(preparedRoot, 'tests/acceptance-contract.json'));
+  if (!agentContract.equals(verifierContract)) {
+    throw new Error('Maintenance agent and verifier must use the same acceptance contract.');
+  }
+}
 const identityKeys = ['libraryCommit', preparedProvenance.tarballSha256 ? 'tarballSha256' : 'libraryDistributionSha256',
   'videoSha256', 'acceptanceContractSha256', 'verifierInputsSha256', 'consumerLockSha256'];
 if (mode === 'baseline' || mode === 'maintenance') identityKeys.push('appSha256');
