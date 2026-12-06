@@ -181,3 +181,28 @@ then run `node benchmarks/prepare-inventory.mjs <prepared-group>/plain
 benchmarks/.prepared/inventory-001`. The inventory task has its own recording,
 contract, and empty asset library. Run it with the Harbor Codex command and use a
 unique job name. The starter coverage manifest and checker are included.
+
+## Identify existing Inventory screens (#140)
+
+`identifyScreen({ screenshot, storageRoot })` from PSV's public `/author`
+entry point ranks an existing authored library against a PNG. The result
+reports likely, ambiguous, or insufficient evidence. It includes per-target
+match bounds and confidence, layout agreement, shared images, and errors.
+A byte-identical reference PNG can break a score tie in the ranking. A likely result
+still requires at least two distinctive, layout-consistent targets. The
+initial matching model handles translation at the authored scale. A score is
+ranking evidence rather than a probability. Each template contributes its best
+match, so repeated identical controls at other locations can reduce layout
+support. The matcher does not try alternate occurrences in this first slice.
+
+To replay the live evaluation, build core, start the demo server, and run:
+
+```sh
+node benchmarks/inventory/identify.mjs <authored-inventory-screens> <new-output-dir>
+```
+
+Use the archived `submission/screens` from the focused Inventory trial in
+`benchmarks/results/below-inventory-001.json`. The driver takes screenshots
+at two repeatable window positions and checks the list, populated detail pane,
+one-target desktop, partial and unknown views, and a duplicated library entry.
+Open the generated `review.html` for the matched bounds and candidate evidence.
