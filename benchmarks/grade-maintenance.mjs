@@ -11,8 +11,14 @@ const evaluations = trials.map((trial, index) => {
   if (provenance.maintenanceMode !== modes[index]) throw new Error(`Expected ${modes[index]} provenance.`);
   return { provenance, evaluation: read(trial, 'verifier/evaluation.json') };
 });
-const hashes = new Set(evaluations.map(item => item.provenance.seedSubmissionSha256));
-if (hashes.size !== 1 || hashes.has(undefined)) throw new Error('All replays must use one frozen maintenance submission.');
+const first = evaluations[0].provenance;
+for (const key of ['seedSubmissionSha256', 'libraryCommit',
+  first.tarballSha256 ? 'tarballSha256' : 'libraryDistributionSha256',
+  'consumerLockSha256', 'verifierInputsSha256', 'acceptanceContractSha256', 'videoSha256']) {
+  if (!first[key] || evaluations.some(item => item.provenance[key] !== first[key])) {
+    throw new Error(`Replay inputs disagree on ${key}.`);
+  }
+}
 const [standard, alternate, regression] = evaluations;
 const diagnostic = assessControl(regression.evaluation, [1, 2, 3].map(run => read(trials[2], `verifier/run-${run}.json`)), {
   id: 'crm-maintenance-email-regression',
