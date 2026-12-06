@@ -53,7 +53,9 @@ Use only visible UI pixels and ordinary user input. Do not inspect demo source, 
 Save submission/AUTHORING-REPORT.md with choices, runs and gaps. Update submission/coverage.json with claimed, unmet or unresolved statuses and evidence paths relative to submission. Run node /app/check-coverage.mjs and fix any errors. If product intent is unclear, ask using node /app/ask-user.mjs with a JSON question on stdin. Do not invent answers.
 `);
 const toml = path.join(destination, 'task.toml');
-const task = fs.readFileSync(toml, 'utf8').replaceAll('supervised-installed-guidance', 'supervised-inventory')
+const task = fs.readFileSync(toml, 'utf8')
+  .replace('artifacts = [', 'artifacts = [\n  { source = "/app/input/demo-flow.mp4", destination = "input/demo-flow.mp4" },')
+  .replaceAll('supervised-installed-guidance', 'supervised-inventory')
   .replace('playwright-smart-vision/recording-crm', 'playwright-smart-vision/inventory')
   .replace('Author maintainable visual tests from a CRM recording', 'Author maintainable visual tests from an inventory recording');
 fs.writeFileSync(toml, task);
