@@ -11,8 +11,8 @@ import {
   type OcrSwaps,
 } from './utils/ocr.js';
 import { ocrStep, expectTimeout } from './ocr-step.js';
-import type { ActionStrategies, ClickStrategy, FillStrategy } from './strategies.js';
-import { getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy } from './strategies.js';
+import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrategy } from './strategies.js';
+import { getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
 export const VISIBLE_CONFIDENCE = 0.7;
 
@@ -53,6 +53,7 @@ export type LiveScreen = {
   elementResult(name: string, partName?: string): ElementResult | undefined;
   matchOptions(name: string, partName?: string): MatchOptions;
   actionStrategies?(): ActionStrategies | undefined;
+  getAllByText?(value: string, options?: { preservePunctuation?: boolean }): ReturnType<import('./strategies.js').SelectOptionContext['findText']>;
   markDirty(): void;
   ensureFresh(): Promise<void>;
   paintOverlay(result: ElementResult, label?: string): Promise<void>;
@@ -541,16 +542,34 @@ export class ScreenElement {
     });
   }
 
-  async selectOption(value: string, options?: { timeout?: number }): Promise<void> {
+  async selectOption(value: string, options?: { timeout?: number; strategy?: SelectOptionStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').selectOption(${JSON.stringify(value)})`, async () => {
+      if (!this.page) throw new Error('Page not provided. Cannot select option.');
+      const page = this.page;
+      const strategy = options?.strategy ?? getSelectOptionStrategy(page, this.live?.actionStrategies?.());
       await this.ensureLocated(options?.timeout);
-      await this.withOverlay(async () => {
-        await this.clickRect(this.result.ocrLocation ?? this.result.location);
-        if (!this.page) throw new Error('Page not provided. Cannot select option.');
-        await this.page.keyboard.type(value);
-        await this.page.keyboard.press('Enter');
+      const rect = this.result.ocrLocation ?? this.result.location;
+      if (strategy) {
+        const match = this.resolvedMatch();
+        if (match.ocrSource !== 'live' || match.read === 'clipboard' || !this.result.ocrLocation) {
+          throw new Error(`Element "${this.label}" needs a bounded live OCR value region for verified selection.`);
+        }
+      }
+      try {
+        await (strategy ?? Strategies.SelectOption.keyboard()).select({
+          page,
+          rect,
+          value,
+          open: async () => { await this.withOverlay(() => this.clickRect(rect)); },
+          findText: query => {
+            if (!this.live?.getAllByText) throw new Error('Visual menu selection requires a live screen.');
+            return this.live.getAllByText(query, { preservePunctuation: true });
+          },
+        });
+      } finally {
         this.live?.markDirty();
-      });
+      }
+      if (strategy) await this.toHaveValue(value, options?.timeout === undefined ? undefined : { timeout: options.timeout });
     });
   }
 

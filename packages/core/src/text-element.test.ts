@@ -19,6 +19,13 @@ function match(text: string, conf = 0.9): TextMatch {
 // ---------------------------------------------------------------------------
 
 describe('findAllMatches — string', () => {
+  it('distinguishes punctuation in option labels without changing ordinary text lookup', () => {
+    const words = [word('A-B', 0, 0), word('AB', 0, 30)];
+    expect(findAllMatches(words, 'a-b')).toHaveLength(2);
+    expect(findAllMatches(words, 'a-b', { preservePunctuation: true }).map(hit => hit.text)).toEqual(['A-B']);
+    expect(findAllMatches(words, 'AB', { preservePunctuation: true }).map(hit => hit.text)).toEqual(['AB']);
+  });
+
   it('matches a single word', () => {
     const words = [word('Hello', 0, 0), word('World', 60, 0)];
     const hits = findAllMatches(words, 'Hello');

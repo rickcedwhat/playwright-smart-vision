@@ -84,7 +84,7 @@ export interface TextMatch {
  * For string queries, tries every consecutive window of N words (N = word count of query).
  * For regex queries, tries every window of 1–4 words.
  */
-export function findAllMatches(words: WordBox[], query: TextQuery): TextMatch[] {
+export function findAllMatches(words: WordBox[], query: TextQuery, options?: { preservePunctuation?: boolean }): TextMatch[] {
   const lines = groupIntoLines(words);
   const matches: TextMatch[] = [];
 
@@ -97,7 +97,10 @@ export function findAllMatches(words: WordBox[], query: TextQuery): TextMatch[] 
       for (let i = 0; i <= line.length - n; i++) {
         const window = line.slice(i, i + n);
         const rawPhrase = window.map((w) => w.text).join(' ');
-        if (phraseMatches(rawPhrase, query)) {
+        const matchesQuery = options?.preservePunctuation && typeof query === 'string'
+          ? rawPhrase.toLowerCase() === query.trim().replace(/\s+/g, ' ').toLowerCase()
+          : phraseMatches(rawPhrase, query);
+        if (matchesQuery) {
           matches.push({
             location: unionRect(window),
             confidence: avgConfidence(window),

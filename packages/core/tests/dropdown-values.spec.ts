@@ -7,6 +7,7 @@ import { addScreenHandler } from '../src/screen-handler.js';
 import { ensureOcrRuntime } from '../src/screen.js';
 import { getOCRUtil, cleanupOCR } from '../src/utils/ocr.js';
 import { FieldExtractor } from '../src/field-extractor.js';
+import { Strategies } from '../src/strategies.js';
 import { ScreenResult } from '../src/screen-result.js';
 import { ValueReadConfigurationError, ElementType, type ElementConfig } from '../src/types.js';
 
@@ -43,6 +44,28 @@ test('live value reads defaults and changed selections, rejecting other labels a
     const field = result.element('contactMethod');
     await field.toHaveValue('email'); // Identical to reference: must not read an empty diff.
     await expect(field.toHaveValue('phone',{timeout:0})).rejects.toThrow(/Actual: "email"/);
+    // Menu pixels are visible in this fixture. Initially ignore clicks to exercise
+    // verification of the selected value after a successful visual option lookup.
+    const strategy = Strategies.SelectOption.visualMenu({ x: -15, y: 45, width: 165, height: 35 });
+    await expect(field.selectOption('phone', { strategy, timeout: 0 })).rejects.toThrow(/Actual: "email"/);
+    await page.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      canvas.addEventListener('click', event => {
+        const ctx = canvas.getContext('2d')!;
+        ctx.font = '16px Arial';
+        const phoneLeft = 64 + ctx.measureText('email   ').width;
+        const phoneRight = phoneLeft + ctx.measureText('phone').width;
+        if (event.offsetX < phoneLeft || event.offsetX > phoneRight ||
+            event.offsetY < 174 || event.offsetY > 194) return;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(74, 122, 130, 22);
+        ctx.fillStyle = '#111';
+        ctx.font = '16px Arial';
+        ctx.fillText('phone', 75, 139);
+      });
+    });
+    await field.selectOption('phone', { strategy });
+    await field.toHaveValue('phone');
     await draw(page,'phone',180,120); // External change + translated window, same ScreenResult cache.
     await field.toHaveValue('phone');
     await draw(page,'email',220,180,true);

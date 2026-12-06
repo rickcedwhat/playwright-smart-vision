@@ -49,3 +49,15 @@ Selected/default values need an authored `ocrSource: "live"` and bounded `ocrRec
 For stateful controls, assert the observed transition: disabled → enabled → loading → disabled is different from proving persistence. Prefer `check()`/`uncheck()` plus state assertions where the authored checkbox is readable. Use authored variants for legitimate appearances, not to accept an unconfirmed defect.
 
 Keep required observations, optional checks and exclusions explicit. A green run or a coverage manifest is not proof of coverage. Challenge important assertions in separate diagnostic copies with an incorrect input/state while retaining the expected assertion; confirm failure at that assertion. Preserve original outputs. Ask the user about unknown product intent; an unanswered question is not approval.
+
+For a mouse-driven dropdown with a known menu region, use
+`selectOption(value, { strategy: Strategies.SelectOption.visualMenu(region) })`.
+The rectangle is relative to the top left of the required live OCR value region. Include the menu rows and exclude
+the control itself and unrelated labels. The recipe opens the control, clicks
+only a unique text match inside the region on the first capture, and verifies the actual selected
+value. Explicit recipes require a bounded live OCR value region and do not
+use clipboard reads for verification.
+Use `Strategies.SelectOption.keyboard()` for controls that support typing and
+Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
+a recipe per fixture, or use a screen or call override. Omitting a recipe
+retains the legacy unverified keyboard behavior.
