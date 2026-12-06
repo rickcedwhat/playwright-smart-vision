@@ -150,6 +150,7 @@ export class TextElement {
     private screenName?: string,
     private unhover?: boolean,
     private actions?: ActionStrategies,
+    private scopedMatches?: () => Promise<TextMatch[]>,
   ) {}
 
   /** The bounding rect of the matched text in screen coordinates. */
@@ -166,6 +167,11 @@ export class TextElement {
   async click(options?: { strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`getByText(${formatQuery(this.query)}).click()`, async () => {
       if (!this.page) throw new Error('click() requires a live page');
+      if (this.scopedMatches) {
+        const current = (await this.scopedMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
+        if (!current) throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible.`);
+        this.match = current;
+      }
       const { x, y } = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(this.match.location);
       await this.page.mouse.click(x, y);
     });
@@ -215,6 +221,11 @@ export class TextElement {
         if (!ok) return `Expected text ${formatQuery(expected)}, got "${actual}"`;
         return undefined;
       };
+      if (this.scopedMatches) {
+        const found = (await this.scopedMatches())[0];
+        if (!found) throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible.`);
+        this.match = found;
+      }
       const first = check();
       if (first === undefined) return;
       if (!this.page || !this.shotDir) throw new Error(first);
@@ -222,8 +233,7 @@ export class TextElement {
       let lastErr = first;
       while (Date.now() < deadline) {
         await new Promise<void>((r) => setTimeout(r, 150));
-        const { words } = await extractWords(this.page!, this.shotDir!, this.screenName ?? 'screen', this.unhover);
-        const found = findAllMatches(words, this.query);
+        const found = await this.currentMatches();
         if (found[0]) this.match = found[0];
         const next = check();
         if (next === undefined) return;
@@ -241,19 +251,24 @@ export class TextElement {
     return this.toBeVisible(options);
   }
 
+  private async currentMatches(): Promise<TextMatch[]> {
+    if (this.scopedMatches) return this.scopedMatches();
+    const { words } = await extractWords(this.page!, this.shotDir!, this.screenName ?? 'screen', this.unhover);
+    return findAllMatches(words, this.query);
+  }
+
   private async pollUntil(wantVisible: boolean, timeout: number): Promise<void> {
     if (!this.page || !this.shotDir) {
       throw new Error('pollUntil requires a live page');
     }
     const deadline = Date.now() + timeout;
-    let lastConf = this.match.confidence;
+    let lastConf = this.scopedMatches ? 0 : this.match.confidence;
     const already = (wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE);
-    if (already) return;
-    while (Date.now() < deadline) {
-      await new Promise<void>((r) => setTimeout(r, 150));
+    if (!this.scopedMatches && already) return;
+    if (!this.scopedMatches) await new Promise<void>((r) => setTimeout(r, Math.min(150, timeout)));
+    do {
       try {
-        const { words } = await extractWords(this.page, this.shotDir, this.screenName ?? 'screen', this.unhover);
-        const found = findAllMatches(words, this.query);
+        const found = await this.currentMatches();
         lastConf = found[0]?.confidence ?? 0;
         if (found[0]) this.match = found[0];
         const met = wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE;
@@ -261,7 +276,9 @@ export class TextElement {
       } catch {
         // navigation / partial screenshot
       }
-    }
+      if (Date.now() >= deadline) break;
+      await new Promise<void>((r) => setTimeout(r, 150));
+    } while (true);
     const state = wantVisible ? 'visible' : 'hidden';
     throw new Error(
       `Text ${formatQuery(this.query)} not ${state} within ${timeout}ms (confidence: ${lastConf.toFixed(3)})`,

@@ -61,3 +61,10 @@ Use `Strategies.SelectOption.keyboard()` for controls that support typing and
 Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe
 retains the legacy unverified keyboard behavior.
+
+Use `screen.within({ anchor, rect })` when the same text appears in different
+areas. The rectangle is relative to the named template's top-left corner, and
+the anchor is located on each OCR capture. For a fixed viewport use
+`screen.within(rect)`. The scope supports `getByText`, `getAllByText`, and
+`toContainText`. Choose bounds that fully contain the words and exclude
+neighboring UI. Scoped text clicks recheck the text inside the current region.
