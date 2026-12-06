@@ -21,6 +21,16 @@
         "y": 6,
         "width": 112,
         "height": 23
+      },
+      "authoring": {
+        "layout": "{\"width\":124,\"height\":35,\"fields\":[{\"x\":4,\"y\":4,\"width\":116,\"height\":27}],\"labels\":[{\"x\":12,\"y\":13,\"width\":85,\"height\":13}],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 6,
+          "y": 6,
+          "width": 112,
+          "height": 23
+        }
       }
     },
     {
@@ -39,6 +49,16 @@
         "y": 2,
         "width": 22,
         "height": 22
+      },
+      "authoring": {
+        "layout": "{\"width\":26,\"height\":26,\"fields\":[{\"x\":0,\"y\":0,\"width\":26,\"height\":26}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 22,
+          "height": 22
+        }
       }
     },
     {
@@ -57,6 +77,16 @@
         "y": 2,
         "width": 22,
         "height": 22
+      },
+      "authoring": {
+        "layout": "{\"width\":26,\"height\":26,\"fields\":[{\"x\":0,\"y\":0,\"width\":26,\"height\":26}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 22,
+          "height": 22
+        }
       }
     },
     {
@@ -75,6 +105,16 @@
         "y": 2,
         "width": 22,
         "height": 22
+      },
+      "authoring": {
+        "layout": "{\"width\":26,\"height\":26,\"fields\":[{\"x\":0,\"y\":0,\"width\":26,\"height\":26}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 22,
+          "height": 22
+        }
       }
     },
     {
@@ -93,6 +133,16 @@
         "y": 2,
         "width": 299,
         "height": 29
+      },
+      "authoring": {
+        "layout": "{\"width\":303,\"height\":33,\"fields\":[{\"x\":0,\"y\":0,\"width\":303,\"height\":33}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 299,
+          "height": 29
+        }
       }
     },
     {
@@ -111,6 +161,16 @@
         "y": 2,
         "width": 147,
         "height": 27
+      },
+      "authoring": {
+        "layout": "{\"width\":151,\"height\":31,\"fields\":[{\"x\":0,\"y\":0,\"width\":151,\"height\":31}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 147,
+          "height": 27
+        }
       }
     },
     {
@@ -123,7 +183,11 @@
       "height": 41,
       "boxIds": [
         5
-      ]
+      ],
+      "authoring": {
+        "layout": "{\"width\":161,\"height\":41,\"fields\":[{\"x\":0,\"y\":0,\"width\":161,\"height\":41}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": []
+      }
     },
     {
       "name": "johnEmail",
@@ -141,6 +205,16 @@
         "y": 2,
         "width": 112,
         "height": 11
+      },
+      "authoring": {
+        "layout": "{\"width\":116,\"height\":15,\"fields\":[{\"x\":0,\"y\":0,\"width\":116,\"height\":15}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 112,
+          "height": 11
+        }
       }
     },
     {
@@ -159,6 +233,16 @@
         "y": 2,
         "width": 21,
         "height": 8
+      },
+      "authoring": {
+        "layout": "{\"width\":25,\"height\":12,\"fields\":[{\"x\":0,\"y\":0,\"width\":25,\"height\":12}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 21,
+          "height": 8
+        }
       }
     },
     {
@@ -177,6 +261,16 @@
         "y": 2,
         "width": 112,
         "height": 11
+      },
+      "authoring": {
+        "layout": "{\"width\":116,\"height\":15,\"fields\":[{\"x\":0,\"y\":0,\"width\":116,\"height\":15}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 112,
+          "height": 11
+        }
       }
     },
     {
@@ -195,6 +289,16 @@
         "y": 2,
         "width": 77,
         "height": 8
+      },
+      "authoring": {
+        "layout": "{\"width\":81,\"height\":12,\"fields\":[{\"x\":0,\"y\":0,\"width\":81,\"height\":12}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 77,
+          "height": 8
+        }
       }
     },
     {
@@ -213,6 +317,16 @@
         "y": 2,
         "width": 108,
         "height": 11
+      },
+      "authoring": {
+        "layout": "{\"width\":112,\"height\":15,\"fields\":[{\"x\":0,\"y\":0,\"width\":112,\"height\":15}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 108,
+          "height": 11
+        }
       }
     }
   ]
