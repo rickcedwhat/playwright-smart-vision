@@ -4,7 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { identifyScreen } from '../dist/author/index.js';
+import { identifyScreen, probeElement } from '../dist/author/index.js';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 
 function pattern(seed) {
@@ -83,6 +83,44 @@ test('requires multiple distinct templates with a consistent translation', { tim
     assert.equal(externalDefinition.candidates.length, 0);
     assert.match(externalDefinition.unreadableScreens[0]?.error, /escapes its screen directory/);
 
+  } finally {
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
+
+test('probes one target and distinguishes a repeated appearance from a variant at one location', { timeout: 30_000 }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-probe-'));
+  const storageRoot = path.join(temp, 'screens');
+  const dir = path.join(storageRoot, 'inventory');
+  const screenshot = path.join(temp, 'current.png');
+  const sku = pattern(991);
+  const capture = async (count) => {
+    const frame = new PNG({ width: 100, height: 100 });
+    if (count > 0) PNG.bitblt(sku, frame, 0, 0, 18, 18, 55, 40);
+    if (count > 1) PNG.bitblt(sku, frame, 0, 0, 18, 18, 12, 15);
+    await fs.writeFile(screenshot, PNG.sync.write(frame));
+  };
+  const options = { storageRoot, screenshot, screen: 'inventory', element: 'skuHeader' };
+  try {
+    await fs.mkdir(path.join(dir, 'templates'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'templates', 'sku.png'), PNG.sync.write(sku));
+    await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ elements: [{
+      x: 4, y: 5, width: 18, height: 18, name: 'skuHeader',
+      variants: { default: { filename: 'sku.png' }, sameAppearance: { filename: 'sku.png' } },
+    }] }));
+    await capture(1);
+    const moved = await probeElement(options);
+    assert.equal(moved.status, 'likely match');
+    assert.equal(moved.candidates[0]?.variant, 'default');
+    assert.deepEqual(moved.candidates[0]?.bounds, { x: 55, y: 40, width: 18, height: 18 });
+    await capture(2);
+    const duplicated = await probeElement(options);
+    assert.equal(duplicated.status, 'ambiguous');
+    assert.deepEqual(duplicated.candidates.map(match => match.bounds.x).sort((a, b) => a - b), [12, 55]);
+    await capture(0);
+    assert.equal((await probeElement(options)).status, 'insufficient evidence');
+    await assert.rejects(() => probeElement({ ...options, element: 'missing' }), /Expected one target/);
+    await assert.rejects(() => probeElement({ ...options, screen: '..' }), /single authored screen/);
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }

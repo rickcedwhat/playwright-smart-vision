@@ -1,0 +1,176 @@
+[
+  {
+    "name": "moved",
+    "seed": 0.25,
+    "file": "moved-0.25.png",
+    "screen": "inventory",
+    "element": "skuHeader",
+    "status": "likely match",
+    "candidates": [
+      {
+        "bounds": {
+          "x": 106,
+          "y": 220,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.9591226577758789
+      },
+      {
+        "bounds": {
+          "x": 672,
+          "y": 157,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.5419830679893494
+      }
+    ],
+    "errors": []
+  },
+  {
+    "name": "lookalike",
+    "seed": 0.25,
+    "file": "lookalike-0.25.png",
+    "screen": "inventory",
+    "element": "skuHeader",
+    "status": "ambiguous",
+    "candidates": [
+      {
+        "bounds": {
+          "x": 25,
+          "y": 30,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.9591211080551147
+      },
+      {
+        "bounds": {
+          "x": 106,
+          "y": 220,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.9591211080551147
+      }
+    ],
+    "errors": []
+  },
+  {
+    "name": "obscured",
+    "seed": 0.25,
+    "file": "obscured-0.25.png",
+    "screen": "inventory",
+    "element": "skuHeader",
+    "status": "insufficient evidence",
+    "candidates": [
+      {
+        "bounds": {
+          "x": 672,
+          "y": 157,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.5419830679893494
+      },
+      {
+        "bounds": {
+          "x": 281,
+          "y": 330,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.534589409828186
+      }
+    ],
+    "errors": []
+  },
+  {
+    "name": "moved",
+    "seed": 0.75,
+    "file": "moved-0.75.png",
+    "screen": "inventory",
+    "element": "skuHeader",
+    "status": "likely match",
+    "candidates": [
+      {
+        "bounds": {
+          "x": 226,
+          "y": 315,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.9591203331947327
+      },
+      {
+        "bounds": {
+          "x": 792,
+          "y": 252,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.541983425617218
+      }
+    ],
+    "errors": []
+  },
+  {
+    "name": "lookalike",
+    "seed": 0.75,
+    "file": "lookalike-0.75.png",
+    "screen": "inventory",
+    "element": "skuHeader",
+    "status": "ambiguous",
+    "candidates": [
+      {
+        "bounds": {
+          "x": 25,
+          "y": 30,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.9591211080551147
+      },
+      {
+        "bounds": {
+          "x": 226,
+          "y": 315,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.9591203331947327
+      }
+    ],
+    "errors": []
+  },
+  {
+    "name": "obscured",
+    "seed": 0.75,
+    "file": "obscured-0.75.png",
+    "screen": "inventory",
+    "element": "skuHeader",
+    "status": "insufficient evidence",
+    "candidates": [
+      {
+        "bounds": {
+          "x": 792,
+          "y": 252,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.541983425617218
+      },
+      {
+        "bounds": {
+          "x": 401,
+          "y": 425,
+          "width": 40,
+          "height": 20
+        },
+        "confidence": 0.5345885157585144
+      }
+    ],
+    "errors": []
+  }
+]

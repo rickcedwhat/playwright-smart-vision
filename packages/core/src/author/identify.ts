@@ -1,11 +1,9 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ensureCvReady, VisionUtil } from '../utils/vision.js';
 import type { Rect } from '../types.js';
 
-type Template = { image: Buffer; identity: string; variant?: string };
-type Target = { name: string; reference: Rect; templates: Template[]; errors: string[] };
+import { digest, readLibraryFile, readScreenIndex, readTarget, type Target } from './screen-evidence.js';
 type Candidate = { name: string; targets: Target[]; exactReference: boolean };
 
 export interface ScreenTargetEvidence {
@@ -34,49 +32,15 @@ export interface ScreenIdentification {
 
 const certificateThreshold = 0.8;
 const layoutTolerance = 12;
-const digest = (image: Buffer) => createHash('sha256').update(image).digest('hex');
-
-function targetRect(value: Rect): boolean {
-  return [value.x, value.y, value.width, value.height].every(Number.isFinite) &&
-    value.width > 0 && value.height > 0 && value.x >= 0 && value.y >= 0;
-}
-
-async function readLibraryFile(directory: string, filename: string): Promise<Buffer> {
-  const file = await fs.realpath(path.resolve(directory, filename));
-  if (!file.startsWith(directory + path.sep)) throw new Error('Asset escapes its screen directory');
-  if (!(await fs.stat(file)).isFile()) throw new Error('Asset must be a regular file');
-  return fs.readFile(file);
-}
 
 async function readCandidate(directory: string, name: string, screenshotHash: string): Promise<Candidate> {
-  const index = JSON.parse((await readLibraryFile(directory, 'index.json')).toString('utf8'));
-  if (!Array.isArray(index.elements)) throw new Error('Missing elements array in index.json');
+  const rows = await readScreenIndex(directory);
   const expected = await readLibraryFile(directory, 'blank.png').catch(error => {
     if (error.code === 'ENOENT') return undefined;
     throw error;
   });
   const targets: Target[] = [];
-  const templateRoot = path.join(directory, 'templates');
-  for (const row of index.elements) {
-    if (!row || typeof row.name !== 'string' || !targetRect(row)) throw new Error('Invalid target name or reference bounds');
-    const target: Target = { name: row.name, reference: row, templates: [], errors: [] };
-    const files: Array<{ filename: unknown; variant?: string }> = [
-      ...(row.filename ? [{ filename: row.filename }] : []),
-      ...Object.entries(row.variants ?? {}).map(([variant, value]) => ({
-        variant, filename: (value as { filename?: string } | null)?.filename,
-      })),
-    ];
-    for (const { filename, variant } of files) {
-      try {
-        if (typeof filename !== 'string') throw new Error('Missing template filename');
-        const image = await readLibraryFile(templateRoot, filename);
-        target.templates.push({ image, identity: digest(image), ...(variant !== undefined && { variant }) });
-      } catch (error) {
-        target.errors.push(error instanceof Error ? error.message : String(error));
-      }
-    }
-    targets.push(target);
-  }
+  for (const row of rows) targets.push(await readTarget(directory, row));
   return { name, targets, exactReference: Boolean(expected && digest(expected) === screenshotHash) };
 }
 
