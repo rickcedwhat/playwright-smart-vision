@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
-import { TextElement, findAllMatches, extractWords, type TextQuery, type TextElementOptions } from './text-element.js';
+import { TextElement, findAllMatches, extractWords, type TextQuery, type TextElementOptions, type TextMatch, type WordBox } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
@@ -30,6 +30,14 @@ export type ScreenExtractor = {
     emptyFields: number;
   }>;
 };
+
+type TextMatchOptions = { preservePunctuation?: boolean };
+
+export interface ScopedTextLookup {
+  getByText(query: TextQuery, options?: TextElementOptions): Promise<TextElement>;
+  getAllByText(query: TextQuery, options?: TextMatchOptions): Promise<TextElement[]>;
+  toContainText(query: TextQuery, options?: TextElementOptions): Promise<void>;
+}
 
 type CapturedFrame = { sequence: number; revision: number };
 
@@ -351,23 +359,27 @@ export class ScreenResult {
     this.locationOverrides.set(located.name, { result: { ...located, parts }, frame });
   }
 
-  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>): Promise<T> {
+  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, recaptureAfterHandlers = false): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
     const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
-    try { await this.captureLive(shot); return await read(shot, frame); }
+    try { await this.captureLive(shot, recaptureAfterHandlers); return await read(shot, frame); }
     finally {
       if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
       fs.rmSync(shot, {force:true});
     }
   }
 
-  private async captureLive(shot: string): Promise<void> {
+  private async captureLive(shot: string, recaptureAfterHandlers: boolean): Promise<void> {
     await unhoverBeforeCapture(this.page!, this.host?.unhover);
     await this.page!.screenshot({ path: shot, timeout: 2_000 });
-    if (this.host) await runHandlers(shot, this.host, this.page!);
+    const handled = this.host && await runHandlers(shot, this.host, this.page!);
+    if (handled && recaptureAfterHandlers) {
+      await unhoverBeforeCapture(this.page!, this.host?.unhover);
+      await this.page!.screenshot({ path: shot, timeout: 2_000 });
+    }
   }
 
   private async loadExtracted(shot: string, frame: CapturedFrame): Promise<void> {
@@ -403,11 +415,40 @@ export class ScreenResult {
   // Text locators
   // ---------------------------------------------------------------------------
 
-  private async captureWords(): Promise<{ words: import('./text-element.js').WordBox[] }> {
-    if (!this.host || !this.page) {
+  /** Search below the bottom edge of a named visual landmark on each capture. */
+  below(name: string): ScopedTextLookup {
+    if (!this.host || !this.page) throw new Error('below requires ScreenResult.bind(page, ...)');
+    const resolved = this.host.screen.elementConfigs.find(config => config.name === name);
+    if (!resolved) throw new Error(`Unknown text scope anchor "${name}".`);
+    if (!resolved.templatePath) throw new Error(`Text scope anchor "${name}" requires a base template.`);
+    return {
+      getByText: (query, options) => this.findText(query, options, resolved),
+      getAllByText: (query, options) => this.findAllText(query, options, resolved),
+      toContainText: (query, options) => this.assertContainsText(query, options, resolved),
+    };
+  }
+
+  private async captureWords(scope?: ElementConfig): Promise<{ words: WordBox[] }> {
+    const host = this.host;
+    if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
-    return extractWords(this.page, this.host.shotDir, this.host.screen.name, this.host.unhover);
+    if (!scope) return extractWords(this.page, host.shotDir, host.screen.name, host.unhover);
+    return this.withLiveShot(async shot => {
+      const found = await host.extractor.locateOnScreenshot(shot, scope);
+      const { y, height, width } = found.location;
+      if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE || ![y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+        throw new Error(`Text scope anchor "${scope.name}" is not visible.`);
+      }
+      const words = await (await getOCRUtil()).extractPageWords(await fs.promises.readFile(shot));
+      return { words: words.filter(word => word.y >= y + height) };
+    }, true);
+  }
+
+  private textElement(match: TextMatch, query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions, index = 0): TextElement {
+    return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
+      this.host?.unhover, this.host?.actions,
+      scope ? async () => findAllMatches((await this.captureWords(scope)).words, query, options).slice(index, index + 1) : undefined);
   }
 
   /**
@@ -420,34 +461,32 @@ export class ScreenResult {
    * @param options.timeout - How long to wait for the text to appear (ms). Default 15 000.
    */
   async getByText(query: TextQuery, options?: TextElementOptions): Promise<TextElement> {
-    return ocrStep(`screen.getByText(${String(query)})`, async () => {
+    return this.findText(query, options);
+  }
+
+  private async findText(query: TextQuery, options?: TextElementOptions, scope?: ElementConfig): Promise<TextElement> {
+    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getByText(${String(query)})`, async () => {
       if (!this.host || !this.page) {
         throw new Error('getByText requires ScreenResult.bind(page, ...)');
       }
       const timeout = options?.timeout ?? 15_000;
       const deadline = Date.now() + timeout;
+      let lastError: unknown;
       while (true) {
         try {
-          const { words: w } = await this.captureWords();
+          const { words: w } = await this.captureWords(scope);
+          lastError = undefined;
           const matches = findAllMatches(w, query);
           if (matches[0]) {
-            return new TextElement(
-              matches[0],
-              query,
-              this.page,
-              this.host.shotDir,
-              this.host.screen.name,
-              this.host.unhover,
-              this.host.actions,
-            );
+            return this.textElement(matches[0], query, scope);
           }
-        } catch {
-          // transient screenshot error (navigation, partial load) — retry
+        } catch (error) {
+          lastError = error;
         }
         if (Date.now() >= deadline) break;
         await new Promise<void>((r) => setTimeout(r, 150));
       }
-      throw new Error(`Text ${String(query)} not found within ${timeout}ms`);
+      throw new Error(`Text ${String(query)} not found within ${timeout}ms`, { cause: lastError });
     });
   }
 
@@ -456,19 +495,14 @@ export class ScreenResult {
    * Returns immediately with whatever matches are currently visible — no implicit wait.
    * Use for list rows, repeated badges, or any case where multiple matches are expected.
    */
-  async getAllByText(query: TextQuery, options?: { preservePunctuation?: boolean }): Promise<TextElement[]> {
-    return ocrStep(`screen.getAllByText(${String(query)})`, async () => {
-      const { words } = await this.captureWords();
-      const matches = findAllMatches(words, query, options);
-      return matches.map((m) => new TextElement(
-        m,
-        query,
-        this.page,
-        this.host?.shotDir,
-        this.host?.screen.name,
-        this.host?.unhover,
-        this.host?.actions,
-      ));
+  async getAllByText(query: TextQuery, options?: TextMatchOptions): Promise<TextElement[]> {
+    return this.findAllText(query, options);
+  }
+
+  private async findAllText(query: TextQuery, options?: TextMatchOptions, scope?: ElementConfig): Promise<TextElement[]> {
+    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getAllByText(${String(query)})`, async () => {
+      const { words } = await this.captureWords(scope);
+      return findAllMatches(words, query, options).map((match, index) => this.textElement(match, query, scope, options, index));
     });
   }
 
@@ -480,12 +514,16 @@ export class ScreenResult {
    * @param options.timeout - How long to poll (ms). Default: expectTimeout().
    */
   async toContainText(query: TextQuery, options?: TextElementOptions): Promise<void> {
-    return ocrStep(`screen.toContainText(${String(query)})`, async () => {
+    return this.assertContainsText(query, options);
+  }
+
+  private async assertContainsText(query: TextQuery, options?: TextElementOptions, scope?: ElementConfig): Promise<void> {
+    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.toContainText(${String(query)})`, async () => {
       const timeout = options?.timeout ?? expectTimeout();
       const deadline = Date.now() + timeout;
       while (true) {
         try {
-          const { words } = await this.captureWords();
+          const { words } = await this.captureWords(scope);
           if (findAllMatches(words, query).some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
         } catch {
           // transient screenshot error (navigation, partial load) — retry

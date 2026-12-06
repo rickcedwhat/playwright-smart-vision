@@ -61,3 +61,11 @@ Use `Strategies.SelectOption.keyboard()` for controls that support typing and
 Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe
 retains the legacy unverified keyboard behavior.
+
+Use `screen.below('skuHeader')` when the same text occurs in a search field
+and in results below a stable header. Author the header as a named visual
+target. The scope supports `getByText`, `getAllByText`, and `toContainText`.
+Each capture locates the header and includes only whole OCR words below its
+bottom edge. A missing header is an error, including for `getAllByText`.
+Scoped text clicks recheck the same match order and text in the current
+scope. Re-query if the list has changed.
