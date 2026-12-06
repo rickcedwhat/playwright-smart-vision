@@ -130,3 +130,37 @@ node benchmarks/negative-controls.mjs grade <control-trial>
 ```
 
 Preparation rejects mismatching library/recording/app/contract identities, reserves a new destination and preserves the source fingerprint. It records exact mutations, pre/post hashes, source trial and diagnostic mode; task and dependency-lock hashes are refreshed. Every control gets independent canonical checks and three Playwright runs. Grading accepts only three explicit failures containing the intended mismatch, with valid regenerable assets; green wrong-state runs, timeouts, missing reports and unrelated failures do not qualify. Inspect the complete error reports as well. Diagnostic executions are not additional authoring attempts or coverage approval. Keep all negative controls and earlier baselines separate.
+
+## CRM maintenance exercise (#147)
+
+Start from the prepared task and collected trial for the full acceptance-contract
+creation exercise. Replay the frozen submission against the original app first.
+Use the same prepared task for each command and a fresh destination each time.
+
+```sh
+node benchmarks/prepare-maintenance.mjs <creation-task> <creation-trial> benchmarks/.prepared/crm-maintenance-baseline baseline
+node benchmarks/prepare-maintenance.mjs <creation-task> <creation-trial> benchmarks/.prepared/crm-maintenance-v2 maintenance
+```
+
+Run the baseline with Harbor's `nop` agent. After independent checks pass, run
+the maintenance task with a fresh authoring agent. Monitor the question files
+and respond with product context. Product context for the intentionally changed
+email is held by the supervisor and supplied when asked. The original
+acceptance contract is authoritative. The exercise reuses the frozen library
+version so a library upgrade cannot account for a visual failure.
+
+To replay the collected maintenance submission, pass its trial directory as the
+second argument and use separate task directories for the `standard`,
+`alternate`, and `regression` modes. Use `nop` for all three. Standard and
+alternate should pass, while regression should fail on the unchanged customer
+email assertion. Inspect the failing assertion, the asset diffs, and the
+author's question and response before accepting the result.
+
+Run `node benchmarks/grade-maintenance.mjs <standard-trial> <alternate-trial> <regression-trial>`
+to check the three independent replays and the specific email mismatch.
+
+The maintenance task seeds one unresolved coverage entry per required
+observation. Update those entries using the maintenance results and run
+`node /app/check-coverage.mjs` before submitting. It uses the independent
+verifier's schema and evidence checks. Valid manifests can record unmet and
+unresolved observations while coverage approval remains pending.
