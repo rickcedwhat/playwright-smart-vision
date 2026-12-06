@@ -8,6 +8,8 @@ description: >-
 
 # Review PSV (playwright-smart-vision)
 
+Use the [maintainer philosophy](../../../PHILOSOPHY.md) when reviewing API design and tradeoffs.
+
 After implementing or before opening/merging a PR in this repo:
 
 1. Run typecheck + relevant unit/e2e tests.
