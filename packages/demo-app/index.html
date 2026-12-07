@@ -30,7 +30,7 @@
     const ctx = canvas.getContext('2d');
     
     // Application state
-    let currentView = 'desktop'; // 'desktop' | 'crm-app' | 'customer-form'
+    let currentView = 'desktop';
     
     // Desktop icons
     const desktopIcons = [
@@ -40,6 +40,148 @@
       { name: 'Files', x: 50, y: 200, width: 80, height: 100, iconType: 'files' },
     ];
     
+    const stratsIcon = { name: 'UI Strats', x: 250, y: 200, width: 80, height: 100, iconType: 'strats' };
+    desktopIcons.push(stratsIcon);
+    const stratsWindow = { x: 110, y: 110, width: 980, height: 542 };
+    const stratsClose = { x: 884, y: 12, width: 72, height: 32 };
+    const stratsBack = { x: 24, y: 12, width: 72, height: 32 };
+    const stratsReset = { x: 782, y: 12, width: 82, height: 32 };
+    const dropdownsTile = { x: 32, y: 142, width: 310, height: 74 };
+    const stratsOptions = ['Email', 'Phone', 'Mail'];
+    const stratsControls = [
+      { title: 'Type to select', hint: 'Type a label and press Enter', mode: 'type', x: 32, y: 142 },
+      { title: 'Arrow keys', hint: 'Use Home, arrows and Enter', mode: 'arrows', x: 510, y: 142 },
+      { title: 'Pointer menu', hint: 'Click a visible option', mode: 'pointer', x: 32, y: 360 },
+      { title: 'Disabled', hint: 'The selected value is read-only', mode: 'disabled', x: 510, y: 360 },
+    ];
+    function resetStrats() {
+      stratsControls.forEach(control => { control.value = stratsOptions[0]; });
+      closeStratsMenu();
+    }
+    let stratsMenu = null;
+    let stratsHighlight = 0;
+    let stratsTyped = '';
+    function closeStratsMenu() {
+      stratsMenu = null;
+      stratsHighlight = 0;
+      stratsTyped = '';
+    }
+    function stratsField({ x, y }) { return { x, y: y + 48, width: 280, height: 36 }; }
+    function stratsOption(control, index) {
+      const field = stratsField(control);
+      return { ...field, y: field.y + field.height + 4 + index * 28, height: 28 };
+    }
+    function renderStrats() {
+      drawDesktop();
+      const { x, y, width, height } = stratsWindow;
+      const dropdowns = currentView === 'strats-dropdowns';
+      ctx.save();
+      ctx.translate(x, y);
+      function block(rect, fill) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      }
+      function text(value, left, top, size = 16, color = '#24374b', bold = false) {
+        ctx.fillStyle = color;
+        ctx.font = `${bold ? 'bold ' : ''}${size}px Arial`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(value, left, top);
+      }
+      function button(rect, title) {
+        block(rect, '#294a6e');
+        text(title, rect.x + 14, rect.y + 16, 15, '#fff');
+      }
+      block({ x: 0, y: 0, width, height }, '#f6f8fb');
+      block({ x: 0, y: 0, width, height: 56 }, '#173454');
+      text(dropdowns ? 'Dropdowns' : 'UI Strats', dropdowns ? 118 : 32, 28, 24, '#fff', true);
+      button(stratsClose, 'Close');
+      if (dropdowns) {
+        button(stratsBack, 'Back');
+        button(stratsReset, 'Reset');
+        text('Contact method', 32, 105, 20, '#24374b', true);
+        for (const control of stratsControls) {
+          const field = stratsField(control);
+          const disabled = control.mode === 'disabled';
+          text(control.title, control.x, control.y, 18, '#24374b', true);
+          text(control.hint, control.x, control.y + 24, 15, '#526477');
+          block(field, '#8ba1b7');
+          block({ x: field.x + 1, y: field.y + 1, width: field.width - 2, height: field.height - 2 }, disabled ? '#e9edf1' : '#fff');
+          text(control.value, field.x + 12, field.y + 18, 18, disabled ? '#56616c' : '#24374b');
+          text('▼', field.x + 250, field.y + 18, 15);
+        }
+        if (stratsMenu) {
+          stratsOptions.forEach((option, index) => {
+            const row = stratsOption(stratsMenu, index);
+            block(row, index === stratsHighlight ? '#cbe5f4' : '#e8eff6');
+            text(option, row.x + 12, row.y + 14);
+          });
+        }
+      } else {
+        text('Choose a component to try its interaction styles.', 32, 104, 18);
+        block(dropdownsTile, '#dce8f4');
+        text('Dropdowns', 50, 168, 20, '#24374b', true);
+        text('Keyboard, pointer and disabled controls', 50, 194, 15);
+      }
+      ctx.restore();
+    }
+    function handleStratsClick(canvasX, canvasY) {
+      const x = canvasX - stratsWindow.x;
+      const y = canvasY - stratsWindow.y;
+      if (containsPoint(stratsClose, x, y)) {
+        currentView = 'desktop';
+        closeStratsMenu();
+      } else if (currentView === 'strats') {
+        if (containsPoint(dropdownsTile, x, y)) {
+          resetStrats();
+          currentView = 'strats-dropdowns';
+        }
+      } else if (containsPoint(stratsBack, x, y)) {
+        closeStratsMenu();
+        currentView = 'strats';
+      } else if (containsPoint(stratsReset, x, y)) {
+        resetStrats();
+      } else {
+        const option = stratsMenu?.mode === 'pointer' && stratsOptions.find((_, index) =>
+          containsPoint(stratsOption(stratsMenu, index), x, y));
+        if (option) {
+          stratsMenu.value = option;
+          closeStratsMenu();
+        } else {
+          const control = stratsControls.find(control => containsPoint(stratsField(control), x, y));
+          const wasOpen = control === stratsMenu;
+          closeStratsMenu();
+          if (control && control.mode !== 'disabled' && !wasOpen) {
+            stratsMenu = control;
+            stratsHighlight = stratsOptions.indexOf(control.value);
+            canvas.focus();
+          }
+        }
+      }
+      render();
+    }
+    function handleStratsKey(event) {
+      if (!stratsMenu) return;
+      const mode = stratsMenu.mode;
+      const key = event.key;
+      if (key === 'Escape') {
+        closeStratsMenu();
+      } else if (mode === 'type' && key.length === 1) {
+        stratsTyped += key.toLowerCase();
+        stratsHighlight = stratsOptions.findIndex(option => option.toLowerCase().startsWith(stratsTyped));
+      } else if (mode === 'arrows' && key === 'Home') {
+        stratsHighlight = 0;
+      } else if (mode === 'arrows' && (key === 'ArrowDown' || key === 'ArrowUp')) {
+        stratsHighlight = Math.max(0, Math.min(stratsOptions.length - 1, stratsHighlight + (key === 'ArrowDown' ? 1 : -1)));
+      } else if (key === 'Enter' && (mode === 'arrows' || (mode === 'type' && stratsTyped))) {
+        if (stratsHighlight >= 0) stratsMenu.value = stratsOptions[stratsHighlight];
+        closeStratsMenu();
+      } else {
+        return;
+      }
+      event.preventDefault();
+      render();
+    }
+
     const inventoryIcon = { name: 'Inventory', x: 150, y: 200, width: 80, height: 100, iconType: 'inventory' };
     desktopIcons.push(inventoryIcon);
     const inventoryWindow = { x: 130, y: 110, width: 940, height: 540 };
@@ -68,7 +210,7 @@
       return { ...inventoryStatus, y: 306 + index * 38 };
     }
 
-    function inventoryContains(rect, x, y) {
+    function containsPoint(rect, x, y) {
       return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
     }
 
@@ -145,26 +287,26 @@
     function handleInventoryClick(canvasX, canvasY) {
       const x = canvasX - inventoryWindow.x;
       const y = canvasY - inventoryWindow.y;
-      inventory.search = inventoryContains(inventorySearch, x, y);
-      if (inventoryContains(inventoryClose, x, y)) {
+      inventory.search = containsPoint(inventorySearch, x, y);
+      if (containsPoint(inventoryClose, x, y)) {
         currentView = 'desktop';
       } else if (inventory.search) {
         canvas.focus();
         inventory.menu = false;
       } else if (inventory.menu) {
-        const status = inventoryStatuses.find((_, index) => inventoryContains(inventoryOption(index), x, y));
+        const status = inventoryStatuses.find((_, index) => containsPoint(inventoryOption(index), x, y));
         if (status) {
           inventory.status = status;
           inventory.notice = '';
         }
         inventory.menu = false;
-      } else if (inventory.selected && inventoryContains(inventoryStatus, x, y)) {
+      } else if (inventory.selected && containsPoint(inventoryStatus, x, y)) {
         inventory.menu = true;
-      } else if (inventory.selected && inventoryContains(inventoryApply, x, y)) {
+      } else if (inventory.selected && containsPoint(inventoryApply, x, y)) {
         inventory.selected.status = inventory.status;
         inventory.notice = 'Status saved';
       } else {
-        const item = inventoryRows().find((_, index) => inventoryContains(inventoryRow(index), x, y));
+        const item = inventoryRows().find((_, index) => containsPoint(inventoryRow(index), x, y));
         if (item) Object.assign(inventory, { selected: item, status: item.status, notice: '' });
       }
       render();
@@ -462,6 +604,8 @@
     function render() {
       if (currentView === 'desktop') {
         drawDesktop();
+      } else if (currentView === 'strats' || currentView === 'strats-dropdowns') {
+        renderStrats();
       } else if (currentView === 'inventory') {
         renderInventory();
       } else if (currentView === 'crm-app') {
@@ -522,6 +666,15 @@
     
     function drawDesktopIcon(type, centerX, centerY) {
       ctx.save();
+      if (type === 'strats') {
+        ctx.fillStyle = '#bedafa';
+        for (const offset of [-12, 0, 12]) {
+          ctx.fillRect(centerX - 20, centerY + offset - 1, 40, 3);
+          ctx.fillRect(centerX + offset - 4, centerY + offset - 4, 8, 9);
+        }
+        ctx.restore();
+        return;
+      }
       if (type === 'inventory') {
         ctx.fillStyle = '#a2ead9';
         ctx.fillRect(centerX - 21, centerY - 17, 42, 34);
@@ -1179,6 +1332,9 @@
       if (currentView === 'desktop') {
         handleDesktopClick(x, y);
         return;
+      } else if (currentView === 'strats' || currentView === 'strats-dropdowns') {
+        handleStratsClick(x, y);
+        return;
       } else if (currentView === 'inventory') {
         handleInventoryClick(x, y);
         return;
@@ -1253,7 +1409,13 @@
     });
     
     function handleDesktopClick(x, y) {
-      if (inventoryContains(inventoryIcon, x, y)) {
+      if (containsPoint(stratsIcon, x, y)) {
+        Object.assign(stratsWindow, randomWindowPosition(stratsWindow.width, stratsWindow.height));
+        currentView = 'strats';
+        render();
+        return;
+      }
+      if (containsPoint(inventoryIcon, x, y)) {
         openInventory();
         return;
       }
@@ -1428,6 +1590,10 @@
     
     // Handle keyboard input on canvas element
     canvas.addEventListener('keydown', (e) => {
+      if (currentView === 'strats-dropdowns') {
+        handleStratsKey(e);
+        return;
+      }
       if (currentView === 'inventory') {
         handleInventoryKey(e);
         return;
@@ -1542,6 +1708,17 @@
           y >= icon.y && y <= icon.y + icon.height
         );
         return overIcon ? 'pointer' : 'default';
+      } else if (currentView === 'strats' || currentView === 'strats-dropdowns') {
+        const left = x - stratsWindow.x;
+        const top = y - stratsWindow.y;
+        const buttons = currentView === 'strats'
+          ? [stratsClose, dropdownsTile]
+          : [stratsClose, stratsBack, stratsReset,
+            ...stratsControls.filter(control => control.mode !== 'disabled').map(stratsField)];
+        if (stratsMenu?.mode === 'pointer') {
+          buttons.push(...stratsOptions.map((_, index) => stratsOption(stratsMenu, index)));
+        }
+        return buttons.some(rect => containsPoint(rect, left, top)) ? 'pointer' : 'default';
       } else if (currentView === 'crm-app') {
         const contentX = crmWindow.x + 10;
         const contentY = crmWindow.y + 40;

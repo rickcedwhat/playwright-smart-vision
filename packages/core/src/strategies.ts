@@ -113,6 +113,23 @@ export const Strategies = {
         },
       };
     },
+    /** Controls where Home highlights the first option and ArrowDown visits each option in order. */
+    arrowKeys(options: readonly string[]): SelectOptionStrategy {
+      const order = [...options];
+      if (!order.length || order.some(option => !option.trim()) || new Set(order).size !== order.length) {
+        throw new Error('arrowKeys requires a nonempty list of unique option labels.');
+      }
+      return {
+        async select({ page, open, value }) {
+          const index = order.indexOf(value);
+          if (index < 0) throw new Error(`Option ${JSON.stringify(value)} is missing from the configured key order.`);
+          await open();
+          await page.keyboard.press('Home');
+          for (let step = 0; step < index; step++) await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('Enter');
+        },
+      };
+    },
     /** Menu bounds relative to the clicked value region's top left. */
     visualMenu(region: Rect): SelectOptionStrategy {
       const { x, y, width, height } = region;
