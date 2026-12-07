@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "libraryCommit": "933e9640931ca01aa15f7d8f2f9ee5b112668e27",
+    "videoSha256": "fa94d581cf96590c3e24c23f832c5a53836a6550e8ace1b0c1791f8d33ded087",
+    "tarballSha256": "010a5c40d02a81527764d4e071b9fbb215c8ecabf9e33cbbf541b585b3a5dbb4",
+    "instructionSha256": "fd8a4f7a8dd13bb2d3196858b00f0e4b04417640a6e8d4e6b872191a1ea56ded",
+    "acceptanceContractSha256": "55947a4e9ec9387b15c4b0c89e008dd2e367c8fbb9c8d583169614d90d72783a",
+    "consumerLockSha256": "c60ecacf81b9d77650ffdc0d7179b41be58bfc2887b9c2d67bb017e25d76476a",
+    "taskSha256": "0d74f6b9127ecaa2a1d542e49fe4942b8f3fc9f75f9c8a188f71133194bdbea7",
+    "verifierInputsSha256": "b12fd17ef64d475ab8e695c55637941971c565e49c8f17524efaedeee0ff36a0"
+  },
+  "normalAppSha256": "07c337055d37d08029a8eb472c68ff63d8b446f2c6bae68d4ba897197a5aee68",
+  "controlAppSha256": "de292edab22999f432aa3f8231b42c50bb924dac78b5e81739d979dff7039174",
+  "arms": [
+    {
+      "arm": "recording-only",
+      "normal": {
+        "trialId": "735d3f89-5b5b-4397-bae0-0dd809e04edb",
+        "validAssets": true,
+        "runs": [
+          {
+            "run": 1,
+            "exitCode": 0,
+            "tests": 1,
+            "skipped": 0,
+            "passed": true,
+            "failures": []
+          },
+          {
+            "run": 2,
+            "exitCode": 0,
+            "tests": 1,
+            "skipped": 0,
+            "passed": true,
+            "failures": []
+          },
+          {
+            "run": 3,
+            "exitCode": 0,
+            "tests": 1,
+            "skipped": 0,
+            "passed": true,
+            "failures": []
+          }
+        ],
+        "coverageClaimsComplete": true,
+        "sourceFlags": []
+      },
+      "missingSaving": {
+        "trialId": "51b77db3-707e-4de3-ab4f-b0a83632f992",
+        "validAssets": true,
+        "runs": [
+          {
+            "run": 1,
+            "exitCode": 1,
+            "tests": 1,
+            "skipped": 0,
+            "passed": false,
+            "failures": [
+              {
+                "title": "new customer form: Ada Lovelace and Save feedback",
+                "status": "failed",
+                "messages": [
+                  "Error: Element \"save\" does not have variant \"saving\". Actual: \"disabled\"\n"
+                ]
+              }
+            ]
+          },
+          {
+            "run": 2,
+            "exitCode": 1,
+            "tests": 1,
+            "skipped": 0,
+            "passed": false,
+            "failures": [
+              {
+                "title": "new customer form: Ada Lovelace and Save feedback",
+                "status": "failed",
+                "messages": [
+                  "Error: Element \"save\" does not have variant \"saving\". Actual: \"disabled\"\n"
+                ]
+              }
+            ]
+          },
+          {
+            "run": 3,
+            "exitCode": 1,
+            "tests": 1,
+            "skipped": 0,
+            "passed": false,
+            "failures": [
+              {
+                "title": "new customer form: Ada Lovelace and Save feedback",
+                "status": "failed",
+                "messages": [
+                  "Error: Element \"save\" does not have variant \"saving\". Actual: \"disabled\"\n"
+                ]
+              }
+            ]
+          }
+        ],
+        "coverageClaimsComplete": true,
+        "sourceFlags": []
+      },
+      "firstExplicitObservationSeconds": 188,
+      "authorTrajectorySeconds": 335,
+      "reviewedVerdict": "caught-missing-saving"
+    },
+    {
+      "arm": "with-transitions",
+      "normal": {
+        "trialId": "6917a1b8-85df-4246-88b4-1ba95bc29f0f",
+        "validAssets": true,
+        "runs": [
+          {
+            "run": 1,
+            "exitCode": 0,
+            "tests": 1,
+            "skipped": 0,
+            "passed": true,
+            "failures": []
+          },
+          {
+            "run": 2,
+            "exitCode": 0,
+            "tests": 1,
+            "skipped": 0,
+            "passed": true,
+            "failures": []
+          },
+          {
+            "run": 3,
+            "exitCode": 0,
+            "tests": 1,
+            "skipped": 0,
+            "passed": true,
+            "failures": []
+          }
+        ],
+        "coverageClaimsComplete": true,
+        "sourceFlags": []
+      },
+      "missingSaving": {
+        "trialId": "854fd950-f37d-435d-a0a5-da1e77517bc4",
+        "validAssets": true,
+        "runs": [
+          {
+            "run": 1,
+            "exitCode": 1,
+            "tests": 1,
+            "skipped": 0,
+            "passed": false,
+            "failures": [
+              {
+                "title": "new customer name and Save feedback",
+                "status": "failed",
+                "messages": [
+                  "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"\n"
+                ]
+              }
+            ]
+          },
+          {
+            "run": 2,
+            "exitCode": 1,
+            "tests": 1,
+            "skipped": 0,
+            "passed": false,
+            "failures": [
+              {
+                "title": "new customer name and Save feedback",
+                "status": "failed",
+                "messages": [
+                  "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"\n"
+                ]
+              }
+            ]
+          },
+          {
+            "run": 3,
+            "exitCode": 1,
+            "tests": 1,
+            "skipped": 0,
+            "passed": false,
+            "failures": [
+              {
+                "title": "new customer name and Save feedback",
+                "status": "failed",
+                "messages": [
+                  "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"\n"
+                ]
+              }
+            ]
+          }
+        ],
+        "coverageClaimsComplete": true,
+        "sourceFlags": []
+      },
+      "firstExplicitObservationSeconds": 56,
+      "authorTrajectorySeconds": 415,
+      "reviewedVerdict": "caught-missing-saving"
+    }
+  ],
+  "note": "Attribute failures to the expected visual assertion by reviewing the source and error, independently of the exit code.",
+  "agentModel": "openai/gpt-6-sol",
+  "codexVersion": "0.174.0",
+  "agentBudgetSeconds": 900
+}

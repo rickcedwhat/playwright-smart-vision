@@ -154,6 +154,36 @@ A decoded-frame gap may hide a state entirely.
 See the [CRM and synthetic-fixture results](results/recording-transitions/README.md)
 for the observed Saving state and short-hold checks.
 
+### Compare fresh CRM agents with and without transition evidence
+
+Prepare the plain installed-guidance task with `prepare-guidance.mjs`, then
+scan its exact CRM recording with `recording/transitions.py`. Pass the resulting
+directory to the pair preparer:
+
+```sh
+node benchmarks/recording/prepare-transition-trial.mjs <plain-task> <new-pair-dir> <scanner-output>
+```
+
+Run both tasks in separate fresh Harbor Codex trials with the same model and
+budget. The focused contract ends at Save and form close. Both arms get the
+same instructions. The only file difference is the unlabeled transition
+evidence under `input/transitions` in one arm.
+
+Prepare a negative control for each collected trial and run the control with
+Harbor `nop`:
+
+```sh
+node benchmarks/recording/prepare-transition-trial.mjs <arm-task> <new-control-dir> <arm-trial> missing
+node benchmarks/recording/grade-transition-trial.mjs <recording-only-trial> <its-control-trial> <with-transitions-trial> <its-control-trial>
+```
+
+The mutation hides the interim button appearance while keeping the original
+save delay and completion. Preserve each submitted suite. Review its source
+and the actual failure before crediting detection. A failing normal run or an
+unrelated control failure leaves detection unverified.
+
+See the [paired-trial comparison](results/crm-transition-agents/README.md).
+
 ## CRM maintenance exercise (#147)
 
 Start from the prepared task and collected trial for the full acceptance-contract
