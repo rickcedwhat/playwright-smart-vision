@@ -21,3 +21,20 @@ it('clicks only a unique match within the menu relative to a translated control'
   await expect(strategy.select(context)).rejects.toThrow(/found 0/);
   expect(option.click).toHaveBeenCalledOnce();
 });
+
+it('navigates a known arrow-key order and rejects unknown values before opening', async () => {
+  const press = vi.fn();
+  const open = vi.fn();
+  const strategy = Strategies.SelectOption.arrowKeys(['Email', 'Phone', 'Mail']);
+  const context = {
+    page: { keyboard: { press } } as unknown as Page,
+    rect: { x: 0, y: 0, width: 100, height: 24 },
+    value: 'Mail', open, findText: vi.fn(),
+  };
+  await expect(strategy.select({ ...context, value: 'Fax' })).rejects.toThrow(/missing from the configured key order/);
+  expect(open).not.toHaveBeenCalled();
+  await strategy.select(context);
+  expect(open).toHaveBeenCalledOnce();
+  expect(press.mock.calls).toEqual([['Home'], ['ArrowDown'], ['ArrowDown'], ['Enter']]);
+  expect(() => Strategies.SelectOption.arrowKeys(['Email', 'Email'])).toThrow(/unique/);
+});

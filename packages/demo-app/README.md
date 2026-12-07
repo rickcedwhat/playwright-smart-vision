@@ -88,3 +88,13 @@ This demo supports testing:
 - Part of [Issue #115](https://github.com/rickcedwhat/playwright-smart-vision/issues/115)
 - Used for E2E tests in `packages/demo-tests`
 - Replaces dependency on external test applications
+
+## UI Strats
+
+Open **UI Strats → Dropdowns** from the desktop. Compare type-to-select,
+arrow-key, pointer-menu, and disabled controls on the same screen. **Reset**
+restores all four values to Email. **Back** returns to the component chooser.
+
+The [dropdown review](review/ui-strats.md) shows the initial and selected values.
+Run the accompanying Playwright example with
+`pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown --grep "UI Strats"`.
