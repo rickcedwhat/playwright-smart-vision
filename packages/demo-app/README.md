@@ -98,3 +98,8 @@ screen. **Reset** restores all values to Email. **Back** returns to the componen
 The [compatibility report](review/ui-strats.md) shows which strategies work on each control.
 Run the accompanying Playwright example with
 `pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown --grep "UI Strats"`.
+
+Open **UI Strats → Checkboxes** to compare a dark checkmark, solid blue fill
+like the CRM checkbox, and a white checkmark on blue. **Reset** clears all
+three. The [checkbox review](review/ui-strats-checkboxes.md) covers the
+CRM reproduction and the visual assertions and actions.
