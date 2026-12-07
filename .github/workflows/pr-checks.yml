@@ -118,7 +118,7 @@ jobs:
       - name: Canvas dropdown value regressions
         if: needs.changes.outputs.core == 'true'
         run: pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown
-      - name: Scoped canvas/native action regressions
+      - name: Canvas action and recorder regressions
         if: needs.changes.outputs.core == 'true'
         run: pnpm --filter @rickcedwhat/playwright-smart-vision test:actions
       - uses: actions/upload-artifact@v4
