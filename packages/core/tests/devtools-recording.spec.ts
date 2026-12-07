@@ -66,9 +66,16 @@ for (const scenario of ['static', 'delayed-redraw'] as const) {
       await page.waitForTimeout(350);
       // Stop immediately after changing the canvas. Later app draws are not
       // used in the video while the last recording frame is being flushed.
-      await draw(page, '#0000ff');
+      await page.evaluate(() => {
+        const canvas = document.querySelector('canvas')!;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = '#0000ff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+    } else {
+      await page.keyboard.press('Escape');
     }
-    await page.keyboard.press('Escape');
     if (scenario === 'delayed-redraw') await draw(page, '#ff0000');
 
     await expect(page.locator('#__ocr-toast')).toContainText('Saved:');
@@ -89,3 +96,49 @@ for (const scenario of ['static', 'delayed-redraw'] as const) {
     expect(Math.abs(video.elapsedMs - metadata.duration)).toBeLessThan(200);
   });
 }
+
+test('canvas recorder keeps the direct stream for default WebGL buffers', async ({ page }, info) => {
+  await fs.mkdir(info.outputPath('screens'), { recursive: true });
+  await page.goto('about:blank');
+  await page.setContent('<canvas width="320" height="180"></canvas>');
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!;
+    const gl = canvas.getContext('webgl');
+    if (!gl || gl.getContextAttributes()?.preserveDrawingBuffer !== false) {
+      throw new Error('Expected a WebGL context with the default drawing buffer behavior');
+    }
+    const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+    // Reading the source outside its render task is undefined. Reject such reads
+    // so this regression is deterministic even on a browser that returns pixels.
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      if (source === canvas) throw new Error('The recorder must not copy the WebGL canvas');
+      return Reflect.apply(drawImage, this, [source, ...args]);
+    } as typeof drawImage;
+  });
+  await configure({ storage: { root: info.outputPath('screens') }, devtools: true, page });
+  await page.locator('#__ocr-fab').hover();
+  await page.locator('#__ocr-fab-record').click();
+  await expect(page.locator('#__ocr-fab')).toHaveClass(/recording/);
+
+  // Each draw happens once in its own render task. The second gives playback
+  // a timestamp interval in which to display the first encoded frame.
+  for (const blue of [0, 1]) {
+    await page.evaluate((blueChannel) => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        const gl = document.querySelector('canvas')!.getContext('webgl')!;
+        gl.clearColor(0, 1 - blueChannel, blueChannel, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        requestAnimationFrame(() => resolve());
+      });
+    }), blue);
+    await page.waitForTimeout(200);
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#__ocr-toast')).toContainText('Saved:');
+
+  const recordings = info.outputPath('recordings');
+  const [directory] = await fs.readdir(recordings);
+  const video = await decode(page, await fs.readFile(path.join(recordings, directory!, 'recording.webm')));
+  expect(video.frames.map(({ color }) => color)).toContain('green');
+  expect(video.last).toBe('blue');
+});

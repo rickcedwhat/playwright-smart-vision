@@ -23,3 +23,7 @@ an immediate stop after the last canvas change. The old recorder produces an
 empty static capture and starts the changing capture at the intermediate
 frame. The updated recorder captures both endpoints and keeps the static
 holds on the timeline.
+
+The paced boundary capture applies to 2D canvases. WebGL uses the browser's
+direct stream, and a separate test decodes frames emitted by a default WebGL
+context. Its output still depends on application redraws.

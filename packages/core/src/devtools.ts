@@ -512,21 +512,33 @@ const FAB_SCRIPT = `(function () {
       recordBtn.disabled = true;
       try {
         const mime = pickRecorderMime();
-        // Capture a private canvas that we paint on our own cadence. A direct
-        // canvas stream can omit stretches where the application never redraws.
-        const surface = document.createElement('canvas');
-        surface.width = canvas.width;
-        surface.height = canvas.height;
-        const context = surface.getContext('2d');
-        context.globalCompositeOperation = 'copy';
-        const copyFrame = () => context.drawImage(canvas, 0, 0, surface.width, surface.height);
-        copyFrame();
-        recordStream = surface.captureStream(30);
-        const track = recordStream.getVideoTracks()[0];
-        paintRecordingFrame = () => {
+        let sourceIs2D = false;
+        try {
+          sourceIs2D = !!canvas.getContext('2d');
+        } catch (error) {
+          // A transferred canvas cannot return a main-thread context.
+          if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error;
+        }
+        if (sourceIs2D) {
+          // Pace a private 2D canvas so static app states stay in the video.
+          const surface = document.createElement('canvas');
+          surface.width = canvas.width;
+          surface.height = canvas.height;
+          const context = surface.getContext('2d');
+          context.globalCompositeOperation = 'copy';
+          const copyFrame = () => context.drawImage(canvas, 0, 0, surface.width, surface.height);
           copyFrame();
-          track.requestFrame?.();
-        };
+          recordStream = surface.captureStream(30);
+          const track = recordStream.getVideoTracks()[0];
+          paintRecordingFrame = () => {
+            copyFrame();
+            track.requestFrame?.();
+          };
+        } else {
+          // Keep the browser's direct stream for WebGL and transferred canvases.
+          // A presented WebGL drawing buffer can already have been cleared.
+          recordStream = canvas.captureStream(30);
+        }
         const chunks = [];
         recordChunks = chunks;
         mediaRecorder = mime
@@ -537,8 +549,10 @@ const FAB_SCRIPT = `(function () {
         };
         mediaRecorder.start(250);
         recordStartedAt = performance.now();
-        paintRecordingFrame();
-        recordTimer = setInterval(paintRecordingFrame, recordFrameMs);
+        if (paintRecordingFrame) {
+          paintRecordingFrame();
+          recordTimer = setInterval(paintRecordingFrame, recordFrameMs);
+        }
         await window.__ocrRecordStart();
       } catch (err) {
         if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
@@ -560,10 +574,11 @@ const FAB_SCRIPT = `(function () {
       const duration = Math.round(performance.now() - recordStartedAt);
       try {
         clearInterval(recordTimer);
-        paintRecordingFrame();
-        // Give the final paint time to reach the stream before asking the
-        // recorder to flush. Freeze the surface at the user's stop action.
-        await new Promise((resolve) => setTimeout(resolve, recordFrameMs * 2));
+        if (paintRecordingFrame) {
+          paintRecordingFrame();
+          // Freeze the 2D surface at stop and let the final frame reach the stream.
+          await new Promise((resolve) => setTimeout(resolve, recordFrameMs * 2));
+        }
         const blob = await stopMediaRecorder();
         if (!blob.size) throw new Error('Recording was empty');
         const result = await window.__ocrRecordStop(await blobToBase64(blob), duration);
