@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { treeHash } from '../recovery/fingerprint.mjs';
+import { submissionHash } from './transition-submission.mjs';
 
 const dirs = process.argv.slice(2);
 assert.equal(dirs.length, 4, 'Usage: grade-transition-trial.mjs <recording-only trial> <its control> <with-transitions trial> <its control>');
@@ -55,8 +56,15 @@ const arms = ['recording-only', 'with-transitions'].map((arm, index) => {
   const control = normal + 1;
   assert.equal(provenance[control].normalAppSha256, provenance[normal].appSha256);
   assert.equal(provenance[control].control, 'missing-saving-appearance');
-  assert.equal(provenance[control].frozenSubmissionSha256, treeHash(path.join(dirs[normal], 'artifacts/submission')));
-  return { arm, normal: summarize(dirs[normal]), missingSaving: summarize(dirs[control]) };
+  const frozen = submissionHash(path.join(dirs[normal], 'artifacts/submission'));
+  assert.equal(provenance[control].frozenSubmissionSha256, frozen, 'Control provenance does not match the frozen source.');
+  assert.equal(treeHash(path.join(dirs[control], 'artifacts/submission')), frozen, 'Collected control payload does not match the frozen source.');
+  const verified = read(dirs[control], 'verifier/submission-identity.json');
+  assert.equal(verified.submissionSha256, frozen, 'Verifier did not observe the frozen control payload.');
+  return {
+    arm, normal: summarize(dirs[normal]),
+    missingSaving: { ...summarize(dirs[control]), verifiedSubmissionSha256: frozen },
+  };
 });
 console.log(JSON.stringify({
   schemaVersion: 1,

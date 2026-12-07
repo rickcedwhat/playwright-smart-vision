@@ -178,7 +178,8 @@ node benchmarks/recording/grade-transition-trial.mjs <recording-only-trial> <its
 ```
 
 The mutation hides the interim button appearance while keeping the original
-save delay and completion. Preserve each submitted suite. Review its source
+save delay and completion. The verifier hashes the staged submission before
+Apply or Playwright to prove it matches the frozen source. Review the test source
 and the actual failure before crediting detection. A failing normal run or an
 unrelated control failure leaves detection unverified.
 

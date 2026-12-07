@@ -7,7 +7,9 @@ submission passed **3/3** independent runs against the normal app and failed
 - **Recording only** expected the observed `saving` variant within 1.5 seconds.
 - **With transition crops** expected the observed `loading` variant within one second.
 
-All six control replays reported the actual variant as `disabled`. All three
+The controls reported `enabled` or `disabled` instead of the expected
+transient variant. The verifier confirmed each replay used its frozen
+submission. All three
 authored screens in each submission passed validation and Apply round-trips.
 
 Two fresh agents got the same CRM recording, PSV build, task, and time budget.

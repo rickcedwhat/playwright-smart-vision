@@ -48,7 +48,7 @@
         "sourceFlags": []
       },
       "missingSaving": {
-        "trialId": "51b77db3-707e-4de3-ab4f-b0a83632f992",
+        "trialId": "2581803a-90ed-4f81-80f8-698c90d3b17b",
         "validAssets": true,
         "runs": [
           {
@@ -101,7 +101,8 @@
           }
         ],
         "coverageClaimsComplete": true,
-        "sourceFlags": []
+        "sourceFlags": [],
+        "verifiedSubmissionSha256": "fef11d1e70b051c7f86cfed3c2468fbacd6d8054e79b5c4cda1ae19a5e6b228a"
       },
       "firstExplicitObservationSeconds": 188,
       "authorTrajectorySeconds": 335,
@@ -142,7 +143,7 @@
         "sourceFlags": []
       },
       "missingSaving": {
-        "trialId": "854fd950-f37d-435d-a0a5-da1e77517bc4",
+        "trialId": "c1559215-7dd6-4120-bf7c-5383bd4bd5ea",
         "validAssets": true,
         "runs": [
           {
@@ -172,7 +173,7 @@
                 "title": "new customer name and Save feedback",
                 "status": "failed",
                 "messages": [
-                  "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"\n"
+                  "Error: Element \"save\" does not have variant \"loading\". Actual: \"enabled\"\n"
                 ]
               }
             ]
@@ -195,7 +196,8 @@
           }
         ],
         "coverageClaimsComplete": true,
-        "sourceFlags": []
+        "sourceFlags": [],
+        "verifiedSubmissionSha256": "51ba9f7810271c1ce2c784466bbe7c45fb2189340a9a6aa512bdf14381742128"
       },
       "firstExplicitObservationSeconds": 56,
       "authorTrajectorySeconds": 415,

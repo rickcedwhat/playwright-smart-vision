@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { includeSubmissionEntry, submissionHash } from './transition-submission.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { treeHash } from '../recovery/fingerprint.mjs';
@@ -36,7 +38,21 @@ if (control) {
   const target = path.join(destination, 'environment/payload/submission');
   fs.rmSync(target, { recursive: true });
   fs.cpSync(submission, target, { recursive: true,
-    filter: file => !['test-results', 'playwright-report'].includes(path.basename(file)) });
+    filter: includeSubmissionEntry });
+  const frozenSubmissionSha256 = submissionHash(submission);
+  assert.equal(treeHash(target), frozenSubmissionSha256, 'Staged control must match the collected submission.');
+  const tests = path.join(destination, 'tests');
+  for (const relative of ['recording/transition-submission.mjs', 'recovery/fingerprint.mjs']) {
+    const verifierFile = path.join(tests, relative);
+    fs.mkdirSync(path.dirname(verifierFile), { recursive: true });
+    fs.copyFileSync(fileURLToPath(new URL('../' + relative, import.meta.url)), verifierFile);
+  }
+  const testScript = path.join(tests, 'test.sh');
+  const originalScript = fs.readFileSync(testScript, 'utf8');
+  const verifierStart = 'node /app/.benchmark-verify.mjs';
+  assert.equal(originalScript.split(verifierStart).length, 2);
+  fs.writeFileSync(testScript, originalScript.replace(verifierStart,
+    'node /tests/recording/transition-submission.mjs /app/submission /app/provenance.json /logs/verifier/submission-identity.json\n' + verifierStart));
   const demo = path.join(destination, 'environment/demo/index.html');
   const html = fs.readFileSync(demo, 'utf8');
   const savingPaint = /        if \(isSaving\) \{\r?\n          \/\/ Loading state[\s\S]*?\} else if \(!formIsDirty\) \{/g;
@@ -48,7 +64,7 @@ if (control) {
     control: 'missing-saving-appearance',
     normalAppSha256: original.appSha256,
     appSha256: hash(demo),
-    frozenSubmissionSha256: treeHash(submission),
+    frozenSubmissionSha256,
   });
 } else {
   const timeline = readJson(path.join(input, 'transitions.json'));
