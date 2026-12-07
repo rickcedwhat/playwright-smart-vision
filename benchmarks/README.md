@@ -133,7 +133,9 @@ Preparation rejects mismatching library/recording/app/contract identities, reser
 
 ## Find visual transitions in a recording (#146)
 
-Run the offline scanner with Python 3.11+ and FFmpeg/FFprobe available:
+Run the offline scanner with Python 3.11+ and FFmpeg 5.1+ (including
+FFprobe). The scanner uses `-fps_mode passthrough` to preserve decoded frame
+timing.
 
 ```sh
 python3 benchmarks/recording/transitions.py benchmarks/recording-crm/input/demo-flow.mp4 /tmp/crm-transitions

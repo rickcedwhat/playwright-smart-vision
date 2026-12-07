@@ -234,7 +234,7 @@ def analyze(recording, output):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Requires FFmpeg 5.1+ and FFprobe.")
     parser.add_argument("recording", type=Path)
     parser.add_argument("output", type=Path, help="new directory for timeline, crops, and report")
     args = parser.parse_args()
