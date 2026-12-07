@@ -22,10 +22,20 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
   const x = 110;
   const y = 104;
   const order = ['Email', 'Phone', 'Mail'];
+  const strategies = {
+    keyboard: Strategies.SelectOption.keyboard(),
+    arrows: Strategies.SelectOption.arrowKeys(order),
+    pointer: Strategies.SelectOption.visualMenu({ x: -10, y: 32, width: 280, height: 90 }),
+  };
+  const controls = [
+    { name: 'typeToSelect', left: 32, top: 142, supports: ['keyboard'] },
+    { name: 'arrowKeys', left: 350, top: 142, supports: ['arrows'] },
+    { name: 'multiInput', left: 668, top: 142, supports: ['keyboard', 'arrows', 'pointer'] },
+    { name: 'pointerMenu', left: 32, top: 360, supports: ['pointer'] },
+    { name: 'disabled', left: 350, top: 360, supports: [] },
+  ];
   const elementConfigs: ElementConfig[] = [];
-  for (const [name, left, top] of [
-    ['typeToSelect', 32, 142], ['arrowKeys', 510, 142], ['pointerMenu', 32, 360], ['disabled', 510, 360],
-  ] as const) {
+  for (const { name, left, top } of controls) {
     const templatePath = info.outputPath(name + '.png');
     await page.screenshot({ path: templatePath, clip: { x: x + left - 2, y: y + top - 13, width: 240, height: 53 } });
     elementConfigs.push({
@@ -39,25 +49,30 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
     const screen = ScreenResult.bind(page, extractor, {
       name: 'dropdowns', blankScreenPath: blank, elementConfigs,
     }, root);
-    const type = screen.element('typeToSelect');
-    const arrows = screen.element('arrowKeys');
-    const pointer = screen.element('pointerMenu');
-    const disabled = screen.element('disabled');
-    const keyboard = Strategies.SelectOption.keyboard();
-    const arrowKeys = Strategies.SelectOption.arrowKeys(order);
-
-    await type.selectOption('Phone', { strategy: keyboard });
-    await expect(arrows.selectOption('Phone', { strategy: keyboard, timeout: 0 })).rejects.toThrow(/Actual: "Email"/i);
+    for (const { name, supports } of controls) {
+      for (const [method, strategy] of Object.entries(strategies)) {
+        await test.step(`${name} / ${method}`, async () => {
+          const control = screen.element(name);
+          await control.toHaveValue('Email');
+          if (supports.includes(method)) {
+            await control.selectOption('Phone', { strategy });
+            await control.toHaveValue('Phone');
+          } else {
+            const failure = name === 'disabled' && method === 'pointer'
+              ? /Expected one menu option "Phone".*found 0/
+              : /Actual: "Email"/i;
+            await expect(control.selectOption('Phone', { strategy, timeout: 0 })).rejects.toThrow(failure);
+            await control.toHaveValue('Email');
+          }
+          await page.mouse.click(x + 820, y + 27);
+          await control.toHaveValue('Email');
+        });
+      }
+    }
+    await page.mouse.click(x + 700, y + 208);
+    await page.screenshot({ path: info.outputPath('dropdowns-menu.png') });
     await page.keyboard.press('Escape');
-    await arrows.selectOption('Mail', { strategy: arrowKeys });
-    await arrows.selectOption('Phone', { strategy: arrowKeys });
-    await pointer.selectOption('Phone', { strategy: Strategies.SelectOption.visualMenu({ x: -10, y: 32, width: 280, height: 90 }) });
-    await expect(disabled.selectOption('Mail', { strategy: arrowKeys, timeout: 0 })).rejects.toThrow(/Actual: "Email"/i);
-    await disabled.toHaveValue('Email');
-    await page.screenshot({ path: info.outputPath('dropdowns-after.png') });
 
-    await page.mouse.click(x + 820, y + 27);
-    for (const element of [type, arrows, pointer, disabled]) await element.toHaveValue('Email');
     await page.mouse.click(x + 50, y + 27);
     await page.mouse.click(x + 918, y + 27);
     // Reopen at a different position and reuse the original visual assets.
@@ -65,8 +80,9 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
     await page.mouse.click(290, 240);
     await page.mouse.click(250, 321);
     await screen.refresh();
-    await arrows.toHaveValue('Email');
-    await arrows.selectOption('Mail', { strategy: arrowKeys });
+    const multi = screen.element('multiInput');
+    await multi.toHaveValue('Email');
+    await multi.selectOption('Mail', { strategy: strategies.arrows });
   } finally {
     extractor.cleanup();
     await cleanupOCR();
