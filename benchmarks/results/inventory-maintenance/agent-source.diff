@@ -1,0 +1,40 @@
+--- a/tests/inventory.spec.ts
++++ b/tests/inventory.spec.ts
+@@ -13,0 +14 @@
++  const deployment = new URL(page.url()).port;
+@@ -16 +17 @@
+-  await page.screenshot({ path: 'submission/evidence/desktop.png' });
++  await page.screenshot({ path: `submission/evidence/${deployment}-desktop.png` });
+@@ -22 +23 @@
+-  await page.screenshot({ path: 'submission/evidence/inventory-open.png' });
++  await page.screenshot({ path: `submission/evidence/${deployment}-inventory-open.png` });
+@@ -26 +27,2 @@
+-  const results = inventory.below('skuHeader');
++  await page.screenshot({ path: `submission/evidence/${deployment}-filtered.png` });
++  const results = inventory.below('itemHeader');
+@@ -29 +30,0 @@
+-  await page.screenshot({ path: 'submission/evidence/inventory-filtered.png' });
+@@ -33,0 +35 @@
++  await page.screenshot({ path: `submission/evidence/${deployment}-details.png` });
+@@ -44 +45,0 @@
+-  await page.screenshot({ path: 'submission/evidence/item-details.png' });
+--- a/screens/inventory/boxes.json
++++ b/screens/inventory/boxes.json
+@@ -80,0 +81,7 @@
++    },
++    {
++      "id": 12,
++      "x": 216,
++      "y": 222,
++      "width": 46,
++      "height": 22
+--- a/screens/inventory/first-pass.json
++++ b/screens/inventory/first-pass.json
+@@ -36 +36 @@
+-      "name": "skuHeader",
++      "name": "itemHeader",
+@@ -38 +38,3 @@
+-      "boxIds": [11]
++      "boxIds": [
++        12
++      ]

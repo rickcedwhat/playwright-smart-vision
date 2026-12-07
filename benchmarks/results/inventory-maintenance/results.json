@@ -1,0 +1,194 @@
+{
+  "libraryCommit": "9c3634e4a29f47eb794328c109a31606eb6a7424",
+  "tarballSha256": "dd8a09016b0d2904f5a46401e78963f0f3e68cb5e681dae227e733d36b6c9a26",
+  "seedSubmissionSha256": "3ac34b5d8e89045d38c61b80082faf0708013d90dd9f2e764fea9308631daaad",
+  "checks": [
+    {
+      "deployment": "frozen baseline",
+      "passed": true,
+      "coverageClaimsComplete": true,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "deployment": "baseline",
+      "passed": true,
+      "coverageClaimsComplete": true,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "deployment": "moved",
+      "passed": true,
+      "coverageClaimsComplete": true,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "deployment": "appearance",
+      "passed": true,
+      "coverageClaimsComplete": true,
+      "executions": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "regression": {
+    "schemaVersion": 1,
+    "controlId": "inventory-stock-regression",
+    "requirementId": "item-details",
+    "mutation": "The same LT240 item shows 0 units instead of 24 units.",
+    "runs": [
+      {
+        "run": 1,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > opens the filtered Label Tape details",
+            "messages": "Error: Element \"units\" does not have value \"24 units\". Actual: \"0 units\"\n"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > opens the filtered Label Tape details",
+            "messages": "Error: Element \"units\" does not have value \"24 units\". Actual: \"0 units\"\n"
+          }
+        ]
+      },
+      {
+        "run": 3,
+        "outcome": "rejected-as-expected",
+        "failures": [
+          {
+            "errorCount": 1,
+            "title": "inventory.spec.ts > opens the filtered Label Tape details",
+            "messages": "Error: Element \"units\" does not have value \"24 units\". Actual: \"0 units\"\n"
+          }
+        ]
+      }
+    ],
+    "validAssets": true,
+    "rejectedAsExpected": true,
+    "coverageAccepted": false,
+    "note": "Diagnostic replay of a frozen submission; not an independent authoring attempt or human coverage approval."
+  },
+  "trialIds": {
+    "baseline": "98f0c884-3aec-49a8-922a-c7ec06275e31",
+    "before-appearance": "60706ebc-9a24-4196-9e3b-8d2c9ac2a098",
+    "agent": "be28c47f-d718-4d56-af5c-66f5d5368245",
+    "replay-baseline": "26568974-497c-423c-847c-156eaf072846",
+    "replay-moved": "09237dc1-41d7-4acd-9a13-ec461f3b88e7",
+    "replay-appearance": "2f11c0a5-7553-4614-b703-7bf2e0983dd9",
+    "replay-regression": "438779c5-301f-43d1-b465-49f11f4d2a4b"
+  },
+  "beforeAppearance": [
+    {
+      "run": 1,
+      "failure": "Error: Screen does not contain text LT240 within 5000ms"
+    },
+    {
+      "run": 2,
+      "failure": "Error: Screen does not contain text LT240 within 5000ms"
+    },
+    {
+      "run": 3,
+      "failure": "Error: Screen does not contain text LT240 within 5000ms"
+    }
+  ],
+  "agent": {
+    "model": "openai/gpt-6-sol",
+    "productQuestions": 0,
+    "sourceDiff": "agent-source.diff",
+    "coverageReferencesCurrent": false,
+    "coverageAccepted": false
+  }
+}
