@@ -25,7 +25,10 @@ function samePlacement(a: Rect, b: Rect): boolean {
   const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
   const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
   const intersection = width * height;
-  return intersection / (a.width * a.height + b.width * b.height - intersection) >= 0.5;
+  const areaA = a.width * a.height;
+  const areaB = b.width * b.height;
+  // A tightly cropped variant can be fully inside the base appearance.
+  return intersection === Math.min(areaA, areaB) || intersection / (areaA + areaB - intersection) >= 0.5;
 }
 
 /** Find the two strongest spatially separated peaks in one correlation map. */

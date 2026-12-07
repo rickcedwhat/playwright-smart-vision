@@ -212,8 +212,10 @@ Open the generated `review.html` for the matched bounds and candidate evidence.
 `probeElement({ screenshot, storageRoot, screen, element })` from PSV's
 `/author` entry point compares a named target's saved template and variants
 against a PNG. It reports the strongest distinct placements, their confidence,
-and which saved variant produced each candidate. Close scores at different
-locations report ambiguity. Weak evidence returns insufficient evidence.
+and optional variant attribution. A candidate without a `variant` came from
+the base template. The two strongest distinct placements are ambiguous when
+both score at least 0.80 and their scores differ by at most 0.05. A best score
+below 0.80 returns insufficient evidence.
 The probe compares the saved appearance at its authored scale, without
 reading values or using the test's click strategy or runtime OCR region.
 
@@ -227,6 +229,7 @@ node benchmarks/inventory/probe.mjs <authored-inventory-screens> <new-output-dir
 
 The driver writes `review.html` with candidate overlays and `probe.json` with
 the full evidence. The ambiguity check considers up to two spatially separated peaks per
-appearance and merges strongly overlapping candidates. Small shifts of
-one match do not count as separate targets. Unreadable appearances can
+appearance and merges strongly overlapping or fully nested candidates.
+Peak suppression filters small shifts of one match and can also hide very
+closely spaced repeats of the same pattern. Unreadable appearances can
 prevent a likely result.

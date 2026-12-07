@@ -94,6 +94,8 @@ test('probes one target and distinguishes a repeated appearance from a variant a
   const dir = path.join(storageRoot, 'inventory');
   const screenshot = path.join(temp, 'current.png');
   const sku = pattern(991);
+  const nested = new PNG({ width: 8, height: 8 });
+  PNG.bitblt(sku, nested, 5, 5, 8, 8, 0, 0);
   const capture = async (count) => {
     const frame = new PNG({ width: 100, height: 100 });
     if (count > 0) PNG.bitblt(sku, frame, 0, 0, 18, 18, 55, 40);
@@ -117,6 +119,17 @@ test('probes one target and distinguishes a repeated appearance from a variant a
     const duplicated = await probeElement(options);
     assert.equal(duplicated.status, 'ambiguous');
     assert.deepEqual(duplicated.candidates.map(match => match.bounds.x).sort((a, b) => a - b), [12, 55]);
+    await fs.writeFile(path.join(dir, 'templates', 'sku-nested.png'), PNG.sync.write(nested));
+    await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ elements: [{
+      x: 4, y: 5, width: 18, height: 18, name: 'skuHeader',
+      variants: { default: { filename: 'sku.png' }, nested: { filename: 'sku-nested.png' } },
+    }] }));
+    await capture(1);
+    assert.equal((await probeElement(options)).status, 'likely match');
+    await capture(2);
+    const duplicatedWithNested = await probeElement(options);
+    assert.equal(duplicatedWithNested.status, 'ambiguous');
+    assert.deepEqual(duplicatedWithNested.candidates.map(match => match.bounds.x < 30).sort(), [false, true]);
     await capture(0);
     assert.equal((await probeElement(options)).status, 'insufficient evidence');
     await assert.rejects(() => probeElement({ ...options, element: 'missing' }), /Expected one target/);

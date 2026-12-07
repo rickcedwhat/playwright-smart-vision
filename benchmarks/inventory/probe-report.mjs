@@ -10,21 +10,18 @@ const cases = [
     title: 'The window moved',
     change: 'Inventory opened at a different position from the saved reference. The SKU header stayed visible.',
     expected: 'Find the header at its current location.',
-    interpret: check => `The best match scored ${score(check.candidates[0].confidence)} at the visible header. The next candidate scored ${score(check.candidates[1].confidence)}, below the 0.80 cutoff.`,
   },
   {
     key: 'obscured',
     title: 'The header was covered',
     change: 'The evaluator covered the real header with the dark block. The rest of the Inventory window stayed visible.',
     expected: 'Report insufficient evidence.',
-    interpret: check => `The best candidate scored ${score(check.candidates[0].confidence)}. The dotted boxes show weak similarities elsewhere on screen. Neither is a usable match.`,
   },
   {
     key: 'lookalike',
     title: 'Two copies of the header were visible',
     change: 'The evaluator copied the visible SKU pixels into the upper-left corner and left the real header visible in the list.',
     expected: 'Report ambiguity and show both locations.',
-    interpret: check => `Both locations scored ${score(check.candidates[0].confidence)} after rounding. The probe has no positional prior that tells it which copy belongs to the actual list.`,
   },
 ];
 
@@ -36,7 +33,8 @@ function capture(check, moved) {
     return `<span class="box ${className}" style="left:${style[0]}%;top:${style[1]}%;width:${style[2]}%;height:${style[3]}%"
       title="${escape(label)}"><b>${escape(label)}</b></span>`;
   };
-  const hidden = check.name === 'obscured' ? box(moved.candidates[0].bounds, 'covered', 'Covered header') : '';
+  const covered = moved?.status === 'likely match' ? moved.candidates[0]?.bounds : undefined;
+  const hidden = check.name === 'obscured' && covered ? box(covered, 'covered', 'Covered header') : '';
   const candidates = check.candidates.map(({ bounds, confidence }, index) => {
     const style = confidence < 0.8 ? 'weak' : check.status === 'ambiguous' ? 'competing' : 'strong';
     return box(bounds, style, `${index + 1} · ${score(confidence)}`);
@@ -58,20 +56,25 @@ function compareCrops(check, moved) {
         background-size:${1200 * scale}px ${800 * scale}px;background-position:${-x * scale}px ${-y * scale}px"></div>
       <p>${escape(caption)}</p></div>`;
   };
+  const candidate = (match, index, title) => match
+    ? crop(match.bounds, title, `Candidate ${index} · ${score(match.confidence)}`)
+    : `<div class="crop-card"><h3>Candidate ${index}</h3><p>No candidate returned.</p></div>`;
   const [first, second] = check.candidates;
   const saved = `<div class="crop-card"><h3>Saved template</h3>
     <img class="template-crop" src="sku-header-template.png" alt="Saved SKU template">
     <p>The exact crop PSV searches for.</p></div>`;
   let live;
   if (check.name === 'moved') {
-    live = crop(first.bounds, 'Found in this screenshot', `Candidate 1 · ${score(first.confidence)} · likely match`);
+    live = candidate(first, 1, 'Best candidate in this screenshot');
   } else if (check.name === 'obscured') {
-    live = crop(moved.candidates[0].bounds, 'Where the header should be', 'Covered by the evaluator. PSV did not find the header here.') +
-      crop(first.bounds, 'Closest candidate elsewhere', `Candidate 1 · ${score(first.confidence)} · rejected`);
+    const covered = moved?.candidates[0]?.bounds;
+    const reference = moved?.status === 'likely match' && covered
+      ? crop(covered, 'Where the header should be', 'Location from the matching moved-window capture.')
+      : '<div class="crop-card"><h3>Where the header should be</h3><p>No reliable location from the moved-window capture.</p></div>';
+    live = reference + candidate(first, 1, 'Best candidate in this screenshot');
   } else {
-    const placement = match => match.bounds.x === 25 && match.bounds.y === 30 ? 'Copy in the corner' : 'Header in the list';
-    live = crop(first.bounds, placement(first), `Candidate 1 · ${score(first.confidence)}`) +
-      crop(second.bounds, placement(second), `Candidate 2 · ${score(second.confidence)}`);
+    const placement = match => match?.bounds.x === 25 && match.bounds.y === 30 ? 'Copy in the corner' : 'Candidate in the screenshot';
+    live = candidate(first, 1, placement(first)) + candidate(second, 2, placement(second));
   }
   return `<div class="crop-comparison">${saved}${live}</div>`;
 }
@@ -88,7 +91,7 @@ export async function renderProbeReport(output, templateFile) {
       <h2>${scenario.title}</h2><p>${scenario.change}</p>
       <p><strong>Expected</strong> ${scenario.expected}<br><strong>Observed</strong> ${escape(first.status)}.</p>
       ${compareCrops(first, getMoved(first))}
-      <p>${scenario.interpret(first)}</p>
+      ${scenario.key === 'moved' && first.candidates[1] ? `<p>Runner-up similarity was ${score(first.candidates[1].confidence)}.</p>` : ''}
       <details><summary>See the full screenshot and where the crops came from</summary>${capture(first, getMoved(first))}</details>
       ${repeats.map(check => `<details><summary>See the same check with the window at its second position</summary>
         <p><strong>Observed</strong> ${escape(check.status)}.</p>${compareCrops(check, getMoved(check))}${capture(check, getMoved(check))}</details>`).join('')}
