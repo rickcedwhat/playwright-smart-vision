@@ -165,6 +165,38 @@ observation. Update those entries using the maintenance results and run
 verifier's schema and evidence checks. Valid manifests can record unmet and
 unresolved observations while coverage approval remains pending.
 
+## Inventory maintenance exercise (#147)
+
+This uses the archived `below-final-positive` prepared task from
+`below-inventory-001` as the seed. Its test opens the filtered Label Tape item
+and verifies its details. The current checkout should be clean and its core
+package built and packed. All replays use the same tarball.
+
+```sh
+node benchmarks/inventory/prepare-maintenance.mjs <frozen-task> <library.tgz> <baseline-task> baseline
+node benchmarks/inventory/prepare-maintenance.mjs <frozen-task> <library.tgz> <agent-task> agent
+```
+
+Run the baseline task with Harbor’s `nop` agent and require three passing runs
+and successful Apply round-trips. Then run the agent task in a fresh Codex
+session and use the question-file protocol above. The evaluator serves four
+deployments. Keep the classifications and product answers with the supervisor
+while the agent works.
+
+After the agent returns, prepare four new tasks with modes `baseline`,
+`moved`, `appearance` and `regression`. For each, pass the collected
+`artifacts/submission` as the final argument. Run all four with `nop`, then grade
+the independent results:
+
+```sh
+node benchmarks/inventory/grade-maintenance.mjs <seed-baseline-trial> <maintained-baseline-trial> <moved-trial> <appearance-trial> <regression-trial>
+```
+
+Inspect the actual test and screen-library diff alongside the replay results.
+The stock regression must fail on the original `24 units` assertion. Read the
+[before-and-after report](results/inventory-maintenance/README.md) for the
+recorded trial.
+
 ## Warehouse Inventory recording (#148)
 
 The playground desktop has a separate Inventory launcher. Search for LT240,
