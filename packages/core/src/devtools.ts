@@ -332,6 +332,10 @@ const FAB_SCRIPT = `(function () {
     let mediaRecorder = null;
     let recordChunks = [];
     let recordStream = null;
+    let recordTimer = null;
+    let paintRecordingFrame = null;
+    let recordStartedAt = 0;
+    const recordFrameMs = 1000 / 30;
 
     let openedByHover = false;
 
@@ -480,11 +484,17 @@ const FAB_SCRIPT = `(function () {
         };
         mediaRecorder.onerror = () => reject(new Error('MediaRecorder failed'));
         mediaRecorder.stop();
-        if (recordStream) {
-          recordStream.getTracks().forEach((track) => track.stop());
-          recordStream = null;
-        }
       });
+    }
+
+    function releaseRecording() {
+      clearInterval(recordTimer);
+      recordTimer = null;
+      if (recordStream) recordStream.getTracks().forEach((track) => track.stop());
+      recordStream = null;
+      mediaRecorder = null;
+      paintRecordingFrame = null;
+      recordChunks = [];
     }
 
     async function startRecording() {
@@ -502,21 +512,51 @@ const FAB_SCRIPT = `(function () {
       recordBtn.disabled = true;
       try {
         const mime = pickRecorderMime();
-        recordStream = canvas.captureStream(30);
-        recordChunks = [];
+        let sourceIs2D = false;
+        try {
+          sourceIs2D = !!canvas.getContext('2d');
+        } catch (error) {
+          // A transferred canvas cannot return a main-thread context.
+          if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error;
+        }
+        if (sourceIs2D) {
+          // Pace a private 2D canvas so static app states stay in the video.
+          const surface = document.createElement('canvas');
+          surface.width = canvas.width;
+          surface.height = canvas.height;
+          const context = surface.getContext('2d');
+          context.globalCompositeOperation = 'copy';
+          const copyFrame = () => context.drawImage(canvas, 0, 0, surface.width, surface.height);
+          copyFrame();
+          recordStream = surface.captureStream(30);
+          const track = recordStream.getVideoTracks()[0];
+          paintRecordingFrame = () => {
+            copyFrame();
+            track.requestFrame?.();
+          };
+        } else {
+          // Keep the browser's direct stream for WebGL and transferred canvases.
+          // A presented WebGL drawing buffer can already have been cleared.
+          recordStream = canvas.captureStream(30);
+        }
+        const chunks = [];
+        recordChunks = chunks;
         mediaRecorder = mime
           ? new MediaRecorder(recordStream, { mimeType: mime })
           : new MediaRecorder(recordStream);
         mediaRecorder.ondataavailable = (e) => {
-          if (e.data && e.data.size) recordChunks.push(e.data);
+          if (e.data && e.data.size) chunks.push(e.data);
         };
         mediaRecorder.start(250);
+        recordStartedAt = performance.now();
+        if (paintRecordingFrame) {
+          paintRecordingFrame();
+          recordTimer = setInterval(paintRecordingFrame, recordFrameMs);
+        }
         await window.__ocrRecordStart();
       } catch (err) {
         if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-        if (recordStream) recordStream.getTracks().forEach((track) => track.stop());
-        mediaRecorder = null;
-        recordStream = null;
+        releaseRecording();
         recordBtn.disabled = false;
         showToast('Record failed: ' + (err && err.message ? err.message : err), true);
         return;
@@ -531,16 +571,23 @@ const FAB_SCRIPT = `(function () {
       if (!recording) return;
       recording = false;
       recordBtn.disabled = true;
+      const duration = Math.round(performance.now() - recordStartedAt);
       try {
+        clearInterval(recordTimer);
+        if (paintRecordingFrame) {
+          paintRecordingFrame();
+          // Freeze the 2D surface at stop and let the final frame reach the stream.
+          await new Promise((resolve) => setTimeout(resolve, recordFrameMs * 2));
+        }
         const blob = await stopMediaRecorder();
-        mediaRecorder = null;
         if (!blob.size) throw new Error('Recording was empty');
-        const result = await window.__ocrRecordStop(await blobToBase64(blob));
+        const result = await window.__ocrRecordStop(await blobToBase64(blob), duration);
         showToast('Saved: ' + (result && result.path ? result.path : 'recording.webm'));
       } catch (err) {
         try { await window.__ocrRecordStop(); } catch (_) {}
         showToast('Save failed: ' + (err && err.message ? err.message : err), true);
       } finally {
+        releaseRecording();
         recordBtn.disabled = false;
         syncRecordUi();
       }
@@ -896,7 +943,7 @@ function startRecordSession(): RecordStartResult {
   return { id, path: recordingRelPath(dir) };
 }
 
-function stopRecordSession(videoB64?: string): RecordStopResult {
+function stopRecordSession(videoB64?: string, elapsedMs?: number): RecordStopResult {
   if (!recordSession) throw new Error('No active recording');
   const file = videoB64 ? 'recording.webm' : undefined;
   let bytes = 0;
@@ -908,7 +955,9 @@ function stopRecordSession(videoB64?: string): RecordStopResult {
   const metadata = {
     id: recordSession.id,
     completedAt: new Date().toISOString(),
-    duration: Date.now() - recordSession.startTime,
+    duration: typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0
+      ? elapsedMs
+      : Date.now() - recordSession.startTime,
     file,
     mimeType: file ? 'video/webm' : undefined,
     bytes,
@@ -945,8 +994,8 @@ export async function injectDevtools(page: Page): Promise<void> {
   await expose(page, '__ocrMatchOverlay', async (name: string): Promise<OverlayHit[]> => matchOverlay(page, name));
 
   await expose(page, '__ocrRecordStart', async (): Promise<RecordStartResult> => startRecordSession());
-  await expose(page, '__ocrRecordStop', async (videoB64?: string): Promise<RecordStopResult> => {
-    return stopRecordSession(videoB64);
+  await expose(page, '__ocrRecordStop', async (videoB64?: string, elapsedMs?: number): Promise<RecordStopResult> => {
+    return stopRecordSession(videoB64, elapsedMs);
   });
 
   await page.addInitScript(DEVTOOLS_KEYS);
