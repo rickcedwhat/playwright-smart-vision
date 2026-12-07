@@ -15,6 +15,7 @@ const trials = dirs.map((dir, index) => {
   return { provenance, evaluation: read(dir, 'verifier/evaluation.json') };
 });
 const seed = trials[0].provenance;
+assert.equal(seed.replaySubmissionSha256, null, 'The first baseline must use the frozen submission.');
 for (const { provenance } of trials.slice(1)) {
   for (const key of ['libraryCommit', 'seedSubmissionSha256', 'tarballSha256',
     'consumerLockSha256', 'acceptanceContractSha256', 'scenarioSha256']) {
