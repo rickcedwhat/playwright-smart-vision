@@ -1,24 +1,18 @@
-# UI Strats · Dropdowns
+# UI Strats dropdown compatibility
 
-Open **UI Strats → Dropdowns** on the canvas desktop. All controls start at
-**Email**. Use the different interactions to change the selected value, then
-use **Reset** to return to Email.
+Open **UI Strats → Dropdowns** to try the same five controls. Every control
+starts at **Email**. The Playwright check tries to select **Phone** using each
+of the three strategies, then resets the control before the next attempt.
 
-![Before selection: all four dropdowns show Email](dropdowns-before.png)
+![The five dropdown fixtures with the Multi-input menu open](dropdowns-menu.png)
 
-![After selection: the three enabled dropdowns show Phone and the disabled dropdown still shows Email](dropdowns-after.png)
+- **Type to select** accepts keyboard typing. Arrow-key navigation and pointer selection fail.
+- **Arrow keys** accepts Home, Arrow Down, and Enter. Typing and pointer selection fail.
+- **Multi-input** accepts typing, arrow keys, and pointer selection on the same control.
+- **Pointer menu** accepts a click on the visible option. Both keyboard strategies fail.
+- **Disabled** rejects all three. The pointer strategy reports that it found no visible option in the menu region.
 
-- **Type to select** uses the existing keyboard recipe. **Pointer menu** uses the existing visual-menu recipe.
-- **Arrow keys** uses a new recipe for controls whose Home key highlights the first option and whose ArrowDown key visits the configured options in order. Supply the order of reachable options.
-- **Disabled** keeps Email. Attempting to select Mail fails with the actual value, Email.
-
-```ts
-await dropdowns.element('arrowKeys').selectOption('Mail', {
-  strategy: Strategies.SelectOption.arrowKeys(['Email', 'Phone', 'Mail']),
-});
-```
-
-The [Playwright check](../../core/tests/ui-strats.spec.ts) verifies selected
-values from the canvas. It also checks that typing cannot select on the
-arrow-only control, that reset works, and that the original templates still
-work after reopening the window at a different position.
+The [Playwright check](../../core/tests/ui-strats.spec.ts) verifies all 15
+combinations from the canvas. Six select Phone. The other nine fail and leave
+Email selected. It also verifies that the multi-input control still works when
+the window moves and the test reuses its original template.

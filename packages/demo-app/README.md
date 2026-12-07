@@ -92,9 +92,9 @@ This demo supports testing:
 ## UI Strats
 
 Open **UI Strats → Dropdowns** from the desktop. Compare type-to-select,
-arrow-key, pointer-menu, and disabled controls on the same screen. **Reset**
-restores all four values to Email. **Back** returns to the component chooser.
+arrow-key, pointer-menu, multi-input, and disabled controls on the same
+screen. **Reset** restores all values to Email. **Back** returns to the component chooser.
 
-The [dropdown review](review/ui-strats.md) shows the initial and selected values.
+The [compatibility report](review/ui-strats.md) shows which strategies work on each control.
 Run the accompanying Playwright example with
 `pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown --grep "UI Strats"`.
