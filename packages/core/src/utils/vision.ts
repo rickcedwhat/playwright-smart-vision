@@ -200,9 +200,12 @@ export class VisionUtil {
       allocatedGray = true;
     }
     let dark = 0;
-    const data = gray.data;
-    for (let i = 0; i < data.length; i++) {
-      if (data[i] < limit) dark += 1;
+    // Screenshot regions are Mat views with the parent image's row stride.
+    for (let y = 0; y < gray.rows; y++) {
+      const row = gray.ucharPtr(y);
+      for (let x = 0; x < gray.cols; x++) {
+        if (row[x] < limit) dark += 1;
+      }
     }
     if (allocatedGray) gray.delete();
     return dark;

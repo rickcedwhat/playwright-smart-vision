@@ -131,6 +131,29 @@ node benchmarks/negative-controls.mjs grade <control-trial>
 
 Preparation rejects mismatching library/recording/app/contract identities, reserves a new destination and preserves the source fingerprint. It records exact mutations, pre/post hashes, source trial and diagnostic mode; task and dependency-lock hashes are refreshed. Every control gets independent canonical checks and three Playwright runs. Grading accepts only three explicit failures containing the intended mismatch, with valid regenerable assets; green wrong-state runs, timeouts, missing reports and unrelated failures do not qualify. Inspect the complete error reports as well. Diagnostic executions are not additional authoring attempts or coverage approval. Keep all negative controls and earlier baselines separate.
 
+## Find visual transitions in a recording (#146)
+
+Run the offline scanner with Python 3.11+ and FFmpeg 5.1+ (including
+FFprobe). The scanner uses `-fps_mode passthrough` to preserve decoded frame
+timing.
+
+```sh
+python3 benchmarks/recording/transitions.py benchmarks/recording-crm/input/demo-flow.mp4 /tmp/crm-transitions
+```
+
+Choose a new output directory. Open `review.html` for cropped evidence or read
+`transitions.json` to consume frame times, crop bounds, source hash, and capture
+gaps in automation. The scanner compares adjacent decoded frames at their
+source timestamps and uses grayscale differences to nominate regions. A
+burst can contain multiple changes. Its evidence includes the frame before
+the burst, the first and largest changes, and the last changed frame.
+It filters isolated thin changes such as a caret. A burst can merge unrelated
+changes, and small, low-contrast, or luminance-equivalent changes can be missed.
+A decoded-frame gap may hide a state entirely.
+
+See the [CRM and synthetic-fixture results](results/recording-transitions/README.md)
+for the observed Saving state and short-hold checks.
+
 ## CRM maintenance exercise (#147)
 
 Start from the prepared task and collected trial for the full acceptance-contract

@@ -88,3 +88,66 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
     await cleanupOCR();
   }
 });
+
+test('UI Strats reads checkbox states and keeps check and uncheck idempotent', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.addInitScript(() => { Math.random = () => 0.5; });
+  await page.goto(new URL('../../demo-app/index.html', import.meta.url).href);
+  await page.mouse.click(290, 240);
+  await page.mouse.click(520, 280);
+
+  const blank = info.outputPath('checkboxes-before.png');
+  await page.screenshot({ path: blank });
+  const controls = [
+    { name: 'darkCheckmark', left: 32 },
+    { name: 'blueFill', left: 350 },
+    { name: 'whiteCheckmark', left: 668 },
+  ];
+  const elementConfigs: ElementConfig[] = [];
+  for (const { name, left } of controls) {
+    const templatePath = info.outputPath(name + '.png');
+    // Use the stable label as the template and read the checkbox just below it.
+    await page.screenshot({ path: templatePath, clip: { x: 110 + left - 2, y: 104 + 143, width: 230, height: 30 } });
+    elementConfigs.push({
+      name, templatePath, type: ElementType.CHECKBOX,
+      ocrRect: { x: 2, y: 47, width: 20, height: 20 },
+    });
+  }
+  await ensureOcrRuntime();
+  const extractor = new FieldExtractor(await getOCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'checkboxes', blankScreenPath: blank, elementConfigs,
+    }, path.dirname(blank));
+    for (const { name } of controls) {
+      await test.step(name, async () => {
+        const checkbox = screen.element(name);
+        await checkbox.toBeUnchecked();
+        await checkbox.uncheck();
+        await checkbox.toBeUnchecked();
+
+        await checkbox.check();
+        await checkbox.toBeChecked();
+        await checkbox.check();
+        await checkbox.toBeChecked();
+      });
+    }
+    await page.screenshot({ path: info.outputPath('checkboxes-checked.png') });
+
+    for (const { name } of controls) {
+      const checkbox = screen.element(name);
+      await checkbox.uncheck();
+      await checkbox.toBeUnchecked();
+      await checkbox.uncheck();
+      await checkbox.toBeUnchecked();
+    }
+    await screen.element('blueFill').check();
+    await screen.element('blueFill').toBeChecked();
+    await page.mouse.click(930, 131);
+    await screen.refresh();
+    await screen.element('blueFill').toBeUnchecked();
+  } finally {
+    extractor.cleanup();
+    await cleanupOCR();
+  }
+});
