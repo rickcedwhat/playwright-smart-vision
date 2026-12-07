@@ -47,6 +47,13 @@
     const stratsBack = { x: 24, y: 12, width: 72, height: 32 };
     const stratsReset = { x: 782, y: 12, width: 82, height: 32 };
     const dropdownsTile = { x: 32, y: 142, width: 310, height: 74 };
+    const checkboxesTile = { ...dropdownsTile, x: 366 };
+    const checkboxControls = [
+      { title: 'Dark checkmark', x: 32, style: 'dark', checked: false },
+      { title: 'Blue fill', x: 350, style: 'fill', checked: false },
+      { title: 'White checkmark', x: 668, style: 'white', checked: false },
+    ];
+    function stratsCheckbox({ x }) { return { x, y: 190, width: 20, height: 20 }; }
     const stratsOptions = ['Email', 'Phone', 'Mail'];
     const stratsControls = [
       { title: 'Type to select', hint: 'Type a label and press Enter', inputs: ['type'], x: 32, y: 142 },
@@ -57,6 +64,7 @@
     ];
     function resetStrats() {
       stratsControls.forEach(control => { control.value = stratsOptions[0]; });
+      checkboxControls.forEach(control => { control.checked = false; });
       closeStratsMenu();
     }
     let stratsMenu = null;
@@ -72,10 +80,15 @@
       const field = stratsField(control);
       return { ...field, y: field.y + field.height + 4 + index * 28, height: 28 };
     }
+    function isStratsView() {
+      return currentView === 'strats' || currentView === 'strats-dropdowns' || currentView === 'strats-checkboxes';
+    }
     function renderStrats() {
       drawDesktop();
       const { x, y, width, height } = stratsWindow;
       const dropdowns = currentView === 'strats-dropdowns';
+      const checkboxes = currentView === 'strats-checkboxes';
+      const chooser = currentView === 'strats';
       ctx.save();
       ctx.translate(x, y);
       function block(rect, fill) {
@@ -94,11 +107,13 @@
       }
       block({ x: 0, y: 0, width, height }, '#f6f8fb');
       block({ x: 0, y: 0, width, height: 56 }, '#173454');
-      text(dropdowns ? 'Dropdowns' : 'UI Strats', dropdowns ? 118 : 32, 28, 24, '#fff', true);
+      text(dropdowns ? 'Dropdowns' : checkboxes ? 'Checkboxes' : 'UI Strats', chooser ? 32 : 118, 28, 24, '#fff', true);
       button(stratsClose, 'Close');
-      if (dropdowns) {
+      if (!chooser) {
         button(stratsBack, 'Back');
         button(stratsReset, 'Reset');
+      }
+      if (dropdowns) {
         text('Contact method', 32, 105, 20, '#24374b', true);
         for (const control of stratsControls) {
           const field = stratsField(control);
@@ -117,11 +132,34 @@
             text(option, row.x + 12, row.y + 14);
           });
         }
+      } else if (checkboxes) {
+        for (const control of checkboxControls) {
+          const box = stratsCheckbox(control);
+          text(control.title, box.x, 156, 18, '#24374b', true);
+          block(box, '#999');
+          block({ x: box.x + 1, y: box.y + 1, width: 18, height: 18 }, '#fff');
+          if (!control.checked) continue;
+          if (control.style !== 'dark') {
+            block({ x: box.x + 3, y: box.y + 3, width: 14, height: 14 }, '#007bff');
+          }
+          if (control.style !== 'fill') {
+            ctx.strokeStyle = control.style === 'white' ? '#fff' : '#24374b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(box.x + 5, box.y + 10);
+            ctx.lineTo(box.x + 9, box.y + 14);
+            ctx.lineTo(box.x + 15, box.y + 6);
+            ctx.stroke();
+          }
+        }
       } else {
         text('Choose a component to try its interaction styles.', 32, 104, 18);
         block(dropdownsTile, '#dce8f4');
         text('Dropdowns', 50, 168, 20, '#24374b', true);
         text('Keyboard, pointer and disabled controls', 50, 194, 15);
+        block(checkboxesTile, '#dce8f4');
+        text('Checkboxes', checkboxesTile.x + 18, 168, 20, '#24374b', true);
+        text('Checkmarks and filled states', checkboxesTile.x + 18, 194, 15);
       }
       ctx.restore();
     }
@@ -135,12 +173,18 @@
         if (containsPoint(dropdownsTile, x, y)) {
           resetStrats();
           currentView = 'strats-dropdowns';
+        } else if (containsPoint(checkboxesTile, x, y)) {
+          resetStrats();
+          currentView = 'strats-checkboxes';
         }
       } else if (containsPoint(stratsBack, x, y)) {
         closeStratsMenu();
         currentView = 'strats';
       } else if (containsPoint(stratsReset, x, y)) {
         resetStrats();
+      } else if (currentView === 'strats-checkboxes') {
+        const checkbox = checkboxControls.find(control => containsPoint(stratsCheckbox(control), x, y));
+        if (checkbox) checkbox.checked = !checkbox.checked;
       } else {
         const option = stratsMenu?.inputs.includes('pointer') && stratsOptions.find((_, index) =>
           containsPoint(stratsOption(stratsMenu, index), x, y));
@@ -610,7 +654,7 @@
     function render() {
       if (currentView === 'desktop') {
         drawDesktop();
-      } else if (currentView === 'strats' || currentView === 'strats-dropdowns') {
+      } else if (isStratsView()) {
         renderStrats();
       } else if (currentView === 'inventory') {
         renderInventory();
@@ -1338,7 +1382,7 @@
       if (currentView === 'desktop') {
         handleDesktopClick(x, y);
         return;
-      } else if (currentView === 'strats' || currentView === 'strats-dropdowns') {
+      } else if (isStratsView()) {
         handleStratsClick(x, y);
         return;
       } else if (currentView === 'inventory') {
@@ -1714,13 +1758,14 @@
           y >= icon.y && y <= icon.y + icon.height
         );
         return overIcon ? 'pointer' : 'default';
-      } else if (currentView === 'strats' || currentView === 'strats-dropdowns') {
+      } else if (isStratsView()) {
         const left = x - stratsWindow.x;
         const top = y - stratsWindow.y;
         const buttons = currentView === 'strats'
-          ? [stratsClose, dropdownsTile]
-          : [stratsClose, stratsBack, stratsReset,
-            ...stratsControls.filter(control => control.inputs.length > 0).map(stratsField)];
+          ? [stratsClose, dropdownsTile, checkboxesTile]
+          : [stratsClose, stratsBack, stratsReset, ...(currentView === 'strats-checkboxes'
+            ? checkboxControls.map(stratsCheckbox)
+            : stratsControls.filter(control => control.inputs.length > 0).map(stratsField))];
         if (stratsMenu?.inputs.includes('pointer')) {
           buttons.push(...stratsOptions.map((_, index) => stratsOption(stratsMenu, index)));
         }
