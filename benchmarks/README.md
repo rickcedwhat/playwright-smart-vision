@@ -206,3 +206,30 @@ Use the archived `submission/screens` from the focused Inventory trial in
 at two repeatable window positions and checks the list, populated detail pane,
 one-target desktop, partial and unknown views, and a duplicated library entry.
 Open the generated `review.html` for the matched bounds and candidate evidence.
+
+### Probe one Inventory target
+
+`probeElement({ screenshot, storageRoot, screen, element })` from PSV's
+`/author` entry point compares a named target's saved template and variants
+against a PNG. It reports the strongest distinct placements, their confidence,
+and optional variant attribution. A candidate without a `variant` came from
+the base template. The two strongest distinct placements are ambiguous when
+both score at least 0.80 and their scores differ by at most 0.05. A best score
+below 0.80 returns insufficient evidence.
+The probe compares the saved appearance at its authored scale, without
+reading values or using the test's click strategy or runtime OCR region.
+
+Run the driver against the same authored Inventory library used by the
+identification benchmark. It validates a translated SKU header, an obscured
+header, and an indistinguishable lookalike at each of two window positions:
+
+```sh
+node benchmarks/inventory/probe.mjs <authored-inventory-screens> <new-output-dir>
+```
+
+The driver writes `review.html` with candidate overlays and `probe.json` with
+the full evidence. The ambiguity check considers up to two spatially separated peaks per
+appearance and merges strongly overlapping or fully nested candidates.
+Peak suppression filters small shifts of one match and can also hide very
+closely spaced repeats of the same pattern. Unreadable appearances can
+prevent a likely result.

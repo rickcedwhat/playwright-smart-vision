@@ -19,3 +19,6 @@ export type { DetectedLabel } from './labels.js';
 
 export { identifyScreen } from './identify.js';
 export type { ScreenIdentification, ScreenTargetEvidence } from './identify.js';
+
+export { probeElement } from './probe.js';
+export type { ElementProbe, ElementProbeMatch } from './probe.js';
