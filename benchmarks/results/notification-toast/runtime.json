@@ -1,0 +1,1228 @@
+[
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 4,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 16,
+        "returnMsFromPaint": 66,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 5,
+        "returnMsFromPaint": 40,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 8,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 14,
+        "returnMsFromPaint": 54,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 5,
+        "returnMsFromPaint": 46,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 155,
+        "returnMsFromPaint": 210,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 14,
+        "returnMsFromPaint": 51,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 7,
+        "returnMsFromPaint": 46,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 4,
+        "returnMsFromPaint": 40,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 3,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 10,
+        "returnMsFromPaint": 55,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 7,
+        "returnMsFromPaint": 38,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 151,
+        "returnMsFromPaint": 183,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 19,
+        "returnMsFromPaint": 54,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 8,
+        "returnMsFromPaint": 43,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 10,
+        "returnMsFromPaint": 43,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 252,
+    "captures": [
+      {
+        "requestMsFromPaint": 4,
+        "returnMsFromPaint": 42,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 252,
+    "captures": [
+      {
+        "requestMsFromPaint": 16,
+        "returnMsFromPaint": 75,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 3,
+        "returnMsFromPaint": 36,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "template",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 154,
+        "returnMsFromPaint": 193,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 11,
+        "returnMsFromPaint": 49,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 250,
+    "captures": [
+      {
+        "requestMsFromPaint": 7,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 252,
+    "captures": [
+      {
+        "requestMsFromPaint": 13,
+        "returnMsFromPaint": 51,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 11,
+        "returnMsFromPaint": 45,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 252,
+    "captures": [
+      {
+        "requestMsFromPaint": 6,
+        "returnMsFromPaint": 48,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 251,
+    "captures": [
+      {
+        "requestMsFromPaint": 13,
+        "returnMsFromPaint": 54,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 250,
+    "index": 1,
+    "method": "scoped OCR",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 252,
+    "captures": [
+      {
+        "requestMsFromPaint": 153,
+        "returnMsFromPaint": 208,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 102,
+    "captures": [
+      {
+        "requestMsFromPaint": 19,
+        "returnMsFromPaint": 62,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 102,
+    "captures": [
+      {
+        "requestMsFromPaint": 5,
+        "returnMsFromPaint": 43,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 102,
+    "captures": [
+      {
+        "requestMsFromPaint": 5,
+        "returnMsFromPaint": 40,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 14,
+        "returnMsFromPaint": 49,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 5,
+        "returnMsFromPaint": 41,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 100,
+    "captures": [
+      {
+        "requestMsFromPaint": 16,
+        "returnMsFromPaint": 54,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "template",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "missed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 152,
+        "returnMsFromPaint": 213,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 394,
+        "returnMsFromPaint": 426,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 610,
+        "returnMsFromPaint": 641,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 819,
+        "returnMsFromPaint": 858,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 1038,
+        "returnMsFromPaint": 1075,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 1253,
+        "returnMsFromPaint": 1290,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 4,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 8,
+        "returnMsFromPaint": 49,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 13,
+        "returnMsFromPaint": 51,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 102,
+    "captures": [
+      {
+        "requestMsFromPaint": 13,
+        "returnMsFromPaint": 45,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 102,
+    "captures": [
+      {
+        "requestMsFromPaint": 8,
+        "returnMsFromPaint": 56,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 102,
+    "captures": [
+      {
+        "requestMsFromPaint": 12,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 100,
+    "index": 2,
+    "method": "scoped OCR",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "missed",
+    "visibleMs": 101,
+    "captures": [
+      {
+        "requestMsFromPaint": 150,
+        "returnMsFromPaint": 175,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 594,
+        "returnMsFromPaint": 628,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 1110,
+        "returnMsFromPaint": 1143,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 50,
+    "captures": [
+      {
+        "requestMsFromPaint": 17,
+        "returnMsFromPaint": 52,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 10,
+        "returnMsFromPaint": 43,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 50,
+    "captures": [
+      {
+        "requestMsFromPaint": 11,
+        "returnMsFromPaint": 45,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 11,
+        "returnMsFromPaint": 45,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 11,
+        "returnMsFromPaint": 44,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 11,
+        "returnMsFromPaint": 43,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "template",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "missed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 152,
+        "returnMsFromPaint": 187,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 365,
+        "returnMsFromPaint": 407,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 589,
+        "returnMsFromPaint": 616,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 797,
+        "returnMsFromPaint": 836,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 1014,
+        "returnMsFromPaint": 1054,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 1237,
+        "returnMsFromPaint": 1274,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 14,
+        "returnMsFromPaint": 49,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 14,
+        "returnMsFromPaint": 49,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 13,
+        "returnMsFromPaint": 49,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 8,
+        "returnMsFromPaint": 45,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 2,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 51,
+    "captures": [
+      {
+        "requestMsFromPaint": 2,
+        "returnMsFromPaint": 38,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "armed before click",
+    "repeat": 3,
+    "mode": "normal",
+    "outcome": "passed",
+    "visibleMs": 50,
+    "captures": [
+      {
+        "requestMsFromPaint": 0,
+        "returnMsFromPaint": 36,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 50,
+    "index": 3,
+    "method": "scoped OCR",
+    "order": "150 ms after click",
+    "repeat": 1,
+    "mode": "normal",
+    "outcome": "missed",
+    "visibleMs": 50,
+    "captures": [
+      {
+        "requestMsFromPaint": 151,
+        "returnMsFromPaint": 175,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 603,
+        "returnMsFromPaint": 628,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": 1116,
+        "returnMsFromPaint": 1142,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "missing",
+    "outcome": "missed",
+    "visibleMs": null,
+    "captures": [
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "missing",
+    "outcome": "missed",
+    "visibleMs": null,
+    "captures": [
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "wrong",
+    "outcome": "passed",
+    "visibleMs": 1002,
+    "captures": [
+      {
+        "requestMsFromPaint": 6,
+        "returnMsFromPaint": 42,
+        "toastPixels": true
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "wrong",
+    "outcome": "missed",
+    "visibleMs": 1001,
+    "captures": [
+      {
+        "requestMsFromPaint": 15,
+        "returnMsFromPaint": 66,
+        "toastPixels": true
+      },
+      {
+        "requestMsFromPaint": 513,
+        "returnMsFromPaint": 549,
+        "toastPixels": true
+      },
+      {
+        "requestMsFromPaint": 1048,
+        "returnMsFromPaint": 1080,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "template",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "duplicate",
+    "outcome": "missed",
+    "visibleMs": null,
+    "captures": [
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "scoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "duplicate",
+    "outcome": "missed",
+    "visibleMs": null,
+    "captures": [
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      },
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      }
+    ]
+  },
+  {
+    "duration": 1000,
+    "index": 0,
+    "method": "unscoped OCR",
+    "order": "after click",
+    "repeat": 1,
+    "mode": "duplicate",
+    "outcome": "passed",
+    "visibleMs": null,
+    "captures": [
+      {
+        "requestMsFromPaint": null,
+        "returnMsFromPaint": null,
+        "toastPixels": false
+      }
+    ]
+  }
+]

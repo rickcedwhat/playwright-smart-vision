@@ -48,6 +48,20 @@
     const stratsReset = { x: 782, y: 12, width: 82, height: 32 };
     const dropdownsTile = { x: 32, y: 142, width: 310, height: 74 };
     const checkboxesTile = { ...dropdownsTile, x: 366 };
+    const notificationsTile = { ...dropdownsTile, x: 32, y: 238 };
+    const notificationButton = { x: 32, y: 178, width: 160, height: 36 };
+    const notificationDurations = [1000, 250, 100, 50];
+    const notificationPresets = notificationDurations.map((ms, index) => ({
+      ms, x: 32 + index * 110, y: 112, width: 96, height: 36,
+    }));
+    const notificationFixture = { show: true, message: 'Settings saved', distractor: false };
+    let notificationDuration = notificationDurations[0];
+    let notificationVisible = false;
+    let notificationTimer;
+    function dismissNotification() {
+      clearTimeout(notificationTimer);
+      notificationVisible = false;
+    }
     const checkboxControls = [
       { title: 'Dark checkmark', x: 32, style: 'dark', checked: false },
       { title: 'Blue fill', x: 350, style: 'fill', checked: false },
@@ -65,6 +79,8 @@
     function resetStrats() {
       stratsControls.forEach(control => { control.value = stratsOptions[0]; });
       checkboxControls.forEach(control => { control.checked = false; });
+      notificationDuration = notificationDurations[0];
+      dismissNotification();
       closeStratsMenu();
     }
     let stratsMenu = null;
@@ -81,13 +97,14 @@
       return { ...field, y: field.y + field.height + 4 + index * 28, height: 28 };
     }
     function isStratsView() {
-      return currentView === 'strats' || currentView === 'strats-dropdowns' || currentView === 'strats-checkboxes';
+      return currentView === 'strats' || currentView === 'strats-dropdowns' || currentView === 'strats-checkboxes' || currentView === 'strats-notifications';
     }
     function renderStrats() {
       drawDesktop();
       const { x, y, width, height } = stratsWindow;
       const dropdowns = currentView === 'strats-dropdowns';
       const checkboxes = currentView === 'strats-checkboxes';
+      const notifications = currentView === 'strats-notifications';
       const chooser = currentView === 'strats';
       ctx.save();
       ctx.translate(x, y);
@@ -107,7 +124,7 @@
       }
       block({ x: 0, y: 0, width, height }, '#f6f8fb');
       block({ x: 0, y: 0, width, height: 56 }, '#173454');
-      text(dropdowns ? 'Dropdowns' : checkboxes ? 'Checkboxes' : 'UI Strats', chooser ? 32 : 118, 28, 24, '#fff', true);
+      text(dropdowns ? 'Dropdowns' : checkboxes ? 'Checkboxes' : notifications ? 'Notifications' : 'UI Strats', chooser ? 32 : 118, 28, 24, '#fff', true);
       button(stratsClose, 'Close');
       if (!chooser) {
         button(stratsBack, 'Back');
@@ -152,6 +169,21 @@
             ctx.stroke();
           }
         }
+      } else if (notifications) {
+        text('Toast duration', 32, 90, 18, '#24374b', true);
+        for (const preset of notificationPresets) {
+          block(preset, preset.ms === notificationDuration ? '#294a6e' : '#dce8f4');
+          text(preset.ms + ' ms', preset.x + 12, preset.y + 18, 16,
+            preset.ms === notificationDuration ? '#fff' : '#24374b');
+        }
+        button(notificationButton, 'Save settings');
+        if (notificationFixture.distractor) text('Settings saved', 228, 196, 18);
+        text('Notification area', 32, 290, 20, '#24374b', true);
+        block({ x: 32, y: 320, width: 450, height: 76 }, '#e9eff5');
+        if (notificationVisible) {
+          block({ x: 40, y: 328, width: 434, height: 60 }, '#176251');
+          text(notificationFixture.message, 60, 358, 22, '#fff', true);
+        }
       } else {
         text('Choose a component to try its interaction styles.', 32, 104, 18);
         block(dropdownsTile, '#dce8f4');
@@ -160,6 +192,9 @@
         block(checkboxesTile, '#dce8f4');
         text('Checkboxes', checkboxesTile.x + 18, 168, 20, '#24374b', true);
         text('Checkmarks and filled states', checkboxesTile.x + 18, 194, 15);
+        block(notificationsTile, '#dce8f4');
+        text('Notifications', 50, 264, 20, '#24374b', true);
+        text('Short-lived status messages', 50, 290, 15);
       }
       ctx.restore();
     }
@@ -169,6 +204,7 @@
       if (containsPoint(stratsClose, x, y)) {
         currentView = 'desktop';
         closeStratsMenu();
+        dismissNotification();
       } else if (currentView === 'strats') {
         if (containsPoint(dropdownsTile, x, y)) {
           resetStrats();
@@ -176,15 +212,34 @@
         } else if (containsPoint(checkboxesTile, x, y)) {
           resetStrats();
           currentView = 'strats-checkboxes';
+        } else if (containsPoint(notificationsTile, x, y)) {
+          resetStrats();
+          currentView = 'strats-notifications';
         }
       } else if (containsPoint(stratsBack, x, y)) {
         closeStratsMenu();
+        dismissNotification();
         currentView = 'strats';
       } else if (containsPoint(stratsReset, x, y)) {
         resetStrats();
       } else if (currentView === 'strats-checkboxes') {
         const checkbox = checkboxControls.find(control => containsPoint(stratsCheckbox(control), x, y));
         if (checkbox) checkbox.checked = !checkbox.checked;
+      } else if (currentView === 'strats-notifications') {
+        const preset = notificationPresets.find(rect => containsPoint(rect, x, y));
+        if (preset) {
+          dismissNotification();
+          notificationDuration = preset.ms;
+        } else if (containsPoint(notificationButton, x, y)) {
+          dismissNotification();
+          if (notificationFixture.show) {
+            notificationVisible = true;
+            notificationTimer = setTimeout(() => {
+              dismissNotification();
+              render();
+            }, notificationDuration);
+          }
+        }
       } else {
         const option = stratsMenu?.inputs.includes('pointer') && stratsOptions.find((_, index) =>
           containsPoint(stratsOption(stratsMenu, index), x, y));
@@ -1762,10 +1817,12 @@
         const left = x - stratsWindow.x;
         const top = y - stratsWindow.y;
         const buttons = currentView === 'strats'
-          ? [stratsClose, dropdownsTile, checkboxesTile]
+          ? [stratsClose, dropdownsTile, checkboxesTile, notificationsTile]
           : [stratsClose, stratsBack, stratsReset, ...(currentView === 'strats-checkboxes'
             ? checkboxControls.map(stratsCheckbox)
-            : stratsControls.filter(control => control.inputs.length > 0).map(stratsField))];
+            : currentView === 'strats-notifications'
+              ? [notificationButton, ...notificationPresets]
+              : stratsControls.filter(control => control.inputs.length > 0).map(stratsField))];
         if (stratsMenu?.inputs.includes('pointer')) {
           buttons.push(...stratsOptions.map((_, index) => stratsOption(stratsMenu, index)));
         }

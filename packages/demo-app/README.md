@@ -103,3 +103,9 @@ Open **UI Strats → Checkboxes** to compare a dark checkmark, solid blue fill
 like the CRM checkbox, and a white checkmark on blue. **Reset** clears all
 three. The [checkbox review](review/ui-strats-checkboxes.md) covers the
 CRM reproduction and the visual assertions and actions.
+
+Open **UI Strats → Notifications** for a canvas toast with 1,000, 250, 100,
+and 50 ms duration presets. **Save settings** triggers the toast, and
+**Reset** restores the default duration and clears the notification. The
+[toast benchmark report](../../benchmarks/results/notification-toast/README.md)
+covers timing and false-positive controls.
