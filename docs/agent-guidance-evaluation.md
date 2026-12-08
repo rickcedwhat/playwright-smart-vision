@@ -56,6 +56,16 @@ The example checker caught a real declaration bug: `createFixture()`'s return ty
 
 The publish workflow already creates `-next.<sha>` package versions when needed. Its new guidance step runs **after** that version update and stamps `metadata.library_version` to the actual release version, then validates. Stable version bumps should use `pnpm skills:stamp` after reviewing affected guidance. Stamping proves version identity, not semantic accuracy.
 
+The release workflow tests the packed tarball in an isolated consumer, publishes
+that same file, then downloads the exact version from npm. It checks the
+archive digest before running the installed smoke test and creating a GitHub
+Release. The smoke checks cover landmark lookup, runtime
+authoring exports (`inspectLibrary`, `identifyScreen`, `probeElement`), and the
+installed skill files and version metadata. To check a published version locally,
+run `node scripts/test-installed-guidance.mjs --registry 0.5.0`. To check a
+prebuilt local tarball, pass `--tarball /path/to/package.tgz` from the matching
+source revision.
+
 Intent checks skill shape, links and supported code examples; [validation documentation](https://tanstack.com/intent/latest/docs/cli/intent-validate) explains the limits. Our installed-consumer test additionally checks the actual packed artifact. The source's `files` field alone is insufficient proof that every reference shipped. Runtime use of PSV requires neither Intent nor model credentials.
 
 ## Full managed maintainer workflow: evaluated, deferred
