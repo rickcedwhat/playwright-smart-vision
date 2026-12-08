@@ -67,8 +67,12 @@ text also appears in the adjacent details pane, use matched landmarks for
 both boundaries:
 
 ```ts
-const rows = inventory.below('skuHeader').leftOf('detailsHeading');
-await (await rows.getByText('LT240')).click();
+import type { ScreenResult } from '@rickcedwhat/playwright-smart-vision';
+
+export async function clickInventoryRow(inventory: ScreenResult) {
+  const rows = inventory.below('skuHeader').leftOf('detailsHeading');
+  await (await rows.getByText('LT240')).click();
+}
 ```
 
 Author stable named templates for the landmarks. `below()` uses the bottom
