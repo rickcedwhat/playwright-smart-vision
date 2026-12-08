@@ -105,6 +105,8 @@ async function readScreen(root: string, name: string): Promise<LibraryScreen | u
         });
         else screen.issues.push({ asset: assetName, message: 'Expected a named part' });
       }
+    } else if (parts !== undefined) {
+      screen.issues.push({ asset: assetName, message: 'Expected an array of parts' });
     }
     const appearances: Array<{ filename: unknown; variant?: string }> = [];
     if (filename !== undefined) appearances.push({ filename });

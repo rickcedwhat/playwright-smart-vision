@@ -60,7 +60,7 @@ it('reports invalid metadata and unavailable previews without following outside 
   await write('another/blank.png');
   await write('inventory/blank.png');
   await write('inventory/index.json', JSON.stringify({ elements: [null, {
-    name: 'save', filename: '../not-there.png',
+    name: 'save', filename: '../not-there.png', parts: { name: 'label' },
     variants: { escaped: { filename: 'outside.png' }, missing: { filename: 'missing.png' } },
   }] }));
   await fs.mkdir(path.join(root, 'inventory/templates'));
@@ -74,6 +74,7 @@ it('reports invalid metadata and unavailable previews without following outside 
   expect(inventory?.elements[0]?.appearances).toEqual([{}, { variant: 'escaped' }, { variant: 'missing' }]);
   expect(inventory?.issues).toEqual([
     { asset: 'index.json elements[0]', message: 'Expected a named element' },
+    { asset: 'index.json elements[1] (save)', message: 'Expected an array of parts' },
     { asset: 'index.json elements[1] (save) default template: ../not-there.png', message: 'Asset escapes its screen directory' },
     { asset: 'index.json elements[1] (save) escaped: outside.png', message: 'Asset escapes its screen directory' },
     { asset: 'index.json elements[1] (save) missing: missing.png', message: 'ENOENT' },
