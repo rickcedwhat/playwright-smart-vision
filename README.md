@@ -166,6 +166,21 @@ screens/
 └── generated.ts            # Optional: typed catalog (see below)
 ```
 
+### Inspect a saved screen library
+
+```ts
+import { inspectLibrary } from '@rickcedwhat/playwright-smart-vision/author';
+
+const library = await inspectLibrary({ storageRoot: './screens' });
+console.log(library.screens);
+```
+
+Each screen lists its named elements, saved types, parts, and template
+appearances. Source files and image previews are paths relative to
+`storageRoot`. Screens with only a saved capture can have an empty element list.
+Check `issues` for unreadable definitions and missing or unsafe asset paths.
+Use `identifyScreen` or `probeElement` to compare against a fresh screenshot.
+
 ## Non-Fixture Usage (init/screen API)
 
 For non-Playwright-Test runners or projects that can't use fixtures:
