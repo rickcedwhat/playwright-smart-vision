@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
-import { TextElement, captureTextMatches, matchPageText, type TextQuery, type TextElementOptions, type TextMatch } from './text-element.js';
+import { TextElement, captureTextMatches, captureTextScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
@@ -51,7 +51,7 @@ export interface LandmarkTextLookup extends ScopedTextLookup {
   leftOf(name: string): LandmarkTextLookup;
 }
 
-type CapturedFrame = { sequence: number; revision: number };
+type CapturedFrame = { sequence: number; revision: number; deviceScale?: number | undefined };
 
 export type ScreenHost = {
   extractor: ScreenExtractor;
@@ -382,27 +382,31 @@ export class ScreenResult {
     this.locationOverrides.set(located.name, { result: { ...located, parts }, frame });
   }
 
-  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, recaptureAfterHandlers = false): Promise<T> {
+  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureForText = false): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
-    const frame = {sequence:++this.nextFrame, revision:this.revision};
+    const frame: CapturedFrame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
-    try { await this.captureLive(shot, recaptureAfterHandlers); return await read(shot, frame); }
-    finally {
+    try {
+      frame.deviceScale = await this.captureLive(shot, captureForText);
+      return await read(shot, frame);
+    } finally {
       if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
       fs.rmSync(shot, {force:true});
     }
   }
 
-  private async captureLive(shot: string, recaptureAfterHandlers: boolean): Promise<void> {
-    await unhoverBeforeCapture(this.page!, this.host?.unhover);
-    await this.page!.screenshot({ path: shot, timeout: 2_000 });
+  private async captureLive(shot: string, captureForText: boolean): Promise<number | undefined> {
+    const page = this.page!;
+    const capture = async () => {
+      await unhoverBeforeCapture(page, this.host?.unhover);
+      if (captureForText) return (await captureTextScreenshot(page, shot)).deviceScale;
+      await page.screenshot({ path: shot, timeout: 2_000 });
+    };
+    const deviceScale = await capture();
     const handled = this.host && await runHandlers(shot, this.host, this.page!);
-    if (handled && recaptureAfterHandlers) {
-      await unhoverBeforeCapture(this.page!, this.host?.unhover);
-      await this.page!.screenshot({ path: shot, timeout: 2_000 });
-    }
+    return handled && captureForText ? capture() : deviceScale;
   }
 
   private async loadExtracted(shot: string, frame: CapturedFrame): Promise<void> {
@@ -475,7 +479,7 @@ export class ScreenResult {
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
     };
-    return this.withLiveShot(async shot => {
+    return this.withLiveShot(async (shot, { deviceScale }) => {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
       let right = Infinity;
@@ -504,7 +508,8 @@ export class ScreenResult {
         throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, right ${right}).`);
       }
       checkBudget();
-      return matchPageText(image, query, options, word => word.y >= top && word.x + word.width <= right, canRead);
+      const matches = await matchPageText(image, query, options, word => word.y >= top && word.x + word.width <= right, canRead);
+      return matches.map(match => ({ ...match, deviceScale }));
     }, true);
   }
 

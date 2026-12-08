@@ -79,6 +79,7 @@ function avgConfidence(window: WordBox[]): number {
 
 export interface TextMatch {
   location: Rect;
+  deviceScale?: number | undefined;
   confidence: number;
   text: string;
 }
@@ -141,6 +142,17 @@ export async function matchPageText(
   return findAllMatches(automatic.filter(include), query, options);
 }
 
+/** Capture text pixels and their scale as one observation. */
+export async function captureTextScreenshot(page: Page, shotPath: string) {
+  const getScale = () => page.evaluate(() => window.devicePixelRatio);
+  const deviceScale = await getScale();
+  const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
+  if (deviceScale !== await getScale()) {
+    throw new Error('Device scale changed while capturing text.');
+  }
+  return { image, deviceScale };
+}
+
 /** Match visible text in a single live screenshot. */
 export async function captureTextMatches(
   page: Page, shotDir: string, screenName: string, query: TextQuery, unhover?: boolean, options?: MatchOptions,
@@ -148,8 +160,9 @@ export async function captureTextMatches(
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
-  const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
-  return matchPageText(image, query, options);
+  const { image, deviceScale } = await captureTextScreenshot(page, shotPath);
+  const matches = await matchPageText(image, query, options);
+  return matches.map(match => ({ ...match, deviceScale }));
 }
 
 export type TextElementOptions = {
@@ -177,7 +190,7 @@ export class TextElement {
     this.originalText = match.text;
   }
 
-  /** The bounding rect of the matched text in screen coordinates. */
+  /** The bounding rect of the matched text in screenshot pixels. */
   bounds(): Rect {
     return this.match.location;
   }
@@ -198,8 +211,15 @@ export class TextElement {
         }
         this.match = current;
       }
-      const { x, y } = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(this.match.location);
-      await this.page.mouse.click(x, y);
+      const deviceScale = this.match.deviceScale ?? await this.page.evaluate(() => window.devicePixelRatio);
+      const { x, y, width, height } = this.match.location;
+      const point = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint({
+        x: x / deviceScale,
+        y: y / deviceScale,
+        width: width / deviceScale,
+        height: height / deviceScale,
+      });
+      await this.page.mouse.click(point.x, point.y);
     });
   }
 

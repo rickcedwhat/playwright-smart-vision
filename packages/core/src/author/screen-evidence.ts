@@ -12,11 +12,18 @@ function targetRect(value: Rect): boolean {
     value.width > 0 && value.height > 0 && value.x >= 0 && value.y >= 0;
 }
 
-export async function readLibraryFile(directory: string, filename: string): Promise<Buffer> {
-  const file = await fs.realpath(path.resolve(directory, filename));
-  if (!file.startsWith(directory + path.sep)) throw new Error('Asset escapes its screen directory');
+export async function resolveLibraryFile(directory: string, filename: string): Promise<string> {
+  const requested = path.resolve(directory, filename);
+  const prefix = directory + path.sep;
+  if (!requested.startsWith(prefix)) throw new Error('Asset escapes its screen directory');
+  const file = await fs.realpath(requested);
+  if (!file.startsWith(prefix)) throw new Error('Asset escapes its screen directory');
   if (!(await fs.stat(file)).isFile()) throw new Error('Asset must be a regular file');
-  return fs.readFile(file);
+  return file;
+}
+
+export async function readLibraryFile(directory: string, filename: string): Promise<Buffer> {
+  return fs.readFile(await resolveLibraryFile(directory, filename));
 }
 
 export async function readScreenIndex(directory: string): Promise<unknown[]> {
