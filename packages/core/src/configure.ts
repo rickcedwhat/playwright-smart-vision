@@ -11,6 +11,8 @@ interface StorageConfig {
 interface GlobalConfig {
   storage?: StorageConfig;
   devtools?: boolean;
+  /** HTTP(S) address of the Template Manager server or workspace. */
+  templateManager?: string;
   page?: Page;
   /**
    * Move the mouse to a neutral corner before live OCR screenshots

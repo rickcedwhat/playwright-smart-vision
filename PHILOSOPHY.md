@@ -61,3 +61,10 @@ Replace a target for a confirmed redesign. Add a variant when multiple
 appearances are legitimately supported. If expected behavior is unclear, ask
 for product context and show the evidence. Keep the original expectation for a
 confirmed defect so the suite continues to catch it.
+
+## Keep PR review notes with the review
+
+Put the change summary, checks, and reviewer guidance in the PR body. Link
+generated visual reports there when reviewers can access them. Keep benchmark
+instructions, regression fixtures, and evidence needed to reproduce a result
+with the code they support.
