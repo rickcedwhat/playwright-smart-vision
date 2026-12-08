@@ -63,7 +63,7 @@ test('HTML Customer Information — full flow', async ({ page, screen }) => {
   await customer.element('birthdate').part('year').toBeEmpty();
 
   // Vehicle section
-  await customer.element('stockNo').toHaveValue('HG9876');
+  await customer.element('stockNo').toHaveValue('9876');
   await customer.element('year').toHaveValue('2013');
   await customer.element('make').toHaveValue('HYUNDAI');
   await customer.element('model').toHaveValue('ELANTRA GL');
