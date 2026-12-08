@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.4.0"
   type: core
-  source_paths: "src/screen.ts, src/element.ts, src/strategies.ts"
+  source_paths: "src/screen.ts, src/screen-result.ts, src/element.ts, src/strategies.ts"
 ---
 
 # Write visual tests
@@ -62,10 +62,19 @@ Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe
 retains the legacy unverified keyboard behavior.
 
-Use `screen.below('skuHeader')` when the same text occurs in a search field
-and in results below a stable header. Author the header as a named visual
-target. The scope supports `getByText`, `getAllByText`, and `toContainText`.
-Each capture locates the header and includes only whole OCR words below its
-bottom edge. A missing header is an error, including for `getAllByText`.
-Scoped text clicks recheck the same match order and text in the current
-scope. Re-query if the list has changed.
+Use `screen.below('skuHeader')` to exclude the search field. When the same
+text also appears in the adjacent details pane, use matched landmarks for
+both boundaries:
+
+```ts
+const rows = inventory.below('skuHeader').leftOf('detailsHeading');
+await (await rows.getByText('LT240')).click();
+```
+
+Author stable named templates for the landmarks. `below()` uses the bottom
+edge and `leftOf()` uses the left edge. The scope intersects those edges and
+includes only whole OCR words. Each attempt matches all required landmarks
+on one capture. A missing landmark is an error, including for
+`getAllByText()`. Polling lookups share one timeout across the chain.
+Scoped text clicks recheck the matched text and result order on the current
+capture. Re-query if the list has changed.

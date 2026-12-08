@@ -2,7 +2,7 @@ import type { ActionStrategies } from './strategies.js';
 import { ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
-import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
+import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { TextElement, captureTextMatches, matchPageText, type TextQuery, type TextElementOptions, type TextMatch } from './text-element.js';
@@ -32,11 +32,22 @@ export type ScreenExtractor = {
 };
 
 type TextMatchOptions = { preservePunctuation?: boolean };
+type TextBoundary = { direction: 'below' | 'leftOf'; anchor: ElementConfig };
+type TextScope = readonly TextBoundary[];
+
+function textScopeLabel(scope?: TextScope): string {
+  return 'screen' + (scope?.map(({ direction, anchor }) => `.${direction}(${JSON.stringify(anchor.name)})`).join('') ?? '');
+}
 
 export interface ScopedTextLookup {
   getByText(query: TextQuery, options?: TextElementOptions): Promise<TextElement>;
   getAllByText(query: TextQuery, options?: TextMatchOptions): Promise<TextElement[]>;
   toContainText(query: TextQuery, options?: TextElementOptions): Promise<void>;
+}
+
+export interface LandmarkTextLookup extends ScopedTextLookup {
+  below(name: string): LandmarkTextLookup;
+  leftOf(name: string): LandmarkTextLookup;
 }
 
 type CapturedFrame = { sequence: number; revision: number };
@@ -416,35 +427,74 @@ export class ScreenResult {
   // ---------------------------------------------------------------------------
 
   /** Search below the bottom edge of a named visual landmark on each capture. */
-  below(name: string): ScopedTextLookup {
-    if (!this.host || !this.page) throw new Error('below requires ScreenResult.bind(page, ...)');
-    const resolved = this.host.screen.elementConfigs.find(config => config.name === name);
-    if (!resolved) throw new Error(`Unknown text scope anchor "${name}".`);
-    if (!resolved.templatePath) throw new Error(`Text scope anchor "${name}" requires a base template.`);
+  below(name: string): LandmarkTextLookup {
+    return this.scopeText([], 'below', name);
+  }
+
+  /** Search to the left of the left edge of a named visual landmark. */
+  leftOf(name: string): LandmarkTextLookup {
+    return this.scopeText([], 'leftOf', name);
+  }
+
+  private scopeText(existing: TextScope, direction: TextBoundary['direction'], name: string): LandmarkTextLookup {
+    if (!this.host || !this.page) throw new Error(`${direction} requires ScreenResult.bind(page, ...)`);
+    const anchor = this.host.screen.elementConfigs.find(config => config.name === name);
+    if (!anchor) throw new Error(`Unknown text scope anchor "${name}".`);
+    if (!anchor.templatePath) throw new Error(`Text scope anchor "${name}" requires a base template.`);
+    const scope = [...existing, { direction, anchor }];
     return {
-      getByText: (query, options) => this.findText(query, options, resolved),
-      getAllByText: (query, options) => this.findAllText(query, options, resolved),
-      toContainText: (query, options) => this.assertContainsText(query, options, resolved),
+      below: next => this.scopeText(scope, 'below', next),
+      leftOf: next => this.scopeText(scope, 'leftOf', next),
+      getByText: (query, options) => this.findText(query, options, scope),
+      getAllByText: (query, options) => this.findAllText(query, options, scope),
+      toContainText: (query, options) => this.assertContainsText(query, options, scope),
     };
   }
 
-  private async captureMatches(query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions): Promise<TextMatch[]> {
+  private async captureMatches(
+    query: TextQuery, scope?: TextScope, options?: TextMatchOptions, deadline?: number,
+  ): Promise<TextMatch[]> {
     const host = this.host;
     if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
     if (!scope) return captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, options);
+    const canRead = () => deadline === undefined || Date.now() < deadline;
+    const checkBudget = () => {
+      if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
+    };
     return this.withLiveShot(async shot => {
-      const found = await host.extractor.locateOnScreenshot(shot, scope);
-      const { y, height, width } = found.location;
-      if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE || ![y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
-        throw new Error(`Text scope anchor "${scope.name}" is not visible.`);
+      const locations = new Map<ElementConfig, Rect>();
+      let top = 0;
+      let right = Infinity;
+      for (const { direction, anchor } of scope) {
+        let location = locations.get(anchor);
+        if (!location) {
+          checkBudget();
+          const found = await host.extractor.locateOnScreenshot(shot, anchor);
+          location = found.location;
+          const { x, y, width, height } = location;
+          if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE ||
+              ![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+            throw new Error(`Text scope anchor "${anchor.name}" is not visible for ${textScopeLabel(scope)}.`);
+          }
+          locations.set(anchor, location);
+        }
+        if (direction === 'below') top = Math.max(top, location.y + location.height);
+        else right = Math.min(right, location.x);
       }
-      return matchPageText(await fs.promises.readFile(shot), query, options, word => word.y >= y + height);
+      const viewport = this.page!.viewportSize();
+      if (right <= 0 || (viewport && top >= viewport.height)) {
+        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, right ${right}).`);
+      }
+      checkBudget();
+      const image = await fs.promises.readFile(shot);
+      checkBudget();
+      return matchPageText(image, query, options, word => word.y >= top && word.x + word.width <= right, canRead);
     }, true);
   }
 
-  private textElement(match: TextMatch, query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions, index = 0): TextElement {
+  private textElement(match: TextMatch, query: TextQuery, scope?: TextScope, options?: TextMatchOptions, index = 0): TextElement {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope ? async () => (await this.captureMatches(query, scope, options)).slice(index, index + 1) : undefined);
@@ -463,17 +513,17 @@ export class ScreenResult {
     return this.findText(query, options);
   }
 
-  private async findText(query: TextQuery, options?: TextElementOptions, scope?: ElementConfig): Promise<TextElement> {
-    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getByText(${String(query)})`, async () => {
+  private async findText(query: TextQuery, options?: TextElementOptions, scope?: TextScope): Promise<TextElement> {
+    return ocrStep(`${textScopeLabel(scope)}.getByText(${String(query)})`, async () => {
       if (!this.host || !this.page) {
         throw new Error('getByText requires ScreenResult.bind(page, ...)');
       }
       const timeout = options?.timeout ?? 15_000;
       const deadline = Date.now() + timeout;
       let lastError: unknown;
-      while (true) {
+      do {
         try {
-          const matches = await this.captureMatches(query, scope);
+          const matches = await this.captureMatches(query, scope, undefined, timeout > 0 ? deadline : undefined);
           lastError = undefined;
           if (matches[0]) {
             return this.textElement(matches[0], query, scope);
@@ -482,8 +532,8 @@ export class ScreenResult {
           lastError = error;
         }
         if (Date.now() >= deadline) break;
-        await new Promise<void>((r) => setTimeout(r, 150));
-      }
+        await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
+      } while (Date.now() < deadline);
       throw new Error(`Text ${String(query)} not found within ${timeout}ms`, { cause: lastError });
     });
   }
@@ -497,8 +547,8 @@ export class ScreenResult {
     return this.findAllText(query, options);
   }
 
-  private async findAllText(query: TextQuery, options?: TextMatchOptions, scope?: ElementConfig): Promise<TextElement[]> {
-    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getAllByText(${String(query)})`, async () => {
+  private async findAllText(query: TextQuery, options?: TextMatchOptions, scope?: TextScope): Promise<TextElement[]> {
+    return ocrStep(`${textScopeLabel(scope)}.getAllByText(${String(query)})`, async () => {
       const matches = await this.captureMatches(query, scope, options);
       return matches.map((match, index) => this.textElement(match, query, scope, options, index));
     });
@@ -515,21 +565,23 @@ export class ScreenResult {
     return this.assertContainsText(query, options);
   }
 
-  private async assertContainsText(query: TextQuery, options?: TextElementOptions, scope?: ElementConfig): Promise<void> {
-    return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.toContainText(${String(query)})`, async () => {
+  private async assertContainsText(query: TextQuery, options?: TextElementOptions, scope?: TextScope): Promise<void> {
+    return ocrStep(`${textScopeLabel(scope)}.toContainText(${String(query)})`, async () => {
       const timeout = options?.timeout ?? expectTimeout();
       const deadline = Date.now() + timeout;
-      while (true) {
+      let lastError: unknown;
+      do {
         try {
-          const matches = await this.captureMatches(query, scope);
+          const matches = await this.captureMatches(query, scope, undefined, timeout > 0 ? deadline : undefined);
           if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
-        } catch {
-          // transient screenshot error (navigation, partial load) — retry
+          lastError = undefined;
+        } catch (error) {
+          lastError = error;
         }
         if (Date.now() >= deadline) break;
-        await new Promise<void>((r) => setTimeout(r, 150));
-      }
-      throw new Error(`Screen does not contain text ${String(query)} within ${timeout}ms`);
+        await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
+      } while (Date.now() < deadline);
+      throw new Error(`Screen does not contain text ${String(query)} within ${timeout}ms`, { cause: lastError });
     });
   }
 

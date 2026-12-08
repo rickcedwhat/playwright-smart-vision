@@ -1,0 +1,120 @@
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs/promises';
+import { FieldExtractor } from '../src/field-extractor.js';
+import { ScreenResult } from '../src/screen-result.js';
+import { ensureOcrRuntime } from '../src/screen.js';
+import { cleanupOCR, getOCRUtil } from '../src/utils/ocr.js';
+import { ElementType } from '../src/types.js';
+
+test('chains matched Inventory landmarks from one frame and shares the lookup deadline', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.addInitScript(() => { Math.random = () => 0.25; });
+  await page.goto(new URL('../../demo-app/index.html', import.meta.url).href);
+  await page.mouse.click(190, 240);
+  const blank = info.outputPath('inventory.png');
+  const sku = info.outputPath('sku.png');
+  const details = info.outputPath('details.png');
+  await page.screenshot({ path: blank });
+  await page.screenshot({ path: sku, clip: { x: 105, y: 222, width: 40, height: 18 } });
+  await page.screenshot({ path: details, clip: { x: 584, y: 151, width: 132, height: 28 } });
+
+  await ensureOcrRuntime();
+  const ocr = await getOCRUtil();
+  const extractor = new FieldExtractor(ocr);
+  const config = {
+    name: 'inventory', blankScreenPath: blank, elementConfigs: [
+      { name: 'skuHeader', type: ElementType.LABEL, templatePath: sku },
+      { name: 'detailsHeading', type: ElementType.LABEL, templatePath: details },
+    ],
+  };
+  let captures = 0;
+  let reads = 0;
+  const matches: Array<{ shot: string; name: string }> = [];
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async options => {
+    captures++;
+    return screenshot(options);
+  };
+  const extractPageWords = ocr.extractPageWords.bind(ocr);
+  ocr.extractPageWords = async (...args) => {
+    reads++;
+    return extractPageWords(...args);
+  };
+  const locate = extractor.locateOnScreenshot.bind(extractor);
+  let delayFirst = false;
+  let missingAnchor = false;
+  extractor.locateOnScreenshot = async (shot, anchor) => {
+    matches.push({ shot, name: anchor.name });
+    if (delayFirst) await new Promise(resolve => setTimeout(resolve, 500));
+    const result = await locate(shot, anchor);
+    return missingAnchor && anchor.name === 'detailsHeading' ? { ...result, confidence: 0 } : result;
+  };
+
+  const metrics = [];
+  let sampledPeakRss = process.memoryUsage().rss;
+  try {
+    const inventory = ScreenResult.bind(page, extractor, config, info.outputDir);
+    const below = inventory.below('skuHeader');
+    const rows = below.leftOf('detailsHeading');
+    const reverse = inventory.leftOf('detailsHeading').below('skuHeader');
+    const repeated = rows.below('skuHeader').leftOf('detailsHeading');
+    for (const seed of [0.25, 0.75]) {
+      if (seed !== 0.25) {
+        await page.evaluate(value => { Math.random = () => value; }, seed);
+        await page.mouse.click(950, 85);
+        await page.mouse.click(190, 240);
+      }
+      const x = 10 + Math.floor(seed * 240);
+      const y = 10 + Math.floor(seed * 190);
+      await page.mouse.click(x + 90, y + 125);
+      await page.keyboard.type('LT240');
+      await page.mouse.click(x + 70, y + 220);
+      await screenshot({ path: info.outputPath(`inventory-${seed}.png`) });
+      const modes = [
+        { name: 'unscoped', lookup: inventory, count: 3, landmarks: 0 },
+        { name: 'below', lookup: below, count: 2, landmarks: 1 },
+        { name: 'chain', lookup: rows, count: 1, landmarks: 2 },
+        { name: 'repeated', lookup: repeated, count: 1, landmarks: 2 },
+      ];
+      for (let repeat = 0; repeat < 5; repeat++) {
+        for (const mode of modes) {
+          const before = { captures, reads, matches: matches.length };
+          const started = performance.now();
+          const found = await mode.lookup.getAllByText('LT240');
+          const elapsedMs = Math.round(performance.now() - started);
+          expect(found).toHaveLength(mode.count);
+          if (mode.count === 1) expect(found[0]!.bounds().x).toBeLessThan(x + 490);
+          const resolved = matches.slice(before.matches);
+          expect(resolved).toHaveLength(mode.landmarks);
+          expect(new Set(resolved.map(entry => entry.shot)).size).toBe(mode.landmarks ? 1 : 0);
+          expect(captures - before.captures).toBe(1);
+          expect(reads - before.reads).toBe(1);
+          sampledPeakRss = Math.max(sampledPeakRss, process.memoryUsage().rss);
+          metrics.push({ seed, mode: mode.name, elapsedMs, screenshots: 1, ocrPasses: 1, landmarkMatches: resolved.length });
+        }
+      }
+      const target = await rows.getByText('LT240', { timeout: 0 });
+      expect((await reverse.getByText('LT240', { timeout: 0 })).bounds()).toEqual(target.bounds());
+      await target.click();
+    }
+    missingAnchor = true;
+    await expect(rows.getAllByText('LT240')).rejects.toThrow('anchor "detailsHeading" is not visible');
+    missingAnchor = false;
+    delayFirst = true;
+    const before = { captures, reads, matches: matches.length };
+    const started = performance.now();
+    await expect(rows.getByText('LT240', { timeout: 350 })).rejects.toThrow('within 350ms');
+    const elapsedMs = Math.round(performance.now() - started);
+    expect(captures - before.captures).toBe(1);
+    expect(matches.slice(before.matches).map(entry => entry.name)).toEqual(['skuHeader']);
+    expect(reads - before.reads).toBe(0);
+    await fs.writeFile(info.outputPath('landmark-cost.json'), JSON.stringify({
+      viewport: page.viewportSize(), metrics, sampledPeakRss,
+      sharedDeadline: { timeoutMs: 350, elapsedMs, captures: 1, landmarkMatches: 1, ocrPasses: 0 },
+    }, null, 2) + '\n');
+  } finally {
+    ocr.extractPageWords = extractPageWords;
+    extractor.cleanup();
+    await cleanupOCR();
+  }
+});

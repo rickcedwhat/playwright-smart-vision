@@ -131,10 +131,11 @@ export async function matchPageText(
   query: TextQuery,
   options?: MatchOptions,
   include: (word: WordBox) => boolean = () => true,
+  canReadAgain: () => boolean = () => true,
 ): Promise<TextMatch[]> {
   const ocr = await getOCRUtil();
   const sparse = findAllMatches((await ocr.extractPageWords(image)).filter(include), query, options);
-  if (sparse.length) return sparse;
+  if (sparse.length || !canReadAgain()) return sparse;
   // Sparse segmentation can omit entire blocks of light text on dark controls.
   const automatic = await ocr.extractPageWords(image, 'auto');
   return findAllMatches(automatic.filter(include), query, options);
