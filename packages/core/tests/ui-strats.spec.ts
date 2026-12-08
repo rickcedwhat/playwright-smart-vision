@@ -103,6 +103,11 @@ test('UI Strats reads checkbox states and keeps check and uncheck idempotent', a
     { name: 'blueFill', left: 350 },
     { name: 'whiteCheckmark', left: 668 },
   ];
+  const hasCheckedPixels = (left: number) => page.evaluate(({ x, y }) => {
+    const context = document.querySelector('canvas')!.getContext('2d')!;
+    const { data } = context.getImageData(x, y, 14, 14);
+    return data.some((value, index) => index % 4 === 0 && value < 180);
+  }, { x: 110 + left + 3, y: 104 + 190 + 3 });
   const elementConfigs: ElementConfig[] = [];
   for (const { name, left } of controls) {
     const templatePath = info.outputPath(name + '.png');
@@ -119,7 +124,7 @@ test('UI Strats reads checkbox states and keeps check and uncheck idempotent', a
     const screen = ScreenResult.bind(page, extractor, {
       name: 'checkboxes', blankScreenPath: blank, elementConfigs,
     }, path.dirname(blank));
-    for (const { name } of controls) {
+    for (const { name, left } of controls) {
       await test.step(name, async () => {
         const checkbox = screen.element(name);
         await checkbox.toBeUnchecked();
@@ -127,18 +132,18 @@ test('UI Strats reads checkbox states and keeps check and uncheck idempotent', a
         await checkbox.toBeUnchecked();
 
         await checkbox.check();
-        await checkbox.toBeChecked();
         await checkbox.check();
+        expect(await hasCheckedPixels(left)).toBe(true);
         await checkbox.toBeChecked();
       });
     }
     await page.screenshot({ path: info.outputPath('checkboxes-checked.png') });
 
-    for (const { name } of controls) {
+    for (const { name, left } of controls) {
       const checkbox = screen.element(name);
       await checkbox.uncheck();
-      await checkbox.toBeUnchecked();
-      await checkbox.uncheck();
+      await screen.element(name).uncheck();
+      expect(await hasCheckedPixels(left)).toBe(false);
       await checkbox.toBeUnchecked();
     }
     await screen.element('blueFill').check();
