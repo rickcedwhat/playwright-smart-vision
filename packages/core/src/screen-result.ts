@@ -483,12 +483,14 @@ export class ScreenResult {
         if (direction === 'below') top = Math.max(top, location.y + location.height);
         else right = Math.min(right, location.x);
       }
-      const viewport = this.page!.viewportSize();
-      if (right <= 0 || (viewport && top >= viewport.height)) {
-        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, right ${right}).`);
-      }
       checkBudget();
       const image = await fs.promises.readFile(shot);
+      // Playwright writes PNG screenshots. IHDR stores the device-pixel height
+      // as a big-endian uint32 at byte 20, without decoding the pixel buffer.
+      const imageHeight = image.readUInt32BE(20);
+      if (right <= 0 || top >= imageHeight) {
+        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, right ${right}).`);
+      }
       checkBudget();
       return matchPageText(image, query, options, word => word.y >= top && word.x + word.width <= right, canRead);
     }, true);
