@@ -112,6 +112,7 @@ jobs:
           VERSION: ${{ steps.check_version.outputs.version }}
           TAG: ${{ steps.check_version.outputs.tag }}
           TARBALL: ${{ steps.pack.outputs.path }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
         run: |
           PACKAGE_NAME=@rickcedwhat/playwright-smart-vision
 
@@ -119,6 +120,11 @@ jobs:
             echo "${VERSION} is already published. Verify it before restoring the dist-tag."
             echo "existing=true" >> "$GITHUB_OUTPUT"
           else
+            ACTUAL_INTEGRITY=sha512-$(openssl dgst -sha512 -binary "$TARBALL" | openssl base64 -A)
+            if [ "$ACTUAL_INTEGRITY" != "$INTEGRITY" ]; then
+              echo "::error::Release tarball changed after verification."
+              exit 1
+            fi
             npm publish "$TARBALL" --ignore-scripts --provenance --access public --tag "$TAG"
           fi
 
