@@ -79,7 +79,7 @@ function avgConfidence(window: WordBox[]): number {
 
 export interface TextMatch {
   location: Rect;
-  deviceScale?: number;
+  deviceScale?: number | undefined;
   confidence: number;
   text: string;
 }
@@ -142,6 +142,17 @@ export async function matchPageText(
   return findAllMatches(automatic.filter(include), query, options);
 }
 
+/** Capture text pixels and their scale as one observation. */
+export async function captureTextScreenshot(page: Page, shotPath: string) {
+  const getScale = () => page.evaluate(() => window.devicePixelRatio);
+  const deviceScale = await getScale();
+  const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
+  if (deviceScale !== await getScale()) {
+    throw new Error('Device scale changed while capturing text.');
+  }
+  return { image, deviceScale };
+}
+
 /** Match visible text in a single live screenshot. */
 export async function captureTextMatches(
   page: Page, shotDir: string, screenName: string, query: TextQuery, unhover?: boolean, options?: MatchOptions,
@@ -149,8 +160,7 @@ export async function captureTextMatches(
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
-  const deviceScale = await page.evaluate(() => window.devicePixelRatio);
-  const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
+  const { image, deviceScale } = await captureTextScreenshot(page, shotPath);
   const matches = await matchPageText(image, query, options);
   return matches.map(match => ({ ...match, deviceScale }));
 }

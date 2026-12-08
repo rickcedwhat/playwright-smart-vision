@@ -167,12 +167,26 @@ for (const deviceScaleFactor of [1, 2]) {
         if (deviceScaleFactor === 2 && browserName === 'chromium') {
           // A cached text match still describes the screenshot taken at DPR 2.
           const cdp = await page.context().newCDPSession(page);
-          await cdp.send('Emulation.setDeviceMetricsOverride', {
-            width: 800, height: 600, deviceScaleFactor: 1, mobile: false,
+          const setDeviceScale = (scale: number) => cdp.send('Emulation.setDeviceMetricsOverride', {
+            width: 800, height: 600, deviceScaleFactor: scale, mobile: false,
           });
+          await setDeviceScale(1);
           expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
           await canvas.evaluate(element => element.removeAttribute('data-target-clicked'));
           await text.click();
+          await expect(canvas).toHaveAttribute('data-target-clicked', 'true');
+
+          await setDeviceScale(2);
+          const locate = extractor.locateOnScreenshot.bind(extractor);
+          extractor.locateOnScreenshot = async (...args) => {
+            const result = await locate(...args);
+            // The scoped click's screenshot is already captured at DPR 2.
+            await setDeviceScale(1);
+            return result;
+          };
+          await canvas.evaluate(element => element.removeAttribute('data-target-clicked'));
+          await matches[0]!.click();
+          expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
           await expect(canvas).toHaveAttribute('data-target-clicked', 'true');
         }
       } finally {
