@@ -538,25 +538,24 @@ export class ScreenElement {
   }
 
   async check(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').check()`, async () => {
-      await this.ensureLocated(options?.timeout);
-      if (this.result.value !== 'checked') {
-        await this.withOverlay(async () => {
-          await this.clickRect(this.result.ocrLocation ?? this.result.location);
-          this.live?.markDirty();
-        });
-      }
-    });
+    return ocrStep(`element('${this.label}').check()`, () => this.setCheckboxState('checked', options?.timeout));
   }
 
   async uncheck(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').uncheck()`, async () => {
-      await this.ensureLocated(options?.timeout);
-      if (this.result.value !== 'unchecked') {
-        await this.withOverlay(async () => {
-          await this.clickRect(this.result.ocrLocation ?? this.result.location);
-          this.live?.markDirty();
-        });
+    return ocrStep(`element('${this.label}').uncheck()`, () => this.setCheckboxState('unchecked', options?.timeout));
+  }
+
+  private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
+    // A known location can outlive the state observed there. Refresh dirty
+    // bindings before deciding whether clicking would toggle the checkbox.
+    if (this.live && this.isLocated()) await this.live.ensureFresh();
+    await this.ensureLocated(timeout);
+    if (this.result.value === state) return;
+    await this.withOverlay(async () => {
+      try {
+        await this.clickRect(this.result.ocrLocation ?? this.result.location);
+      } finally {
+        this.live?.markDirty();
       }
     });
   }
