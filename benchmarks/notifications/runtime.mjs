@@ -114,7 +114,7 @@ try {
       const shown = paints.find(paint => paint.visible);
       const hidden = shown && paints.find(paint => !paint.visible && paint.time > shown.time);
       results.push({
-        ...scenario, mode, outcome, visibleMs: hidden ? Math.round(hidden.time - shown.time) : null,
+        ...scenario, mode, outcome: frames.length ? outcome : 'capture-failure', visibleMs: hidden ? Math.round(hidden.time - shown.time) : null,
         captures: frames.map(({ requestedAt, returnedAt, toastPixels }) => ({
           requestMsFromPaint: shown ? Math.round(requestedAt - shown.time) : null,
           returnMsFromPaint: shown ? Math.round(returnedAt - shown.time) : null,
@@ -124,7 +124,9 @@ try {
     }
     await page.close();
   }
+  await fs.writeFile(path.join(output, 'runtime.json'), JSON.stringify(results, null, 2) + '\n');
   for (const row of results) {
+    assert.notEqual(row.outcome, 'capture-failure', `No successful assertion capture: ${JSON.stringify(row)}`);
     if (row.mode === 'normal' && row.duration === 1000) assert.equal(row.outcome, 'passed', JSON.stringify(row));
     if (row.order === '150 ms after click' && row.duration <= 100) {
       assert.equal(row.outcome, 'missed', JSON.stringify(row));
@@ -134,7 +136,6 @@ try {
       assert.equal(row.outcome, row.method === 'unscoped OCR' ? 'passed' : 'missed', JSON.stringify(row));
     }
   }
-  await fs.writeFile(path.join(output, 'runtime.json'), JSON.stringify(results, null, 2) + '\n');
   console.log(`Recorded ${results.length} notification assertions.`);
 } finally {
   extractor.cleanup();

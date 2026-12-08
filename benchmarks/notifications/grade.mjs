@@ -42,6 +42,12 @@ for (const [mode, trial] of Object.entries({ normal, missing, wrong, duplicate }
       failures: failures(read(trial, `verifier/run-${run.run}.json`).suites ?? []) })),
   });
 }
-console.log(JSON.stringify({ model: 'openai/gpt-6-sol', cliVersion: '0.174.0', videoSha256: baseline.videoSha256,
+const author = read(normal, 'result.json');
+const modelInfo = author.agent_info?.model_info;
+const model = modelInfo?.provider && modelInfo?.name
+  ? `${modelInfo.provider}/${modelInfo.name}`
+  : author.config?.agent?.model_name;
+const cliVersion = author.agent_info?.version;
+console.log(JSON.stringify({ model, cliVersion, videoSha256: baseline.videoSha256,
   transitionEvidenceSha256: baseline.transitionEvidenceSha256, libraryCommit: baseline.libraryCommit,
   tarballSha256: baseline.tarballSha256, frozenSubmissionSha256: frozen, runs }, null, 2));
