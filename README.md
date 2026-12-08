@@ -637,3 +637,18 @@ reads ignore the OCR image-source setting.
 ## Installed-version guidance for coding agents
 
 The core npm package includes focused `skills/psv-test-writing`, `skills/psv-authoring` and `skills/psv-debugging` guides. Read the relevant installed `SKILL.md` directly, or opt into TanStack Intent discovery; PSV runtime tests require neither Intent nor model credentials. A project must configure its chosen agent to discover/load the files. See [the evaluation and consumer setup](docs/agent-guidance-evaluation.md) for tested behavior, release stamping and limits.
+
+## Inspect a saved screen library
+
+```ts
+import { inspectLibrary } from '@rickcedwhat/playwright-smart-vision/author';
+
+const library = await inspectLibrary({ storageRoot: './screens' });
+console.log(library.screens);
+```
+
+Each screen lists its named elements, saved types, parts, and template
+appearances. Source files and image previews are paths relative to
+`storageRoot`. Screens with only a saved capture can have an empty element list.
+Check `issues` for unreadable definitions and missing or unsafe asset paths.
+Use `identifyScreen` or `probeElement` to compare against a fresh screenshot.

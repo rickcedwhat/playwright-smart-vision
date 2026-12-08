@@ -5,10 +5,17 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.4.0"
   type: core
-  source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts"
+  source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts"
 ---
 
 # Author editable screen assets
+
+Before creating assets, call `inspectLibrary({ storageRoot })` from
+`@rickcedwhat/playwright-smart-vision/author`. It lists existing screen and
+element names, recorded types, parts, template variants, and available preview
+paths relative to the library root. Check each screen's `issues` for missing
+or unreadable assets. Use `identifyScreen` or `probeElement` when you need to
+compare the saved library with a fresh screenshot.
 
 Use the installed public authoring API. Preserve `{screen}/blank.png`, `boxes.json`, `first-pass.json`, `index.json` and `templates/` so a human or Template Manager can inspect/edit the result and Apply can regenerate it.
 
