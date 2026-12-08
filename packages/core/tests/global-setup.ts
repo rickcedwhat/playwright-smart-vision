@@ -129,9 +129,11 @@ export default async function globalSetup() {
   await page.waitForLoadState('domcontentloaded');
   await page.screenshot({ path: screens('html-customer-information', 'blank.png') });
 
-  // section anchor templates — captured from blank so they're always present
-  await page.locator('.section-title').nth(0).screenshot({ path: templates('html-customer-information', 'customer-section.png') });
-  await page.locator('.section-title').nth(1).screenshot({ path: templates('html-customer-information', 'vehicle-section.png') });
+  // Section matches restrict the search to the matched crop. Include the
+  // column containing each Active row so the shared template fits inside it.
+  const sectionColumns = page.locator('.section-title + .grid > div:nth-child(2)');
+  await sectionColumns.nth(0).screenshot({ path: templates('html-customer-information', 'customer-section.png') });
+  await sectionColumns.nth(1).screenshot({ path: templates('html-customer-information', 'vehicle-section.png') });
 
   // field element templates — captured from blank form rows
   for (const [file, selector] of [

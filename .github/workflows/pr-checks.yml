@@ -28,6 +28,8 @@ jobs:
             core:
               - 'packages/core/**'
               - 'package.json'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/pr-checks.yml'
             tools:
               - 'packages/tools/**'
             benchmarks:
@@ -115,20 +117,36 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @rickcedwhat/playwright-smart-vision-tools exec playwright install --with-deps chromium
       - run: pnpm test:tm
-      - name: Canvas dropdown value regressions
-        if: needs.changes.outputs.core == 'true'
-        run: pnpm --filter @rickcedwhat/playwright-smart-vision test:dropdown
-      - name: Canvas action and recorder regressions
-        if: needs.changes.outputs.core == 'true'
-        run: pnpm --filter @rickcedwhat/playwright-smart-vision test:actions
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: template-manager-test-results
-          path: |
-            packages/tools/test-results
-            packages/core/test-results/dropdown
-            packages/core/test-results/actions
+          path: packages/tools/test-results
+
+  core-browser:
+    name: Core Browser Tests
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @rickcedwhat/playwright-smart-vision exec playwright install --with-deps chromium
+      - run: pnpm --filter @rickcedwhat/playwright-smart-vision test:e2e --retries=0
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: core-browser-test-results
+          path: packages/core/test-results
 
   benchmark-tooling:
     name: Benchmark Tooling Tests
