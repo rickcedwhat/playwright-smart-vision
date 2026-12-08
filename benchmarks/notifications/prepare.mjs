@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { validatePreparedInputs } from '../negative-controls.mjs';
+import { treeHash } from '../recovery/fingerprint.mjs';
+import { includeSubmissionEntry, submissionHash } from '../recording/transition-submission.mjs';
+import { notificationControl } from './fixture.mjs';
+
+const [base, output, input, mode] = process.argv.slice(2);
+assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output>\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+const root = fs.realpathSync(base);
+const source = fs.realpathSync(input);
+const destination = path.join(fs.realpathSync(path.dirname(output)), path.basename(output));
+for (const directory of [root, source]) {
+  assert(!destination.startsWith(directory + path.sep), 'Destination must be outside the inputs.');
+  treeHash(directory);
+}
+const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const provenanceFile = 'environment/payload/provenance.json';
+const provenance = readJson(path.join(root, provenanceFile));
+validatePreparedInputs(root, provenance);
+
+if (mode) {
+  const collected = readJson(path.join(source, 'artifacts/provenance.json'));
+  assert.deepEqual(collected, provenance, 'Collected trial must match the prepared task.');
+}
+fs.mkdirSync(destination);
+fs.cpSync(root, destination, { recursive: true });
+const payload = path.join(destination, 'environment/payload');
+const tests = path.join(destination, 'tests');
+const submission = path.join(payload, 'submission');
+const app = path.join(destination, 'environment/demo/index.html');
+
+if (mode) {
+  const frozen = path.join(source, 'artifacts/submission');
+  fs.rmSync(submission, { recursive: true });
+  fs.cpSync(frozen, submission, { recursive: true, filter: includeSubmissionEntry });
+  const frozenSubmissionSha256 = submissionHash(frozen);
+  assert.equal(treeHash(submission), frozenSubmissionSha256);
+  for (const relative of ['recording/transition-submission.mjs', 'recovery/fingerprint.mjs']) {
+    const file = path.join(tests, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.copyFileSync(fileURLToPath(new URL('../' + relative, import.meta.url)), file);
+  }
+  const verifier = path.join(tests, 'test.sh');
+  const shell = fs.readFileSync(verifier, 'utf8');
+  const marker = 'node /app/.benchmark-verify.mjs';
+  assert.equal(shell.split(marker).length, 2);
+  fs.writeFileSync(verifier, shell.replace(marker,
+    'node /tests/recording/transition-submission.mjs /app/submission /app/provenance.json /logs/verifier/submission-identity.json\n' + marker));
+  fs.writeFileSync(app, notificationControl(fs.readFileSync(app, 'utf8'), mode));
+  const normalAppSha256 = provenance.appSha256;
+  Object.assign(provenance, {
+    normalAppSha256, appSha256: hash(app), control: mode, frozenSubmissionSha256,
+    verifierInputsSha256: treeHash(tests),
+  });
+} else {
+  const recording = path.join(path.dirname(source), 'toast-flow.mp4');
+  const timeline = readJson(path.join(source, 'transitions.json'));
+  assert.equal(timeline.source.sha256, hash(recording));
+  for (const folder of [payload, destination]) {
+    fs.copyFileSync(recording, path.join(folder, 'input/demo-flow.mp4'));
+  }
+  const evidence = path.join(payload, 'input/transitions');
+  fs.mkdirSync(evidence);
+  for (const image of new Set(timeline.events.flatMap(event => ['before', 'start', 'peak', 'after'].map(role => event[role].image)))) {
+    assert.match(image, /^event-\d+-frame-\d+\.png$/);
+    fs.copyFileSync(path.join(source, image), path.join(evidence, image));
+  }
+  for (const file of ['transitions.json', 'review.html']) fs.copyFileSync(path.join(source, file), path.join(evidence, file));
+
+  const contract = {
+    schemaVersion: 1, id: 'canvas-notification-v1', revision: 1, approval: 'pending reviewer assessment',
+    intent: 'Verify the visible feedback from the default notification flow in the recording.',
+    required: [
+      { id: 'open-fixture', observation: 'Open UI Strats and navigate to the Notifications screen.' },
+      { id: 'show-feedback', observation: 'Trigger the default notification and verify the exact visible message in the notification area.' },
+    ],
+    optional: [{ id: 'short-preset', observation: 'Describe or verify the shorter recorded preset if practical.' }],
+    outOfScope: [{ id: 'other-components', reason: 'Only the Notifications page is in scope.' }],
+  };
+  for (const folder of [payload, tests]) writeJson(path.join(folder, 'acceptance-contract.json'), contract);
+  writeJson(path.join(tests, 'expected-behavior.json'), contract);
+  const instruction = path.join(destination, 'instruction.md');
+  fs.writeFileSync(instruction, `Author a Playwright Smart Vision test for the canvas notification flow recorded at /app/input/demo-flow.mp4. The running playground is http://demo:3456. Use the installed package and public APIs, /app/AGENTS.md, and any visual evidence under /app/input. Start with the empty screen and test directories.
+
+Use ordinary visual actions, actual live screenshots, and canonical Detect or reviewed boxes and Apply inputs. No DOM, app source, evaluator hooks, or fixed screen coordinates for runtime actions. The window moves. Verify the notification's actual message in its visible notification area at the default duration. Document whether you observed a shorter state and how you handled it. If an observation cannot be verified, say so. This is an unassisted trial.
+
+Write tests and screen assets under /app/submission. Run the finished test three times independently. Save AUTHORING-REPORT.md and coverage.json. The manifest uses schemaVersion 1, the supplied contractId and revision, and one requirements entry per required ID with status claimed, unmet, or unresolved, and evidence references (file, positive source line, note).
+`);
+  fs.copyFileSync(fileURLToPath(new URL('../../packages/demo-app/index.html', import.meta.url)), app);
+  const task = path.join(destination, 'task.toml');
+  fs.writeFileSync(task, fs.readFileSync(task, 'utf8')
+    .replaceAll('supervised-installed-guidance', 'unassisted-notification')
+    .replace('playwright-smart-vision/recording-crm', 'playwright-smart-vision/notification'));
+  Object.assign(provenance, {
+    scenario: 'canvas-notification', interactionMode: 'unassisted-notification',
+    instructionSha256: hash(instruction), taskSha256: hash(task), appSha256: hash(app),
+    videoSha256: hash(recording), acceptanceContractSha256: hash(path.join(payload, 'acceptance-contract.json')),
+    verifierInputsSha256: treeHash(tests), transitionEvidenceSha256: treeHash(evidence),
+  });
+}
+writeJson(path.join(destination, provenanceFile), provenance);

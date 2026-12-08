@@ -185,6 +185,39 @@ unrelated control failure leaves detection unverified.
 
 See the [paired-trial comparison](results/crm-transition-agents/README.md).
 
+## Brief canvas notifications (#182)
+
+Open **UI Strats → Notifications**, or run the measured live checks with
+the built library:
+
+```sh
+pnpm build
+node benchmarks/notifications/runtime.mjs /tmp/toast-runtime
+```
+
+The runtime benchmark compares a whole-toast template and landmark-scoped
+OCR. It records paint timing and whether each captured frame contains the
+toast. It also exposes the false-positive risk of visually similar templates
+and of identical text outside the notification area.
+
+For the fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`
+into a fresh directory (or recreate it with `notifications/record.mjs`).
+Generate transition crops in a sibling directory and prepare a task with
+the plain task produced by `prepare-guidance.mjs`:
+
+```sh
+python3 benchmarks/recording/transitions.py /tmp/toast-trial/toast-flow.mp4 /tmp/toast-trial/transitions
+node benchmarks/notifications/prepare.mjs <plain-task> /tmp/toast-trial/task /tmp/toast-trial/transitions
+# Run the prepared task with the usual Harbor Codex command.
+node benchmarks/notifications/prepare.mjs /tmp/toast-trial/task <control-task> <collected-trial> <missing|wrong|duplicate>
+# Run each control in Harbor with the nop agent.
+node benchmarks/notifications/grade.mjs <normal-trial> <missing-trial> <wrong-trial> <duplicate-trial>
+```
+
+Each control validates the frozen test and assets before running Playwright.
+See the [notification benchmark results](results/notification-toast/README.md)
+for the measured fixture and reviewed agent outcome.
+
 ## CRM maintenance exercise (#147)
 
 Start from the prepared task and collected trial for the full acceptance-contract

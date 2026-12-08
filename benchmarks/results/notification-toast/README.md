@@ -1,0 +1,43 @@
+# Brief canvas toast benchmark
+
+Open **UI Strats → Notifications** and click **Save settings**. The page
+offers 1,000, 250, 100 and 50 ms presets.
+
+![The short notification as it appeared in the agent's recording](recorded-toast.png)
+
+## Live Playwright checks
+
+- **Immediate capture:** a whole-toast template and OCR below the
+  `Notification area` landmark each passed 3/3 at every preset, both when
+  started immediately after the click and when started concurrently with it.
+- **Delayed capture:** after a 150 ms wait, both methods caught the 250 and
+  1,000 ms toasts and missed the 50 and 100 ms ones. The first captured
+  images for those misses had no toast pixels.
+- **False passes:** the whole-toast template accepted `Settings failed`.
+  Unscoped OCR accepted a stationary `Settings saved` outside the toast area
+  with no toast present. Scoped OCR rejected both controls and the
+  missing-toast control.
+
+The fixture records when the app paints and clears the toast. The measured
+50 ms state lasted 50–51 ms. Each screenshot records whether it contained
+toast pixels. See the [63 runtime observations](runtime.json) for individual
+capture timings. These are results from one Chromium environment.
+
+## Fresh-agent exercise
+
+The agent got the [recording](../../notifications/toast-flow.mp4), unlabeled
+transition crops, and installed PSV. It identified the brief 250 ms toast at
+4.48 s and reported its disappearance by 4.72 s. It authored a default-duration
+test with a bounded live OCR region anchored to `Notification area`. The test
+checks the message `Settings saved` and uses live visual targets to open the
+fixture and click Save settings.
+
+This was one unassisted authoring run with crops. It verifies discovery in
+that setup, and the authored test covers the 1,000 ms preset. The short
+duration assertions above came from the separate runtime benchmark.
+
+The frozen test passed **3/3** on the normal app and failed **3/3 each** when
+the toast was missing, its message changed, or the same text appeared
+outside the notification area. All nine failures were at the expected text
+assertion. The wrong-message run reported an empty final read after the toast
+expired. See the [independent replay results](agent.json).

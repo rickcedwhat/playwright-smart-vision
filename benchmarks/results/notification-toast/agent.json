@@ -1,0 +1,219 @@
+{
+  "model": "openai/gpt-6-sol",
+  "cliVersion": "0.174.0",
+  "videoSha256": "e009931927eb3ec6713bef13f39e964ea563c6b3aad37069684ade9170429b4f",
+  "transitionEvidenceSha256": "abbf657d172e72860de22e9af82c7acd97a5d459a94ded863f2acdac117cbef2",
+  "libraryCommit": "5d4587af6924eb6ea4248ca8c2339e7fbe636b35",
+  "tarballSha256": "54c9c30c4bf90a00ceeec9c32b49b4656fc4c7d40a844df6b0f8846ec2e63dda",
+  "frozenSubmissionSha256": "38de90662632d427448a0f397e26fbf16493462077ba72824fbda446401cf936",
+  "runs": [
+    {
+      "mode": "normal",
+      "trialId": "d6cd11a1-68fb-490b-b25c-a2ee3e0e6737",
+      "appSha256": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true,
+          "failures": []
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true,
+          "failures": []
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "mode": "missing",
+      "trialId": "4a27fa29-8aa5-4d62-aae7-fff0553bc16c",
+      "appSha256": "1e68abe187db0697de02f22f1c0187091a456d7b3e09338758184cfe7d572183",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "wrong",
+      "trialId": "a35dd563-d56e-4f19-abf7-40deed8aec34",
+      "appSha256": "22640d33e97c45be8cb1c5e45ce52f36e94c4ebb482866b847a14e6706e117ef",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "duplicate",
+      "trialId": "519d9b67-129d-4e49-8498-7e3c4c19357d",
+      "appSha256": "8fca36350ca4be1344cf43659e89517b3ab3e1db5406ad75622b36259046a067",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "default notification shows its exact message in the notification area",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"notificationMessage\" does not have text \"Settings saved\". Actual: \"\"\n"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
