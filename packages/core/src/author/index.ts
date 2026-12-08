@@ -22,3 +22,6 @@ export type { ScreenIdentification, ScreenTargetEvidence } from './identify.js';
 
 export { probeElement } from './probe.js';
 export type { ElementProbe, ElementProbeMatch } from './probe.js';
+
+export { inspectLibrary } from './inspect.js';
+export type { LibraryInspection, LibraryScreen, LibraryElement, LibraryAppearance } from './inspect.js';
