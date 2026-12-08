@@ -651,3 +651,23 @@ test('opens a linked screen and element in the inspector', async ({ page }) => {
   await expect(page.locator('#screenTitle')).toHaveText('customer-information');
   await expect(page.locator('#elementList [aria-current="true"]')).toHaveCount(0);
 });
+
+test('keeps the deep-linked inspector open when settings load late', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/settings', async route => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/template-manager?screen=customer-information&element=save');
+  try {
+    // The screen list can load while the initial settings request is blocked.
+    await expect(page.locator('#screenList [data-screen="customer-information"]')).toBeVisible();
+    await expect(page.locator('#workspaceHeading')).toBeHidden();
+  } finally {
+    release();
+  }
+  await expect(page.locator('#elementNameInput')).toBeVisible();
+  await expect(page.locator('#elementNameInput')).toHaveValue('save');
+  await expect(page.locator('#viewButtons [data-view="catalog"]')).toHaveAttribute('aria-pressed', 'true');
+});

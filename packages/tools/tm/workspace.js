@@ -275,10 +275,11 @@ statusObserver.observe($('status'), {childList:true,subtree:true});
 async function openWorkspace() {
   const generation = screenLoadGeneration;
   await refreshLibrary();
-  if (generation !== screenLoadGeneration) return;
   const params = new URLSearchParams(location.search);
   const screen = params.get('screen');
   if (!screen) return;
+  await workspaceStartup;
+  if (generation !== screenLoadGeneration || selectedFile) return;
   if (!libraryNames.includes(screen)) {
     toast('Screen not found: ' + screen);
     return;
