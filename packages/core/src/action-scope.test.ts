@@ -5,7 +5,7 @@ import { TextElement } from './text-element.js';
 import { Strategies, mergeActionStrategies, setPageActionStrategies, clearPageActionStrategies, setClickStrategy, getClickStrategy, type ActionStrategies } from './strategies.js';
 const rect={x:20,y:30,width:80,height:40};
 const result={name:'field',value:'',location:rect,isEmpty:true,confidence:1};
-const page=()=>({mouse:{click:vi.fn(),move:vi.fn(),dblclick:vi.fn()},keyboard:{press:vi.fn(),type:vi.fn(),insertText:vi.fn()}} as unknown as Page);
+const page=()=>({evaluate:vi.fn().mockResolvedValue(1),mouse:{click:vi.fn(),move:vi.fn(),dblclick:vi.fn()},keyboard:{press:vi.fn(),type:vi.fn(),insertText:vi.fn()}} as unknown as Page);
 function element(p:Page,actions?:ActionStrategies) {
   const live:LiveScreen={actionStrategies:()=>actions,elementResult:()=>result,waitForElement:async()=>{},ensureFresh:async()=>{},markDirty:()=>{},paintOverlay:async()=>{},hideOverlay:async()=>{},matchOptions:()=>({})};
   return new ScreenElement(result,p,live);
@@ -29,7 +29,12 @@ describe('action strategy resolution',()=>{
     expect(a.mouse.click).toHaveBeenLastCalledWith(60,50);expect(b.mouse.click).toHaveBeenLastCalledWith(100,70);
     await bound.click({strategy:Strategies.Click.offset({x:0,y:1})});expect(a.mouse.click).toHaveBeenLastCalledWith(20,70);
     await bound.click();expect(a.mouse.click).toHaveBeenLastCalledWith(60,50);
-    await new TextElement({text:'match',confidence:1,location:rect},'match',a,undefined,undefined,undefined,{click:Strategies.Click.offset({x:0,y:1})}).click();
+    vi.mocked(a.evaluate).mockResolvedValueOnce(2);
+    const screenshotRect = { x: 40, y: 60, width: 160, height: 80 };
+    await new TextElement(
+      { text: 'match', confidence: 1, location: screenshotRect }, 'match', a,
+      undefined, undefined, undefined, { click: Strategies.Click.offset({ x: 0, y: 1 }) },
+    ).click();
     expect(a.mouse.click).toHaveBeenLastCalledWith(20,70);
     expect(getClickStrategy().getPoint(rect)).toEqual({x:20,y:30});
     await element(a).click();expect(a.mouse.click).toHaveBeenLastCalledWith(100,30);

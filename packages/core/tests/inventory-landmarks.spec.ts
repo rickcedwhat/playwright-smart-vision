@@ -119,38 +119,66 @@ test('chains matched Inventory landmarks from one frame and shares the lookup de
   }
 });
 
-test.describe('device-pixel screenshots', () => {
-  test.use({ deviceScaleFactor: 2 });
+for (const deviceScaleFactor of [1, 2]) {
+  test.describe(`device scale ${deviceScaleFactor}`, () => {
+    test.use({ deviceScaleFactor });
 
-  test('finds text below a landmark past the CSS viewport height', async ({ page }, info) => {
-    await page.setViewportSize({ width: 800, height: 600 });
-    await page.setContent('<canvas width="800" height="600"></canvas><style>body{margin:0}</style>');
-    await page.evaluate(() => {
-      const context = document.querySelector('canvas')!.getContext('2d')!;
-      context.fillStyle = 'white';
-      context.fillRect(0, 0, 800, 600);
-      context.fillStyle = 'black';
-      context.font = '24px Arial';
-      context.fillText('Product header', 100, 370);
-      context.fillText('LT240', 100, 430);
+    test('finds OCR text in screenshot pixels and clicks in CSS pixels', async ({ page, browserName }, info) => {
+      await page.setViewportSize({ width: 800, height: 600 });
+      await page.setContent('<canvas width="800" height="600"></canvas><style>body{margin:0}</style>');
+      await page.evaluate(() => {
+        const context = document.querySelector('canvas')!.getContext('2d')!;
+        context.fillStyle = 'white';
+        context.fillRect(0, 0, 800, 600);
+        context.fillStyle = 'black';
+        context.font = '24px Arial';
+        context.fillText('Product header', 100, 370);
+        context.fillText('LT240', 100, 430);
+        context.canvas.addEventListener('click', event => {
+          context.canvas.dataset.targetClicked = String(
+            event.offsetX >= 100 && event.offsetX <= 180 &&
+            event.offsetY >= 405 && event.offsetY <= 435,
+          );
+        });
+      });
+      const blank = info.outputPath('blank.png');
+      const templatePath = info.outputPath('header.png');
+      await page.screenshot({ path: blank });
+      await page.screenshot({ path: templatePath, clip: { x: 94, y: 342, width: 185, height: 42 } });
+      await ensureOcrRuntime();
+      const extractor = new FieldExtractor(await getOCRUtil());
+      try {
+        const screen = ScreenResult.bind(page, extractor, {
+          name: 'inventory', blankScreenPath: blank,
+          elementConfigs: [{ name: 'header', type: ElementType.LABEL, templatePath }],
+        }, info.outputDir);
+        const matches = await screen.below('header').getAllByText('LT240');
+        expect(matches).toHaveLength(1);
+        expect(matches[0]!.bounds().y).toBeGreaterThan(400 * deviceScaleFactor);
+        const canvas = page.locator('canvas');
+        await matches[0]!.click();
+        await expect(canvas).toHaveAttribute('data-target-clicked', 'true');
+
+        await canvas.evaluate(element => element.removeAttribute('data-target-clicked'));
+        const text = await screen.getByText('LT240', { timeout: 0 });
+        await text.click();
+        await expect(canvas).toHaveAttribute('data-target-clicked', 'true');
+
+        if (deviceScaleFactor === 2 && browserName === 'chromium') {
+          // A cached text match still describes the screenshot taken at DPR 2.
+          const cdp = await page.context().newCDPSession(page);
+          await cdp.send('Emulation.setDeviceMetricsOverride', {
+            width: 800, height: 600, deviceScaleFactor: 1, mobile: false,
+          });
+          expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
+          await canvas.evaluate(element => element.removeAttribute('data-target-clicked'));
+          await text.click();
+          await expect(canvas).toHaveAttribute('data-target-clicked', 'true');
+        }
+      } finally {
+        extractor.cleanup();
+        await cleanupOCR();
+      }
     });
-    const blank = info.outputPath('blank.png');
-    const templatePath = info.outputPath('header.png');
-    await page.screenshot({ path: blank });
-    await page.screenshot({ path: templatePath, clip: { x: 94, y: 342, width: 185, height: 42 } });
-    await ensureOcrRuntime();
-    const extractor = new FieldExtractor(await getOCRUtil());
-    try {
-      const screen = ScreenResult.bind(page, extractor, {
-        name: 'inventory', blankScreenPath: blank,
-        elementConfigs: [{ name: 'header', type: ElementType.LABEL, templatePath }],
-      }, info.outputDir);
-      const matches = await screen.below('header').getAllByText('LT240');
-      expect(matches).toHaveLength(1);
-      expect(matches[0]!.bounds().y).toBeGreaterThan(600);
-    } finally {
-      extractor.cleanup();
-      await cleanupOCR();
-    }
   });
-});
+}

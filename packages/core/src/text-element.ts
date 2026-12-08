@@ -79,6 +79,7 @@ function avgConfidence(window: WordBox[]): number {
 
 export interface TextMatch {
   location: Rect;
+  deviceScale?: number;
   confidence: number;
   text: string;
 }
@@ -148,8 +149,10 @@ export async function captureTextMatches(
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
+  const deviceScale = await page.evaluate(() => window.devicePixelRatio);
   const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
-  return matchPageText(image, query, options);
+  const matches = await matchPageText(image, query, options);
+  return matches.map(match => ({ ...match, deviceScale }));
 }
 
 export type TextElementOptions = {
@@ -177,7 +180,7 @@ export class TextElement {
     this.originalText = match.text;
   }
 
-  /** The bounding rect of the matched text in screen coordinates. */
+  /** The bounding rect of the matched text in screenshot pixels. */
   bounds(): Rect {
     return this.match.location;
   }
@@ -198,8 +201,15 @@ export class TextElement {
         }
         this.match = current;
       }
-      const { x, y } = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(this.match.location);
-      await this.page.mouse.click(x, y);
+      const deviceScale = this.match.deviceScale ?? await this.page.evaluate(() => window.devicePixelRatio);
+      const { x, y, width, height } = this.match.location;
+      const point = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint({
+        x: x / deviceScale,
+        y: y / deviceScale,
+        width: width / deviceScale,
+        height: height / deviceScale,
+      });
+      await this.page.mouse.click(point.x, point.y);
     });
   }
 
