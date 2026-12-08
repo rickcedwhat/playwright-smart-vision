@@ -33,7 +33,7 @@ test('HTML Customer Information — full flow', async ({ page, screen }) => {
   await customer.element('customerNumber').toHaveValue('SEA314535');
   await customer.element('vin').toHaveValue('5NPDH4AE1DH314535');
   await customer.element('address').toHaveValue('123 MAIN ST');
-  await customer.element('email').toHaveValue('QAWCUSTOMER@QAWOLF.EMAIL');
+  await customer.element('email').toHaveValue('QAWCUSTOMER@QAWOLF.NET');
 
   // Multipart fields
   await customer.element('name').part('firstName').toHaveValue('QAWCUSTOMR');
