@@ -272,5 +272,23 @@ $('probeFile').onchange = async () => {
 // Clear dirty status only when the existing save handler has completed successfully.
 const statusObserver = new MutationObserver(() => { if ($('status').textContent.startsWith('Saved options for ')) setWorkspaceDirty(false); });
 statusObserver.observe($('status'), {childList:true,subtree:true});
-refreshLibrary().catch(error => toast(error.message));
+async function openWorkspace() {
+  const generation = screenLoadGeneration;
+  await refreshLibrary();
+  const params = new URLSearchParams(location.search);
+  const screen = params.get('screen');
+  if (!screen) return;
+  await workspaceStartup;
+  if (generation !== screenLoadGeneration || selectedFile) return;
+  if (!libraryNames.includes(screen)) {
+    toast('Screen not found: ' + screen);
+    return;
+  }
+  const element = params.get('element');
+  await loadScreen(screen);
+  if (!element || screenLoadGeneration !== generation + 1) return;
+  if (state.elements.some(entry => entry.name === element)) activateWorkspaceElement(element);
+  else toast('Element not found: ' + element);
+}
+openWorkspace().catch(error => toast(error.message));
 syncWorkspace();

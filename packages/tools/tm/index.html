@@ -3031,9 +3031,11 @@ document.getElementById('saveDefaults').addEventListener('click', async () => {
   }
 });
 
-Promise.all([loadSettings(), loadCharsets(), loadDefaults()])
+const workspaceStartup = Promise.all([loadSettings(), loadCharsets(), loadDefaults()])
   .then(renderTree)
-  .then(() => setView('source'))
+  .then(() => {
+    if (!selectedScreen && !selectedFile) setView('source');
+  })
   .catch(handleApiError);
 
 

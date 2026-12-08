@@ -1,3 +1,4 @@
+import { getGlobalConfig } from './configure.js';
 import type { ActionStrategies } from './strategies.js';
 import { ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
@@ -170,6 +171,17 @@ export class ScreenResult {
       return new ScreenElement(placeholder, this.page, this);
     }
     throw new Error(`Element "${name}" not found in screen results`);
+  }
+
+  templateManagerLink(element: string): string | undefined {
+    const base = getGlobalConfig().templateManager;
+    if (!base || !this.host?.screen.elementConfigs.some(config => config.name === element)) return;
+    const url = URL.canParse(base) ? new URL(base) : undefined;
+    if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return;
+    if (url.pathname === '/') url.pathname = '/template-manager';
+    url.searchParams.set('screen', this.host.screen.name);
+    url.searchParams.set('element', element);
+    return url.href;
   }
 
   elementResult(name: string, partName?: string): ElementResult | undefined {
