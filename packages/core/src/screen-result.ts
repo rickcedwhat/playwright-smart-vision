@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
-import { TextElement, findAllMatches, extractWords, type TextQuery, type TextElementOptions, type TextMatch, type WordBox } from './text-element.js';
+import { TextElement, captureTextMatches, matchPageText, type TextQuery, type TextElementOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
 import { unhoverBeforeCapture } from './unhover.js';
-import { resolveCharsetSwaps, getOcrStrategy, getOCRUtil, type FieldRead } from './utils/ocr.js';
+import { resolveCharsetSwaps, getOcrStrategy, type FieldRead } from './utils/ocr.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { runHandlers } from './screen-handler.js';
@@ -428,27 +428,26 @@ export class ScreenResult {
     };
   }
 
-  private async captureWords(scope?: ElementConfig): Promise<{ words: WordBox[] }> {
+  private async captureMatches(query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions): Promise<TextMatch[]> {
     const host = this.host;
     if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
-    if (!scope) return extractWords(this.page, host.shotDir, host.screen.name, host.unhover);
+    if (!scope) return captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, options);
     return this.withLiveShot(async shot => {
       const found = await host.extractor.locateOnScreenshot(shot, scope);
       const { y, height, width } = found.location;
       if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE || ![y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
         throw new Error(`Text scope anchor "${scope.name}" is not visible.`);
       }
-      const words = await (await getOCRUtil()).extractPageWords(await fs.promises.readFile(shot));
-      return { words: words.filter(word => word.y >= y + height) };
+      return matchPageText(await fs.promises.readFile(shot), query, options, word => word.y >= y + height);
     }, true);
   }
 
   private textElement(match: TextMatch, query: TextQuery, scope?: ElementConfig, options?: TextMatchOptions, index = 0): TextElement {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
-      scope ? async () => findAllMatches((await this.captureWords(scope)).words, query, options).slice(index, index + 1) : undefined);
+      scope ? async () => (await this.captureMatches(query, scope, options)).slice(index, index + 1) : undefined);
   }
 
   /**
@@ -474,9 +473,8 @@ export class ScreenResult {
       let lastError: unknown;
       while (true) {
         try {
-          const { words: w } = await this.captureWords(scope);
+          const matches = await this.captureMatches(query, scope);
           lastError = undefined;
-          const matches = findAllMatches(w, query);
           if (matches[0]) {
             return this.textElement(matches[0], query, scope);
           }
@@ -501,8 +499,8 @@ export class ScreenResult {
 
   private async findAllText(query: TextQuery, options?: TextMatchOptions, scope?: ElementConfig): Promise<TextElement[]> {
     return ocrStep(`${scope ? `screen.below(${JSON.stringify(scope.name)})` : 'screen'}.getAllByText(${String(query)})`, async () => {
-      const { words } = await this.captureWords(scope);
-      return findAllMatches(words, query, options).map((match, index) => this.textElement(match, query, scope, options, index));
+      const matches = await this.captureMatches(query, scope, options);
+      return matches.map((match, index) => this.textElement(match, query, scope, options, index));
     });
   }
 
@@ -523,8 +521,8 @@ export class ScreenResult {
       const deadline = Date.now() + timeout;
       while (true) {
         try {
-          const { words } = await this.captureWords(scope);
-          if (findAllMatches(words, query).some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
+          const matches = await this.captureMatches(query, scope);
+          if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
         } catch {
           // transient screenshot error (navigation, partial load) — retry
         }

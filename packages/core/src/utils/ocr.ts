@@ -370,8 +370,7 @@ export class OCRUtil {
     options: { charset?: string; psm?: string } = {},
   ): Promise<string> {
     const worker = await this.ensureWorker();
-    await worker.setParameters(this.ocrParams(options));
-    const { data } = await worker.recognize(imageBuffer);
+    const { data } = await worker.recognize(imageBuffer, this.ocrParams(options));
     return normalizeOcrText(data.text);
   }
 
@@ -380,8 +379,7 @@ export class OCRUtil {
    */
   async extractDetailedText(imageBuffer: Buffer) {
     const worker = await this.ensureWorker();
-    await worker.setParameters(this.ocrParams());
-    const { data } = await worker.recognize(imageBuffer);
+    const { data } = await worker.recognize(imageBuffer, this.ocrParams());
     return {
       text: data.text.trim(),
       confidence: data.confidence,
@@ -400,9 +398,9 @@ export class OCRUtil {
 
   /**
    * Full-page word boxes for authoring (labels next to controls).
-   * Sparse text mode, no charset whitelist.
+   * Sparse text by default. Automatic page segmentation can recover missed blocks.
    */
-  async extractPageWords(imageBuffer: Buffer): Promise<Array<{
+  async extractPageWords(imageBuffer: Buffer, layout: 'sparse' | 'auto' = 'sparse'): Promise<Array<{
     text: string;
     confidence: number;
     x: number;
@@ -411,12 +409,12 @@ export class OCRUtil {
     height: number;
   }>> {
     const worker = await this.ensureWorker();
-    await worker.setParameters(this.ocrParams({
-      psm: '11',
+    const parameters = this.ocrParams({
+      psm: layout === 'auto' ? '3' : '11',
       dpi: '96',
       whitelist: false,
-    }));
-    const { data } = await worker.recognize(imageBuffer, {}, { text: true, blocks: true });
+    });
+    const { data } = await worker.recognize(imageBuffer, parameters, { text: true, blocks: true });
     const words = [];
     for (const block of data.blocks || []) {
       for (const para of block.paragraphs || []) {

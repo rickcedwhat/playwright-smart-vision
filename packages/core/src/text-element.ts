@@ -124,15 +124,31 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: { p
 
 const TEXT_VISIBLE_CONFIDENCE = VISIBLE_CONFIDENCE;
 
-/** OCR word extraction from the live page screenshot. */
-export async function extractWords(page: Page, shotDir: string, screenName: string, unhover?: boolean): Promise<{ words: WordBox[] }> {
+type MatchOptions = { preservePunctuation?: boolean };
+
+export async function matchPageText(
+  image: Buffer,
+  query: TextQuery,
+  options?: MatchOptions,
+  include: (word: WordBox) => boolean = () => true,
+): Promise<TextMatch[]> {
+  const ocr = await getOCRUtil();
+  const sparse = findAllMatches((await ocr.extractPageWords(image)).filter(include), query, options);
+  if (sparse.length) return sparse;
+  // Sparse segmentation can omit entire blocks of light text on dark controls.
+  const automatic = await ocr.extractPageWords(image, 'auto');
+  return findAllMatches(automatic.filter(include), query, options);
+}
+
+/** Match visible text in a single live screenshot. */
+export async function captureTextMatches(
+  page: Page, shotDir: string, screenName: string, query: TextQuery, unhover?: boolean, options?: MatchOptions,
+): Promise<TextMatch[]> {
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
-  const buf = await page.screenshot({ path: shotPath, timeout: 2_000 });
-  const ocrUtil = await getOCRUtil();
-  const words = await ocrUtil.extractPageWords(buf);
-  return { words };
+  const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
+  return matchPageText(image, query, options);
 }
 
 export type TextElementOptions = {
@@ -281,8 +297,7 @@ export class TextElement {
 
   private async currentMatches(): Promise<TextMatch[]> {
     if (this.scopedMatches) return this.scopedMatches();
-    const { words } = await extractWords(this.page!, this.shotDir!, this.screenName ?? 'screen', this.unhover);
-    return findAllMatches(words, this.query);
+    return captureTextMatches(this.page!, this.shotDir!, this.screenName ?? 'screen', this.query, this.unhover);
   }
 
   private async pollUntil(wantVisible: boolean, timeout: number): Promise<void> {
