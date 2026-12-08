@@ -1,3 +1,4 @@
+import { configure, resetGlobalConfig } from './configure.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ScreenResult } from './screen-result.js';
 import { setOcrStrategy } from './utils/ocr.js';
@@ -89,5 +90,19 @@ describe('ScreenResult.bind() — overlay', () => {
   it('omitting overlay leaves it unset', () => {
     const result = ScreenResult.bind({} as never, {} as never, makeConfig(), '/tmp', {});
     expect(result).toBeInstanceOf(ScreenResult);
+  });
+});
+
+describe('Template Manager links', () => {
+  afterEach(resetGlobalConfig);
+
+  it('adds the link to the failed assertion and preserves the error', async () => {
+    const result = makeHost({ ...makeConfig(), name: 'test & screen' });
+    const failure = new TypeError('Element is not visible');
+    result.waitForElement = async () => { throw failure; };
+    await expect(result.element('field1').toBeVisible()).rejects.toThrow(/^Element is not visible$/);
+    await configure({ templateManager: 'https://example.test/tools/template-manager?project=demo' });
+    await expect(result.element('field1').toBeVisible()).rejects.toBe(failure);
+    expect(failure.message).toBe('Element is not visible\nOpen in Template Manager: https://example.test/tools/template-manager?project=demo&screen=test+%26+screen&element=field1');
   });
 });

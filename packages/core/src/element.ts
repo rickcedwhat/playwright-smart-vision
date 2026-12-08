@@ -52,6 +52,7 @@ export type LiveScreen = {
   waitForElement(name: string, options?: WaitForOptions): Promise<void>;
   elementResult(name: string, partName?: string): ElementResult | undefined;
   matchOptions(name: string, partName?: string): MatchOptions;
+  templateManagerLink?(name: string): string | undefined;
   actionStrategies?(): ActionStrategies | undefined;
   getAllByText?(value: string, options?: { preservePunctuation?: boolean }): ReturnType<import('./strategies.js').SelectOptionContext['findText']>;
   markDirty(): void;
@@ -214,7 +215,7 @@ export class ScreenElement {
    * @throws if element is empty after timeout
    */
   async toBeFilled(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toBeFilled()`, async () => {
+    return this.assertionStep(`element('${this.label}').toBeFilled()`, async () => {
       try {
         await this.retryAssertion(
           () => this.result.isEmpty ? `Element "${this.label}" is not filled` : undefined,
@@ -231,7 +232,7 @@ export class ScreenElement {
    * @throws if element is filled after timeout
    */
   async toBeEmpty(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toBeEmpty()`, async () => {
+    return this.assertionStep(`element('${this.label}').toBeEmpty()`, async () => {
       try {
         await this.retryAssertion(
           () => !this.result.isEmpty ? `Element "${this.label}" is not empty` : undefined,
@@ -243,11 +244,29 @@ export class ScreenElement {
     });
   }
 
+  private assertionStep(title: string, body: () => Promise<void>): Promise<void> {
+    return ocrStep(title, async () => {
+      try {
+        await body();
+      } catch (error) {
+        try {
+          const link = this.live?.templateManagerLink?.(this.rootName);
+          const note = '\nOpen in Template Manager: ' + link;
+          if (link && error instanceof Error && !error.message.endsWith(note)) error.message += note;
+        } catch {
+          // Preserve the failure even if its message cannot be modified.
+        }
+        throw error;
+      }
+    });
+  }
+
   /** @internal — used by NegatedScreenElement in this module only */
   _internals() {
     const self = this;
     return {
       live: this.live,
+      assertionStep: this.assertionStep.bind(this),
       get result() { return self.result; },
       sync: () => this.syncResult(),
       overlay: (body?: () => Promise<void>) => this.withOverlay(body),
@@ -265,7 +284,7 @@ export class ScreenElement {
    * When bound to a live page, waits until the template matches.
    */
   async toBeVisible(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toBeVisible()`, async () => {
+    return this.assertionStep(`element('${this.label}').toBeVisible()`, async () => {
       if (this.live && this.page) {
         await this.waitUntil(options?.timeout !== undefined
           ? { visible: true, timeout: options.timeout }
@@ -286,7 +305,7 @@ export class ScreenElement {
    * When bound to a live page, waits until the template is no longer visible.
    */
   async toBeHidden(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toBeHidden()`, async () => {
+    return this.assertionStep(`element('${this.label}').toBeHidden()`, async () => {
       if (this.live && this.page) {
         await this.waitUntil(options?.timeout !== undefined
           ? { visible: false, timeout: options.timeout }
@@ -322,7 +341,7 @@ export class ScreenElement {
    * @throws if actual value does not contain expected after timeout
    */
   async toContainText(expected: string, options?: HaveTextOptions): Promise<void> {
-    return ocrStep(`element('${this.label}').toContainText(${formatExpected(expected)})`, async () => {
+    return this.assertionStep(`element('${this.label}').toContainText(${formatExpected(expected)})`, async () => {
       const match = this.resolvedMatch(options);
       try {
         await this.retryAssertion(() => {
@@ -345,7 +364,7 @@ export class ScreenElement {
    * @throws if text doesn't match after timeout
    */
   async toHaveText(expected: string | RegExp, options?: HaveTextOptions): Promise<void> {
-    return ocrStep(`element('${this.label}').toHaveText(${formatExpected(expected)})`, async () => {
+    return this.assertionStep(`element('${this.label}').toHaveText(${formatExpected(expected)})`, async () => {
       const match = this.resolvedMatch(options);
       const matchOpts = {
         ...(match.swaps !== undefined && { swaps: match.swaps }),
@@ -383,7 +402,7 @@ export class ScreenElement {
    * @throws if text doesn't match exactly after timeout
    */
   async toHaveValue(expected: string, options?: HaveTextOptions): Promise<void> {
-    return ocrStep(`element('${this.label}').toHaveValue(${formatExpected(expected)})`, async () => {
+    return this.assertionStep(`element('${this.label}').toHaveValue(${formatExpected(expected)})`, async () => {
       const match = this.resolvedMatch(options);
       const matchOpts = {
         ...(match.swaps !== undefined && { swaps: match.swaps }),
@@ -422,7 +441,7 @@ export class ScreenElement {
    * @throws if not checked after timeout
    */
   async toBeChecked(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toBeChecked()`, async () => {
+    return this.assertionStep(`element('${this.label}').toBeChecked()`, async () => {
       try {
         await this.retryAssertion(
           () => this.result.value !== 'checked' ? `Element "${this.label}" is not checked` : undefined,
@@ -439,7 +458,7 @@ export class ScreenElement {
    * @throws if checked after timeout
    */
   async toBeUnchecked(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toBeUnchecked()`, async () => {
+    return this.assertionStep(`element('${this.label}').toBeUnchecked()`, async () => {
       try {
         await this.retryAssertion(
           () => this.result.value !== 'unchecked' ? `Element "${this.label}" is not unchecked` : undefined,
@@ -456,7 +475,7 @@ export class ScreenElement {
    * @throws if variant doesn't match after timeout
    */
   async toHaveVariant(expected: string, options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toHaveVariant(${JSON.stringify(expected)})`, async () => {
+    return this.assertionStep(`element('${this.label}').toHaveVariant(${JSON.stringify(expected)})`, async () => {
       try {
         await this.retryAssertion(() => {
           const actual = this.result.variant;
@@ -475,7 +494,7 @@ export class ScreenElement {
    * @throws if confidence below threshold after timeout
    */
   async toHaveConfidence(threshold: number, options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').toHaveConfidence(${threshold})`, async () => {
+    return this.assertionStep(`element('${this.label}').toHaveConfidence(${threshold})`, async () => {
       try {
         await this.retryAssertion(() => {
           const conf = this.result.confidence;
@@ -753,7 +772,7 @@ export class NegatedScreenElement {
 
   async toHaveVariant(expected: string, options?: { timeout?: number }): Promise<void> {
     const i = this.el._internals();
-    return ocrStep(`element('${i.label}').not.toHaveVariant(${JSON.stringify(expected)})`, async () => {
+    return i.assertionStep(`element('${i.label}').not.toHaveVariant(${JSON.stringify(expected)})`, async () => {
       try {
         await retryUntil(i.live, i.sync, () => {
           const actual = i.result.variant;
@@ -771,7 +790,7 @@ export class NegatedScreenElement {
     const i = this.el._internals();
     const match = i.resolvedMatch(options);
     if (match.ocrSource === 'live') i.live?.markDirty();
-    return ocrStep(`element('${i.label}').not.toContainText(${formatExpected(expected)})`, async () => {
+    return i.assertionStep(`element('${i.label}').not.toContainText(${formatExpected(expected)})`, async () => {
       try {
         await retryUntil(i.live, () => {
           i.sync();

@@ -639,3 +639,15 @@ test('live OCR without a value region shows guidance instead of the template pre
   await expect(page.locator('#readHelp')).toContainText('needs an explicit value region');
   await expect(page.locator('#ocrSourcePreview')).toBeHidden();
 });
+
+test('opens a linked screen and element in the inspector', async ({ page }) => {
+  await page.goto('/template-manager?screen=customer-information&element=save');
+  await expect(page.locator('#screenTitle')).toHaveText('customer-information');
+  await expect(page.locator('#elementList [data-element="save"]')).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('#elementNameInput')).toHaveValue('save');
+  await expect(page.locator('#stateList')).toContainText('enabled');
+
+  await page.goto('/template-manager?screen=customer-information&element=missing');
+  await expect(page.locator('#screenTitle')).toHaveText('customer-information');
+  await expect(page.locator('#elementList [aria-current="true"]')).toHaveCount(0);
+});

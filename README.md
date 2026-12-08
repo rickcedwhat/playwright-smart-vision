@@ -637,3 +637,16 @@ reads ignore the OCR image-source setting.
 ## Installed-version guidance for coding agents
 
 The core npm package includes focused `skills/psv-test-writing`, `skills/psv-authoring` and `skills/psv-debugging` guides. Read the relevant installed `SKILL.md` directly, or opt into TanStack Intent discovery; PSV runtime tests require neither Intent nor model credentials. A project must configure its chosen agent to discover/load the files. See [the evaluation and consumer setup](docs/agent-guidance-evaluation.md) for tested behavior, release stamping and limits.
+
+## Open a failed assertion in Template Manager
+
+Set `templateManager` to your workspace URL when configuring Smart Vision.
+
+```ts
+await configure({ templateManager: 'http://localhost:2020' });
+```
+
+Failed assertions on named screen elements include the URL for that screen and
+element. Assertions on parts open the parent element. The workspace must be
+running against the same screen library. For a workspace behind a path prefix,
+pass its full URL. Omit the option to leave links out.
