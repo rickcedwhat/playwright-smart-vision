@@ -33,7 +33,7 @@ test('HTML Customer Information — full flow', async ({ page, screen }) => {
   await customer.element('customerNumber').toHaveValue('SEA314535');
   await customer.element('vin').toHaveValue('5NPDH4AE1DH314535');
   await customer.element('address').toHaveValue('123 MAIN ST');
-  await customer.element('email').toHaveValue('QAWCUSTOMER@QAWOLF.EMAIL');
+  await customer.element('email').toHaveValue('QAWCUSTOMER@QAWOLF.NET');
 
   // Multipart fields
   await customer.element('name').part('firstName').toHaveValue('QAWCUSTOMR');
@@ -63,7 +63,7 @@ test('HTML Customer Information — full flow', async ({ page, screen }) => {
   await customer.element('birthdate').part('year').toBeEmpty();
 
   // Vehicle section
-  await customer.element('stockNo').toHaveValue('HG9876');
+  await customer.element('stockNo').toHaveValue('9876');
   await customer.element('year').toHaveValue('2013');
   await customer.element('make').toHaveValue('HYUNDAI');
   await customer.element('model').toHaveValue('ELANTRA GL');

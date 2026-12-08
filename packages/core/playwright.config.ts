@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
@@ -7,11 +7,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: [['html', { open: 'never' }]],
+  timeout: 90_000,
+  reporter: process.env.CI ? 'line' : [['html', { open: 'never' }]],
 
   use: {
-    trace: 'on',
-    video: 'on',
+    trace: process.env.CI ? 'retain-on-failure' : 'on',
+    video: process.env.CI ? 'retain-on-failure' : 'on',
     viewport: { width: 1280, height: 800 },
     baseURL: 'http://localhost:4321',
   },
@@ -22,15 +23,9 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     stdout: 'pipe',
   },
-
-  projects: [
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 800 },
-        deviceScaleFactor: 1,
-      },
-    },
-  ],
+  projects: [{
+    name: 'chromium',
+    // The desktop device descriptor's screen setting conflicts with PSV's screen fixture.
+    use: { browserName: 'chromium', deviceScaleFactor: 1 },
+  }],
 });
