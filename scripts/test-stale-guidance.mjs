@@ -16,7 +16,8 @@ const run = (command, args, cwd = work) => {
 };
 const must = r => { assert.equal(r.exitCode, 0, r.stdout + r.stderr); return r.stdout; };
 try {
-  const packed = JSON.parse(must(run('npm', ['pack', path.join(root, 'packages/core'), '--ignore-scripts', '--json', '--pack-destination', work])))[0];
+  const packOutput = JSON.parse(must(run('npm', ['pack', path.join(root, 'packages/core'), '--ignore-scripts', '--json', '--pack-destination', work])));
+  const packed = Array.isArray(packOutput) ? packOutput[0] : packOutput[packageName];
   fs.mkdirSync(path.join(work, '.git'));
   fs.writeFileSync(path.join(work, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { [packageName]: `file:./${packed.filename}`, '@playwright/test': '1.63.0', '@tanstack/intent': '0.5.7', typescript: '5.8.3' }, intent: { skills: skillNames.map(n => `${packageName}#${n}`) } }));
   must(run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund']));

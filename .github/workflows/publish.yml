@@ -100,8 +100,9 @@ jobs:
         working-directory: packages/core
         run: |
           PACKED=$(npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP")
-          FILENAME=$(jq -er '.[0].filename' <<< "$PACKED")
-          INTEGRITY=$(jq -er '.[0].integrity' <<< "$PACKED")
+          ARTIFACT=$(jq -cer 'if type == "array" then .[0] else .["@rickcedwhat/playwright-smart-vision"] end' <<< "$PACKED")
+          FILENAME=$(jq -er '.filename' <<< "$ARTIFACT")
+          INTEGRITY=$(jq -er '.integrity' <<< "$ARTIFACT")
           echo "path=$RUNNER_TEMP/$FILENAME" >> "$GITHUB_OUTPUT"
           echo "integrity=$INTEGRITY" >> "$GITHUB_OUTPUT"
 
