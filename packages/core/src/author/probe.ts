@@ -88,7 +88,8 @@ export async function probeElement(options: {
 }
 
 export function probeTarget(
-  vision: VisionUtil, frame: ReturnType<VisionUtil['toGrayscale']>, target: Target,
+  vision: VisionUtil, frame: ReturnType<VisionUtil['toGrayscale']>,
+  target: { templates: readonly Pick<Target['templates'][number], 'image' | 'variant'>[]; errors: readonly string[] },
 ): Omit<ElementProbe, 'screen' | 'element'> {
   const errors = [...target.errors];
   const matches: ElementProbeMatch[] = [];

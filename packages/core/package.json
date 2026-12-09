@@ -22,6 +22,10 @@
       "import": "./dist/author/index.js",
       "types": "./dist/author/index.d.ts"
     },
+    "./table": {
+      "import": "./dist/table/index.js",
+      "types": "./dist/table/index.d.ts"
+    },
     "./utils/ocr": {
       "import": "./dist/utils/ocr.js",
       "types": "./dist/utils/ocr.d.ts"
