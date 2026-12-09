@@ -206,7 +206,7 @@ and does not read or assert application values.
 ### Read a canvas table by its headers
 
 ```ts
-const inventory = screen('inventory', { wait: false });
+const inventory = screen('inventory');
 const table = inventory.table({
   columns: { SKU: 'skuHeader', Item: 'itemHeader' },
   rightBoundary: 'detailsHeading',
