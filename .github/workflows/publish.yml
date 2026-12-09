@@ -42,7 +42,7 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check if core version changed
+      - name: Select the core release version
         id: check_version
         env:
           PREVIOUS_SHA: ${{ github.event.before }}
@@ -52,25 +52,33 @@ jobs:
           LOCAL_VERSION=$(node -p "require('./packages/core/package.json').version")
           PREVIOUS_VERSION=$(git show "${PREVIOUS_SHA}:packages/core/package.json" 2>/dev/null | jq -r '.version' || true)
           SHORT_SHA=${GITHUB_SHA::7}
+          HAS_RELEASE_TAG=false
+          if git show-ref --verify --quiet "refs/tags/core-v${LOCAL_VERSION}"; then
+            HAS_RELEASE_TAG=true
+          fi
 
           IS_STABLE=$(node -e '
-            const [local, latest, previous] = process.argv.slice(1);
+            const [local, latest, previous, hasReleaseTag] = process.argv.slice(1);
             function greater(a, b) {
               const [major, minor, patch] = a.split(".").map(Number);
               const [otherMajor, otherMinor, otherPatch] = b.split(".").map(Number);
               return major > otherMajor || (major === otherMajor &&
                 (minor > otherMinor || (minor === otherMinor && patch > otherPatch)));
             }
-            // Reruns of a stable bump still verify that stable artifact after npm accepts it.
+            // Resume stable verification if npm accepted the publish before the release tag was created.
             console.log(greater(local, latest) ||
-              (local === latest && Boolean(previous) && greater(local, previous)));
-          ' "$LOCAL_VERSION" "$LATEST_VERSION" "$PREVIOUS_VERSION")
+              (local === latest && (hasReleaseTag === "false" ||
+                (Boolean(previous) && greater(local, previous)))));
+          ' "$LOCAL_VERSION" "$LATEST_VERSION" "$PREVIOUS_VERSION" "$HAS_RELEASE_TAG")
 
           if [ "$IS_STABLE" = "true" ]; then
-            echo "✨ Version bump detected — publishing $LOCAL_VERSION as latest."
+            echo "Selected stable release $LOCAL_VERSION."
             echo "changed=true" >> $GITHUB_OUTPUT
             echo "version=$LOCAL_VERSION" >> $GITHUB_OUTPUT
             echo "tag=latest" >> $GITHUB_OUTPUT
+            if [ "$LOCAL_VERSION" = "$LATEST_VERSION" ]; then
+              echo "existing_stable=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             NEXT_VERSION="${LOCAL_VERSION}-next.${SHORT_SHA}"
             echo "📦 No version bump — publishing $NEXT_VERSION as next."
@@ -116,12 +124,13 @@ jobs:
         env:
           VERSION: ${{ steps.check_version.outputs.version }}
           TAG: ${{ steps.check_version.outputs.tag }}
+          EXISTING_STABLE: ${{ steps.check_version.outputs.existing_stable }}
           TARBALL: ${{ steps.pack.outputs.path }}
           INTEGRITY: ${{ steps.pack.outputs.integrity }}
         run: |
           PACKAGE_NAME=@rickcedwhat/playwright-smart-vision
 
-          if npm view "${PACKAGE_NAME}@${VERSION}" version &>/dev/null; then
+          if [ "$EXISTING_STABLE" = true ] || npm view "${PACKAGE_NAME}@${VERSION}" version &>/dev/null; then
             echo "${VERSION} is already published. Verify it before restoring the dist-tag."
             echo "existing=true" >> "$GITHUB_OUTPUT"
           else
@@ -137,7 +146,14 @@ jobs:
         env:
           VERSION: ${{ steps.check_version.outputs.version }}
           INTEGRITY: ${{ steps.pack.outputs.integrity }}
-        run: exec env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN node scripts/test-installed-guidance.mjs --registry "$VERSION" --integrity "$INTEGRITY"
+          TARBALL: ${{ steps.pack.outputs.path }}
+          EXISTING: ${{ steps.publish.outputs.existing }}
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+          if [ "$EXISTING" = true ]; then
+            exec node scripts/test-installed-guidance.mjs --registry "$VERSION" --tarball "$TARBALL"
+          fi
+          exec node scripts/test-installed-guidance.mjs --registry "$VERSION" --integrity "$INTEGRITY"
 
       - name: Restore the dist-tag for an existing verified version
         if: steps.publish.outputs.existing == 'true'
