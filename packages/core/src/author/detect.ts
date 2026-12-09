@@ -14,7 +14,7 @@ import {
   type DetectedBox,
 } from './geometry.js';
 import { labelsAndValuesFromOcr, type DetectedLabel } from './labels.js';
-import { getOCRUtil } from '../utils/ocr.js';
+import { OCRUtil, getOcrStrategy } from '../utils/ocr.js';
 import { screenDir } from './storage.js';
 
 const MIN = 10;
@@ -249,16 +249,20 @@ async function detectLabelsAndValues(
   const roi = labelRoi(boxes, png.width, png.height);
   const cropped = cropPngBuffer(pngBuffer, roi.x, roi.y, roi.width, roi.height);
   const scaled = scaleGrayPng(cropped, LABEL_SCALE);
-  const ocr = await getOCRUtil();
-  const words = await ocr.extractPageWords(scaled);
-  const mapped = words.map((word) => ({
-    ...word,
-    x: word.x / LABEL_SCALE + roi.x,
-    y: word.y / LABEL_SCALE + roi.y,
-    width: word.width / LABEL_SCALE,
-    height: word.height / LABEL_SCALE,
-  }));
-  return labelsAndValuesFromOcr(mapped, boxes);
+  const ocr = new OCRUtil(getOcrStrategy()?.language);
+  try {
+    const words = await ocr.extractPageWords(scaled);
+    const mapped = words.map((word) => ({
+      ...word,
+      x: word.x / LABEL_SCALE + roi.x,
+      y: word.y / LABEL_SCALE + roi.y,
+      width: word.width / LABEL_SCALE,
+      height: word.height / LABEL_SCALE,
+    }));
+    return labelsAndValuesFromOcr(mapped, boxes);
+  } finally {
+    await ocr.terminate();
+  }
 }
 
 /** Group boxes that share the same visual row and are closely adjacent (gap ≤ 8px). */

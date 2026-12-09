@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { configure } from '../src/configure.js';
 import { detectScreen, writeBoxes } from '../src/author/detect.js';
 import { showAnnotated } from '../src/author/show.js';
+import { cleanupOCR, getOCRUtil, OCRUtil } from '../src/utils/ocr.js';
 
 const fixtureBlank = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -27,6 +28,41 @@ test('detectScreen writes boxes.json and boxes-annotated.png', async () => {
   expect(result.width).toBeGreaterThan(0);
   const saved = JSON.parse(fs.readFileSync(result.boxesPath, 'utf8'));
   expect(saved.labels).toEqual(result.labels);
+});
+
+test('Detect closes its worker after recognition and leaves shared OCR alone', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-detect-exit-'));
+  const name = 'html-login';
+  fs.mkdirSync(path.join(root, name), { recursive: true });
+  fs.copyFileSync(fixtureBlank, path.join(root, name, 'blank.png'));
+  await configure({ storage: { root } });
+
+  const shared = await getOCRUtil();
+  const extract = OCRUtil.prototype.extractPageWords;
+  const terminate = OCRUtil.prototype.terminate;
+  let recognizedBy: OCRUtil | undefined;
+  const terminated: OCRUtil[] = [];
+  OCRUtil.prototype.extractPageWords = async function (...args) {
+    const words = await extract.apply(this, args);
+    recognizedBy = this;
+    return words;
+  };
+  OCRUtil.prototype.terminate = async function () {
+    if (recognizedBy) terminated.push(this);
+    return terminate.call(this);
+  };
+  try {
+    await detectScreen(name);
+    expect(recognizedBy).toBeDefined();
+    expect(recognizedBy).not.toBe(shared);
+    expect(terminated).toEqual([recognizedBy]);
+    expect(await getOCRUtil()).toBe(shared);
+  } finally {
+    OCRUtil.prototype.extractPageWords = extract;
+    OCRUtil.prototype.terminate = terminate;
+    await cleanupOCR();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('writeBoxes keeps given ids and does not re-run detect', async () => {
