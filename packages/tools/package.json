@@ -35,8 +35,7 @@
     "directory": "packages/tools"
   },
   "publishConfig": {
-    "access": "public",
-    "tag": "beta"
+    "access": "public"
   },
   "dependencies": {
     "@playwright/test": "^1.63.0",
