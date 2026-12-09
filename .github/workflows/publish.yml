@@ -163,7 +163,12 @@ jobs:
         run: |
           PACKAGE_NAME=@rickcedwhat/playwright-smart-vision
           DIST_TAGS=$(npm view "$PACKAGE_NAME" dist-tags --json --prefer-online)
-          TAGGED_VERSION=$(jq -r --arg tag "$TAG" '.[$tag] // ""' <<< "$DIST_TAGS")
+          TAGGED_VERSION=$(jq -er --arg tag "$TAG" '
+            if type == "array" and length == 1 then .[0] else . end
+            | if type != "object" then error("Expected one npm dist-tag map") end
+            | if has($tag) then .[$tag] else "" end
+            | if type == "string" then . else error("Expected an npm dist-tag version string") end
+          ' <<< "$DIST_TAGS")
           if [ "$TAG" = latest ] && [ -n "$TAGGED_VERSION" ]; then
             node -e '
               const [tagged, target] = process.argv.slice(1);
