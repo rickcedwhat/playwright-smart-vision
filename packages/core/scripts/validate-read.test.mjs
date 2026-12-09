@@ -133,3 +133,27 @@ test('explains one named part with the part’s own comparison settings', async 
   assert.partialDeepStrictEqual(await validateRead(options()), { status: 'unsupported' });
   await assert.rejects(validateRead({ ...options(), part: 'other' }), /Unknown part/);
 });
+
+test('uses the effective read mode of each part in a multipart OCR read', async () => {
+  await index({ read: 'clipboard', parts: [
+    { name: 'quantity', x: 16, y: 2, width: 24, height: 18, read: 'ocr' },
+    { name: 'suffix', x: 42, y: 2, width: 6, height: 18, read: 'ocr' },
+  ] });
+  const result = await validateRead(options());
+  assert.equal(result.status, 'read');
+  assert.deepEqual(result.reads.map(({ part, source }) => [part, source]), [
+    ['quantity', 'live'], ['suffix', 'live'],
+  ]);
+});
+
+test('a selected part can be read when a sibling is outside the screenshot', async () => {
+  await index({ parts: [
+    { name: 'quantity', x: 16, y: 2, width: 24, height: 18 },
+    { name: 'suffix', x: 42, y: 36, width: 6, height: 18 },
+  ] });
+  await assert.rejects(validateRead(options()), /region extends outside/);
+  const result = await validateRead({ ...options(), part: 'quantity' });
+  assert.equal(result.status, 'read');
+  assert.equal(result.value, 'O units');
+  assert.deepEqual(result.reads.map(({ part }) => part), ['quantity']);
+});

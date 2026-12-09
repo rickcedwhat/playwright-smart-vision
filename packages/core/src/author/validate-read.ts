@@ -49,8 +49,11 @@ export async function validateRead(options: ValidateReadOptions): Promise<ReadVa
   if (part !== undefined && !selectedPart) throw new Error(`Unknown part "${part}" of "${element}".`);
   const strategy = getOcrStrategy();
   const defaultRead = config.read ?? strategy?.read;
-  if ((selectedPart?.read ?? defaultRead) === 'clipboard'
-    || (!selectedPart && config.parts?.some(entry => (entry.read ?? defaultRead) === 'clipboard'))) {
+  const parts = selectedPart ? [selectedPart] : config.parts;
+  const needsClipboard = parts?.length
+    ? parts.some(entry => (entry.read ?? defaultRead) === 'clipboard')
+    : defaultRead === 'clipboard';
+  if (needsClipboard) {
     return { ...identity, status: 'unsupported', reason: 'Clipboard reads require a live application.' };
   }
   if (config.type === 'checkbox' || config.animated) {
@@ -73,12 +76,11 @@ export async function validateRead(options: ValidateReadOptions): Promise<ReadVa
   const reads: FieldReadEvidence[] = [];
   try {
     await extractor.loadForms(blank, options.screenshot);
-    const result = await extractor.extractElement(config, {
-      onRead: evidence => {
-        if (part === undefined || evidence.part === part) reads.push(evidence);
-      },
+    const extractionConfig = selectedPart ? { ...config, parts: [selectedPart] } : config;
+    const result = await extractor.extractElement(extractionConfig, {
+      onRead: evidence => { reads.push(evidence); },
     });
-    const value = selectedPart ? result.parts!.find(entry => entry.name === part)! : result;
+    const value = selectedPart ? result.parts![0]! : result;
     const overflow = selectedPart?.overflow ?? config.overflow ?? strategy?.overflow;
     const swaps = selectedPart?.swaps ?? resolveCharsetSwaps(selectedPart?.charset)
       ?? config.swaps ?? resolveCharsetSwaps(config.charset) ?? strategy?.swaps;
