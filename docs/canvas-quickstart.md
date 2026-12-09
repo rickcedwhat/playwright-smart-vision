@@ -103,26 +103,44 @@ Create `apply.mjs`:
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
 import { applyScreen } from '@rickcedwhat/playwright-smart-vision/author';
 
-const boxId = Number(process.argv[2]);
-const labelId = Number(process.argv[3]);
-if (![boxId, labelId].every(id => Number.isInteger(id) && id > 0)) {
-  throw new Error('Pass the Last Name field box ID and label ID from the annotated screenshot.');
+const [fieldArg, referenceArg, mode, ...extra] = process.argv.slice(2);
+const boxId = Number(fieldArg);
+const referenceId = Number(referenceArg);
+if (![boxId, referenceId].every(id => Number.isInteger(id) && id > 0)
+    || (mode !== undefined && mode !== '--caption-box') || extra.length) {
+  throw new Error('Usage: node apply.mjs <field box ID> <label ID or caption box ID> [--caption-box]');
 }
+const caption = mode === '--caption-box';
 
 await configure({ storage: { root: './screens' } });
 applyScreen('customer-form', {
   screen: { name: 'customer-form' },
-  elements: [{ name: 'lastName', type: 'field', boxIds: [boxId], labelIds: [labelId] }],
+  elements: [{
+    name: 'lastName',
+    type: 'field',
+    boxIds: caption ? [boxId, referenceId] : [boxId],
+    ...(caption ? {} : { labelIds: [referenceId] }),
+  }],
 });
 ```
 
 On the verified capture the field box is `5` and the label is `3`. Use the
-IDs from your capture if they differ. If Detect misses a needed region, use
-Template Manager's **Draw** or the author API's `writeBoxes()` to add the
-measured region, then review the annotated image again.
+IDs from your capture if they differ.
 
 ```sh
 node apply.mjs 5 3
+```
+
+If Detect misses the label, add a tight box around the visible caption
+with Template Manager's **Draw**, or append a measured
+`{ id, x, y, width, height }` entry with a new ID to `boxes.json`'s
+`boxes` array. Keep the caption box under 85% of the field box’s height so the generated
+OCR region stays inside the field. If the field box is also
+missing, add it the same way. For example, if your new caption box is
+`23`, apply with:
+
+```sh
+node apply.mjs 5 23 --caption-box
 ```
 
 Review the saved `first-pass.json`, the runtime `index.json`, and the
@@ -161,12 +179,19 @@ npm install -D /path/to/core.tgz /path/to/tools.tgz
 npm exec -- smart-vision --dir ./screens
 ```
 
-Open the URL printed by the command. To build the tarballs from a Smart Vision
-checkout, run `pnpm install`, `pnpm build`, then `pnpm pack` in
-`packages/core` and `packages/tools`. Pack both from the same checkout so the
-tools package's core dependency matches. Use the filenames printed by
-`pnpm pack` in the install command. From the checkout, `pnpm tm` also opens
-the development workspace. Point it at the same `./screens` directory as your
-test. Open `customer-form`, choose **Detect boxes**, and assign the **Last
-Name** box and label to a field named `lastName`. Choose **Apply screen
-changes** to generate the runtime index and template, then continue to step 4.
+If you already have the checkout from step 1, you can run its CLI instead
+of installing tarballs. From your test project (with `PSV_DEMO` set), run:
+
+```sh
+pnpm --dir "$PSV_DEMO" install
+pnpm --dir "$PSV_DEMO" build
+node "$PSV_DEMO/packages/tools/cli.mjs" --dir "$PWD/screens"
+```
+
+To build a matched pair of tarballs for the first option, run `pnpm pack`
+in `packages/core` and `packages/tools` after building the same checkout.
+
+Open the URL printed by the command. Open `customer-form`, choose **Detect
+boxes**, and assign the **Last Name** box and label to a field named
+`lastName`. Choose **Apply screen changes** to generate the runtime index
+and template, then continue to step 4.
