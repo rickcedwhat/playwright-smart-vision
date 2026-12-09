@@ -44,6 +44,9 @@ const applied = applyScreen('customer-form');
 console.log(applied.warnings);
 ```
 
+A script that only runs Detect and Apply can exit normally after these calls.
+Detect releases its own OCR worker.
+
 Read [the first-pass schema and refinement rules](references/first-pass.md) when assigning boxes, adding read regions/variants, or handling grouped fields.
 
 Capture stable identity separately from changing values. Detect proposes boxes/labels; inspect its annotated image before assigning names. Missing or merged boxes can be corrected through manual Draw / `writeBoxes()`, using geometry measured from the capture. Manually cropped PNGs alone are not a canonical authoring definition. Do not invent box IDs or emit only runtime rectangles as first-pass input.
