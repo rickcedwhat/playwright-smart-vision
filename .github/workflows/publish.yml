@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: publish-smart-vision-to-npm
+  cancel-in-progress: false
+
 jobs:
   publish-core:
     name: Publish @rickcedwhat/playwright-smart-vision
@@ -143,6 +147,16 @@ jobs:
           PACKAGE_NAME=@rickcedwhat/playwright-smart-vision
           DIST_TAGS=$(npm view "$PACKAGE_NAME" dist-tags --json --prefer-online)
           TAGGED_VERSION=$(jq -r --arg tag "$TAG" '.[$tag] // ""' <<< "$DIST_TAGS")
+          if [ "$TAG" = latest ] && [ -n "$TAGGED_VERSION" ]; then
+            node -e '
+              const [tagged, target] = process.argv.slice(1);
+              const stable = /^\d+\.\d+\.\d+$/;
+              if (stable.test(tagged) && tagged.localeCompare(target, "en", { numeric: true }) > 0) {
+                console.error(`::error::Refusing to move latest backward from ${tagged} to ${target}.`);
+                process.exitCode = 1;
+              }
+            ' "$TAGGED_VERSION" "$VERSION"
+          fi
           if [ "$TAGGED_VERSION" != "$VERSION" ]; then
             npm dist-tag add "${PACKAGE_NAME}@${VERSION}" "$TAG"
           fi
