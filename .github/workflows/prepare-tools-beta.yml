@@ -1,0 +1,34 @@
+name: Prepare Template Manager beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_version:
+        description: Exact published v0 Smart Vision core version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Verify and pack Template Manager
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and verify the release pair from npm
+        env:
+          CORE_VERSION: ${{ inputs.core_version }}
+        run: node scripts/prepare-tools-release.mjs "$CORE_VERSION" "$RUNNER_TEMP/tools-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-manager-beta
+          path: ${{ runner.temp }}/tools-release/
+          if-no-files-found: error

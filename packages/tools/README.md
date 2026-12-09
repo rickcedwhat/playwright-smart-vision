@@ -16,10 +16,10 @@ node packages/tools/cli.mjs --dir ./screens --port 2030
 
 From a project that has installed the tools package, run its `smart-vision`
 binary, for example with `pnpm exec smart-vision --dir ./screens`.
-Once the tools package is published, the one-off npm form is:
+Once the tools beta is published, launch it without adding a project dependency:
 
 ```sh
-npx --package @rickcedwhat/playwright-smart-vision-tools smart-vision --dir ./screens
+npx --package @rickcedwhat/playwright-smart-vision-tools@beta smart-vision --dir ./screens
 ```
 
 The CLI prints the workspace URL, screens folder, recordings folder, and
@@ -58,3 +58,31 @@ For a clean-consumer packaging check, run `pnpm build` and then
 `pnpm --filter @rickcedwhat/playwright-smart-vision-tools test:cli`. It packs and
 installs both workspace packages into a temporary consumer and exercises the
 installed binary.
+
+## Prepare a beta release
+
+Choose an exact v0 core version already available on npm that contains the
+Template Manager fixes you want testers to use. Run **Prepare Template Manager
+beta** on `main` with that version, or run the equivalent locally from the
+repository root with Node 22:
+
+```sh
+node scripts/prepare-tools-release.mjs "$CORE_VERSION" /tmp/psv-tools-beta
+```
+
+Preparation pins the selected core version inside the tarball and installs
+the pair into a clean consumer to test the installed CLI. It produces a
+verified `.tgz` and a JSON file with the core version and archive integrity.
+Use a new output directory for each rehearsal.
+
+Before publishing, compare the SHA-512 value below with `integrity` in the
+JSON file. Publish the verified archive under the beta tag:
+
+```sh
+TARBALL=/path/to/verified.tgz
+printf 'sha512-'
+openssl dgst -sha512 -binary "$TARBALL" | openssl base64 -A
+printf '\n'
+npm publish "$TARBALL" --ignore-scripts --access public --tag beta
+npm view @rickcedwhat/playwright-smart-vision-tools@beta version
+```
