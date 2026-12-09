@@ -12,6 +12,8 @@ const tools = fileURLToPath(new URL('../', import.meta.url));
 const core = path.resolve(tools, '../core');
 const coreName = '@rickcedwhat/playwright-smart-vision';
 const toolsName = '@rickcedwhat/playwright-smart-vision-tools';
+const releaseCore = process.env.PSV_TOOLS_CORE_VERSION;
+const releaseTarball = process.env.PSV_TOOLS_TARBALL;
 
 function runPnpm(args, options) {
   const entry = process.env.npm_execpath;
@@ -62,16 +64,32 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
   const cwd = path.join(root, 'consumer');
   await fs.mkdir(cwd);
   try {
-    const library = pack(core, root);
-    const manager = pack(tools, root);
-    assert.match(await fs.realpath(manager), /smart-vision-tools/);
-    const coreDependency = 'file:' + library;
+    assert.equal(Boolean(releaseCore), Boolean(releaseTarball), 'Provide both release package inputs together.');
+    const manager = releaseTarball ? path.resolve(releaseTarball) : pack(tools, root);
+    const coreDependency = releaseCore || 'file:' + pack(core, root);
+    const expectedVersion = releaseCore || JSON.parse(await fs.readFile(path.join(core, 'package.json'), 'utf8')).version;
     await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({
       private: true,
       dependencies: { [coreName]: coreDependency, [toolsName]: 'file:' + manager },
-      pnpm: { overrides: { [coreName]: coreDependency } },
+      ...(releaseCore ? {} : { pnpm: { overrides: { [coreName]: coreDependency } } }),
     }));
-    runPnpm(['install', '--prefer-offline', '--ignore-scripts'], { cwd, stdio: 'inherit' });
+
+    if (releaseCore) {
+      // Exercise the same npm dependency resolution a beta consumer uses.
+      await fs.writeFile(path.join(cwd, '.npmrc'), '@rickcedwhat:registry=https://registry.npmjs.org\n');
+      const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      execFileSync(npm, ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {
+        cwd, stdio: 'inherit', shell: process.platform === 'win32',
+      });
+    } else {
+      runPnpm(['install', '--prefer-offline', '--ignore-scripts'], { cwd, stdio: 'inherit' });
+    }
+
+    const installed = path.join(cwd, 'node_modules');
+    const installedCore = JSON.parse(await fs.readFile(path.join(installed, coreName, 'package.json'), 'utf8'));
+    const installedTools = JSON.parse(await fs.readFile(path.join(installed, toolsName, 'package.json'), 'utf8'));
+    assert.equal(installedTools.dependencies[coreName], expectedVersion, 'Tools must declare the exact tested core version');
+    assert.equal(installedCore.version, expectedVersion, 'The clean consumer must use that exact core version');
     const env = {
       ...process.env, SMART_VISION_HOME: path.join(root, 'settings'),
       SMART_VISION_SCREENS: path.join(root, 'ignored-screens'), PORT: '99999',

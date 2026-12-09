@@ -29,6 +29,15 @@
   ],
   "author": "rickcedwhat",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rickcedwhat/playwright-smart-vision.git",
+    "directory": "packages/tools"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "dependencies": {
     "@playwright/test": "^1.63.0",
     "@rickcedwhat/playwright-smart-vision": "workspace:*",
