@@ -42,15 +42,23 @@ from. For a new form, capture it before entering test data. Save the PNG as
 `screens/customer-form/blank.png`, or use **Capture / import** in Template
 Manager and name it `customer-form`.
 
-If the tools package is installed, run this from your project:
+The standalone Template Manager is optional. Its `smart-vision` command comes
+from the separate `@rickcedwhat/playwright-smart-vision-tools` package. While
+the tools package is unpublished, use a matched pair of core and tools
+tarballs. From your test project, run:
 
 ```sh
+npm install -D /path/to/core.tgz /path/to/tools.tgz
 npm exec -- smart-vision --dir ./screens
 ```
 
-Open the URL printed by the command. If you are trying an unpublished tools
-build, install its tarball and the matching core tarball before launching it.
-From a Smart Vision checkout, `pnpm tm` launches the development workspace.
+Open the URL printed by the command. To build the tarballs from a Smart Vision
+checkout, run `pnpm install`, `pnpm build`, then `pnpm pack` in
+`packages/core` and `packages/tools`. Pack both from the same checkout so the
+tools package's core dependency matches. Use the filenames printed by
+`pnpm pack` in the install command. From the checkout, `pnpm tm` also opens
+the development workspace. With just the core package, use the script in
+step 2.
 
 ### 2. Detect, name, and apply the targets
 
