@@ -230,6 +230,42 @@ Live-anchor misses report `unavailable`. Clipboard and visual-state reads
 report `unsupported`. This diagnostic uses a single PNG and the authored
 settings plus the active OCR strategy, without page interactions, retries, or test-level overrides.
 
+### Read a canvas table by its headers
+
+```ts
+const inventory = screen('inventory');
+const table = inventory.table({
+  columns: { SKU: 'skuHeader', Item: 'itemHeader' },
+  rightBoundary: 'detailsHeading',
+});
+
+const item = table.getRow({ SKU: 'LT240' }).getCell('Item');
+expect(await item.innerText()).toBe('Label Tape');
+
+const visible = await table.snapshot();
+console.log(visible.rows, visible.warnings);
+```
+
+The column names are query keys. Their values refer to saved screen
+templates that match the left edge of each header. The matched
+`rightBoundary` supplies the right edge of the last column. Add a named
+`bottomBoundary` when the table has a visible footer or other content
+beneath it. Without one, the body extends to the bottom of the screenshot.
+Use tight, distinctive header templates and leave room for the widest
+cell in each column.
+
+Every read locates the landmarks and recognizes the visible body from the
+same capture. Exact, case-sensitive filters must identify one visible row.
+`getCell(...).read()` returns the recognized text, cell bounds in screenshot
+pixels, and OCR confidence. If OCR finds no text or words cross a column
+boundary, the confidence is null and `innerText()` reports an unreadable
+cell. Check snapshot warnings for details. This first strategy groups single-line rows from OCR word positions.
+Cell actions, scrolling, and multi-line rows are outside this slice.
+
+For another detection backend, implement `TableStrategy.snapshot()` and
+pass it to `createTable` from `@rickcedwhat/playwright-smart-vision/table`.
+The table query engine only depends on the snapshot interface.
+
 ## Non-Fixture Usage (init/screen API)
 
 For non-Playwright-Test runners or projects that can't use fixtures:

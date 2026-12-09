@@ -15,6 +15,8 @@ import { resolveCharsetSwaps, getOcrStrategy, type FieldRead } from './utils/ocr
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { runHandlers } from './screen-handler.js';
+import { createTable, type Table } from './table/index.js';
+import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
   loadForms(blankFormPath: string, filledFormPath: string): Promise<void>;
@@ -436,6 +438,34 @@ export class ScreenResult {
   async hideOverlay(): Promise<void> {
     if (!this.page || !this.host?.overlay) return;
     await hideOcrOverlay(this.page);
+  }
+
+  /** Read a visible canvas table using existing screen templates as landmarks. */
+  table(definition: VisualTableDefinition): Table {
+    const host = this.host;
+    if (!host || !this.page) throw new Error('table() requires ScreenResult.bind(page, ...).');
+    const columns = Object.entries(definition.columns).map(([name, anchor]) => ({ name, anchor }));
+    if (!columns.length || columns.some(({ name }) => !name.trim())) {
+      throw new Error('A visual table requires at least one named column.');
+    }
+    const { rightBoundary, bottomBoundary } = definition;
+    const names = [...columns.map(column => column.anchor), rightBoundary, ...(bottomBoundary !== undefined ? [bottomBoundary] : [])];
+    if (new Set(names).size !== names.length) throw new Error('Visual table landmarks must be distinct.');
+    const templates = new Map<string, string>();
+    for (const name of names) {
+      const matches = host.screen.elementConfigs.filter(config => config.name === name);
+      if (matches.length !== 1 || !matches[0]?.templatePath) {
+        throw new Error(`Table landmark "${name}" must identify one screen element with a base template.`);
+      }
+      templates.set(name, matches[0].templatePath);
+    }
+    const landmarks = { columns, rightBoundary, ...(bottomBoundary !== undefined && { bottomBoundary }) };
+    return createTable({
+      snapshot: () => ocrStep(`table().snapshot() on "${host.screen.name}"`, async () => {
+        const { readVisualTable } = await import('./table/vision.js');
+        return this.withLiveShot(async shot => readVisualTable(await fs.promises.readFile(shot), landmarks, templates), true);
+      }),
+    });
   }
 
   // ---------------------------------------------------------------------------
