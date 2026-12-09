@@ -328,7 +328,7 @@ export function ocrTextMatches(
  */
 export class OCRUtil {
   private worker: Worker | null = null;
-  private language = 'eng';
+  constructor(private language = 'eng') {}
 
   async initialize(language = 'eng'): Promise<void> {
     if (this.worker && this.language === language) return;
@@ -367,10 +367,11 @@ export class OCRUtil {
    */
   async extractText(
     imageBuffer: Buffer,
-    options: { charset?: string; psm?: string } = {},
+    options: { charset?: string; psm?: string; onRawText?: (text: string) => void } = {},
   ): Promise<string> {
     const worker = await this.ensureWorker();
     const { data } = await worker.recognize(imageBuffer, this.ocrParams(options));
+    options.onRawText?.(data.text);
     return normalizeOcrText(data.text);
   }
 

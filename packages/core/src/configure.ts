@@ -88,7 +88,7 @@ export function writeScreenBuffer(name: string, buffer: Buffer): string {
   return blankPath;
 }
 
-interface StorageElement {
+export interface StorageElement {
   name: string;
   filename?: string;
   section?: string;
@@ -142,53 +142,53 @@ export function loadScreen(name: string): ScreenConfig {
     throw new Error(`ocrScreen('${name}'): could not read ${indexPath}`);
   }
 
-  const elementConfigs: ElementConfig[] = raw.elements.map((el) => {
-    const cfg: ElementConfig = { name: el.name };
-
-    if (el.type) cfg.type = el.type as ElementConfig['type'];
-    if (el.filename) cfg.templatePath = path.join(dir, 'templates', el.filename);
-    if (el.section) cfg.sectionTemplatePath = path.join(dir, 'templates', el.section);
-    if (el.animated) cfg.animated = el.animated;
-    if (el.ocrRect) cfg.ocrRect = el.ocrRect;
-    if (el.charset) cfg.charset = el.charset;
-    if (el.options?.length) cfg.options = el.options;
-    if (el.overflow) cfg.overflow = el.overflow as ElementConfig['overflow'];
-    if (el.swaps) cfg.swaps = el.swaps;
-    if (el.read) cfg.read = el.read as ElementConfig['read'];
-    if (el.ocrSource) cfg.ocrSource = el.ocrSource;
-    if (el.parts?.length) {
-      cfg.parts = el.parts.map((p): FieldPart => {
-        const part: FieldPart = {
-          name: p.name ?? '',
-          x: p.x,
-          y: p.y,
-          width: p.width,
-          height: p.height,
-        };
-        if (p.charset) part.charset = p.charset;
-        if (p.swaps) part.swaps = p.swaps;
-        if (p.overflow) part.overflow = p.overflow as FieldPart['overflow'];
-        if (p.read) part.read = p.read as FieldPart['read'];
-        if (p.ocrSource) part.ocrSource = p.ocrSource;
-        return part;
-      });
-    }
-    if (el.variants) {
-      cfg.variants = Object.fromEntries(
-        Object.entries(el.variants).map(([k, v]) => [
-          k,
-          { template: path.join(dir, 'templates', v.filename) },
-        ]),
-      );
-    }
-
-    return cfg;
-  });
-
   return {
     name,
     blankScreenPath: path.join(dir, 'blank.png'),
     ready: raw.ready,
-    elementConfigs,
+    elementConfigs: raw.elements.map(el => storageElementConfig(dir, el)),
   };
+}
+
+export function storageElementConfig(dir: string, el: StorageElement): ElementConfig {
+  const cfg: ElementConfig = { name: el.name };
+
+  if (el.type) cfg.type = el.type as ElementConfig['type'];
+  if (el.filename) cfg.templatePath = path.join(dir, 'templates', el.filename);
+  if (el.section) cfg.sectionTemplatePath = path.join(dir, 'templates', el.section);
+  if (el.animated) cfg.animated = el.animated;
+  if (el.ocrRect) cfg.ocrRect = el.ocrRect;
+  if (el.charset) cfg.charset = el.charset;
+  if (el.options?.length) cfg.options = el.options;
+  if (el.overflow) cfg.overflow = el.overflow as ElementConfig['overflow'];
+  if (el.swaps) cfg.swaps = el.swaps;
+  if (el.read) cfg.read = el.read as ElementConfig['read'];
+  if (el.ocrSource) cfg.ocrSource = el.ocrSource;
+  if (el.parts?.length) {
+    cfg.parts = el.parts.map((p): FieldPart => {
+      const part: FieldPart = {
+        name: p.name ?? '',
+        x: p.x,
+        y: p.y,
+        width: p.width,
+        height: p.height,
+      };
+      if (p.charset) part.charset = p.charset;
+      if (p.swaps) part.swaps = p.swaps;
+      if (p.overflow) part.overflow = p.overflow as FieldPart['overflow'];
+      if (p.read) part.read = p.read as FieldPart['read'];
+      if (p.ocrSource) part.ocrSource = p.ocrSource;
+      return part;
+    });
+  }
+  if (el.variants) {
+    cfg.variants = Object.fromEntries(
+      Object.entries(el.variants).map(([k, v]) => [
+        k,
+        { template: path.join(dir, 'templates', v.filename) },
+      ]),
+    );
+  }
+
+  return cfg;
 }

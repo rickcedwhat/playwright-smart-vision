@@ -95,8 +95,8 @@ jobs:
         working-directory: packages/core
         run: pnpm build
 
-      - name: Screen identification regression
-        run: node --test packages/core/scripts/identify-screen.test.mjs
+      - name: Authoring diagnostics regressions
+        run: node --test packages/core/scripts/identify-screen.test.mjs packages/core/scripts/validate-read.test.mjs
 
   template-manager:
     name: Template Manager Browser Tests
