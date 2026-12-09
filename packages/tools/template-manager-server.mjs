@@ -1066,5 +1066,5 @@ function listen(port) {
   });
 }
 
-initTmV2();
+initTmV2().catch((err) => console.error(err));
 listen(DEFAULT_PORT);

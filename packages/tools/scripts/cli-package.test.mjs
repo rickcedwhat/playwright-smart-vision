@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const tools = fileURLToPath(new URL('../', import.meta.url));
+const core = path.resolve(tools, '../core');
+const coreName = '@rickcedwhat/playwright-smart-vision';
+const toolsName = '@rickcedwhat/playwright-smart-vision-tools';
+
+function runPnpm(args, options) {
+  const entry = process.env.npm_execpath;
+  if (process.platform === 'win32' && /\.[cm]?js$/i.test(entry ?? '')) {
+    return execFileSync(process.execPath, [entry, ...args], options);
+  }
+  return execFileSync('pnpm', args, options);
+}
+
+function pack(cwd, destination) {
+  const output = runPnpm(['pack', '--pack-destination', destination, '--json'], { cwd, encoding: 'utf8' });
+  return path.resolve(destination, JSON.parse(output).filename);
+}
+
+async function start(command, args, options, t) {
+  const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+  const closed = once(child, 'close');
+  t.after(async () => {
+    child.kill();
+    await closed;
+  });
+  let output = '';
+  let errors = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { errors += chunk; });
+  const url = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('CLI did not become ready: ' + errors)), 15_000);
+    child.stdout.setEncoding('utf8').on('data', chunk => {
+      output += chunk;
+      const match = /^Template Manager: (http:\/\/127\.0\.0\.1:\d+\/template-manager)\r?$/m.exec(output);
+      if (match && output.includes('Press Ctrl+C to stop.')) {
+        clearTimeout(timer);
+        resolve(match[1]);
+      }
+    });
+    closed.then(([code]) => {
+      clearTimeout(timer);
+      reject(new Error(`CLI exited with ${code}: ${errors}`));
+    }, error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+  return { url, output };
+}
+
+test('packed CLI works from a clean consumer and uses its selected workspace', { timeout: 90_000 }, async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'psv-cli-package-')));
+  const cwd = path.join(root, 'consumer');
+  await fs.mkdir(cwd);
+  try {
+    const library = pack(core, root);
+    const manager = pack(tools, root);
+    assert.match(await fs.realpath(manager), /smart-vision-tools/);
+    const coreDependency = 'file:' + library;
+    await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({
+      private: true,
+      dependencies: { [coreName]: coreDependency, [toolsName]: 'file:' + manager },
+      pnpm: { overrides: { [coreName]: coreDependency } },
+    }));
+    runPnpm(['install', '--prefer-offline', '--ignore-scripts'], { cwd, stdio: 'inherit' });
+    const env = {
+      ...process.env, SMART_VISION_HOME: path.join(root, 'settings'),
+      SMART_VISION_SCREENS: path.join(root, 'ignored-screens'), PORT: '99999',
+    };
+    const options = { cwd, env, encoding: 'utf8' };
+    const command = process.platform === 'win32' ? process.execPath : path.join(cwd, 'node_modules/.bin/smart-vision');
+    const entryArgs = process.platform === 'win32' ? [path.join(cwd, 'node_modules', toolsName, 'cli.mjs')] : [];
+    const help = execFileSync(command, [...entryArgs, '--help'], options);
+    assert.match(help, /--dir <path>/);
+    await assert.rejects(fs.access(env.SMART_VISION_HOME), { code: 'ENOENT' });
+    assert.throws(() => execFileSync(command, [...entryArgs, '--port', '65536'], { ...options, stdio: 'pipe' }),
+      error => error.status === 1 && /Port must be an integer/.test(error.stderr));
+
+    const launchArgs = [...entryArgs, '--dir', './project screens', '--port', '0'];
+    const selected = path.join(cwd, 'project screens');
+    const catalog = path.join(selected, 'generated.ts');
+    const defaultsPath = '/api/defaults';
+    const preset = { warehouseSku: { only: ['A-Z', '0-9'] } };
+    await fs.mkdir(env.SMART_VISION_HOME);
+    await fs.writeFile(path.join(env.SMART_VISION_HOME, 'charsets.json'), JSON.stringify(preset));
+    await fs.writeFile(path.join(cwd, 'charsets.json'), JSON.stringify({ wrongDirectory: { only: ['a-z'] } }));
+
+    async function assertCatalog() {
+      const source = await fs.readFile(catalog, 'utf8');
+      assert.match(source, /warehouseSku/);
+      assert.doesNotMatch(source, /wrongDirectory/);
+    }
+
+    await t.test('opens the workspace from the installed bin', async inner => {
+      const { url, output } = await start(command, launchArgs, options, inner);
+      await assertCatalog();
+      assert.match(output, /Press Ctrl\+C/);
+      assert(output.includes('Local screens: ' + selected));
+      assert(output.includes('Settings: ' + path.join(env.SMART_VISION_HOME, 'tm.json')));
+      const origin = new URL(url).origin;
+      assert.equal((await fetch(origin, { redirect: 'manual' })).headers.get('location'), '/template-manager');
+      for (const [suffix, marker] of [['', /data-launch-mode="standalone"/], ['/workspace.js', /function /], ['/workspace.css', /\{/]]) {
+        const response = await fetch(url + suffix);
+        assert.equal(response.status, 200);
+        assert.match(await response.text(), marker);
+      }
+      const settings = await fetch(url + '/api/settings').then(response => response.json());
+      assert.equal(settings.cacheDir, selected);
+      assert.deepEqual(settings.localScreens, []);
+      assert.equal((await fs.stat(selected)).isDirectory(), true);
+      await assert.rejects(fs.access(env.SMART_VISION_SCREENS), { code: 'ENOENT' });
+      assert.equal((await fetch(origin + '/api/status')).status, 404);
+      const screenshot = await fs.readFile(path.resolve(tools, '../demo-tests/screens/desktop/blank.png'));
+      const imported = await fetch(url + '/api/import-screen?name=example', {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: screenshot.toString('base64') }),
+      });
+      assert.equal(imported.status, 201);
+      assert.deepEqual(await fs.readFile(path.join(selected, 'example', 'blank.png')), screenshot);
+
+      const crossOrigin = await fetch(url + '/api/settings', {
+        method: 'PUT', headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' }, body: '{}',
+      });
+      assert.equal(crossOrigin.status, 403);
+      const foreignTab = { 'Sec-Fetch-Site': 'same-site' };
+      assert.equal((await fetch(url + '/api/screen?name=example', { headers: foreignTab })).status, 403);
+      const entryPage = await fetch(url + '?screen=example', { headers: foreignTab });
+      assert.equal(entryPage.status, 200);
+      assert.equal(entryPage.headers.get('x-frame-options'), 'DENY');
+      const spoofedHost = await new Promise((resolve, reject) => {
+        const request = http.get(url, { headers: { Host: 'example.test' } }, response => {
+          response.resume();
+          resolve(response.statusCode);
+        });
+        request.on('error', reject);
+      });
+      assert.equal(spoofedHost, 403);
+      assert.equal((await fetch(url + '/api/restart', { method: 'POST' })).status, 409);
+      assert.throws(() => execFileSync(command, [...entryArgs, '--port', new URL(url).port], { ...options, stdio: 'pipe' }),
+        error => error.status === 1 && /already in use/.test(error.stderr));
+
+      const setDefaults = await fetch(url + defaultsPath, {
+        method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ defaults: { charset: 'warehouseSku' } }),
+      });
+      assert.equal(setDefaults.status, 200);
+      await assertCatalog();
+
+      const name = 'customer-information';
+      const screenQuery = '?name=' + name;
+      const sample = path.join(selected, name);
+      await fs.cp(path.resolve(tools, '../demo-tests/screens', name), sample, { recursive: true });
+      const index = path.join(sample, 'index.json');
+      await fs.utimes(index, new Date(0), new Date(0));
+      const before = await fs.stat(index);
+      // The deep link's local document requests this endpoint on startup.
+      const inspection = await fetch(url + '/api/screen' + screenQuery).then(response => response.json());
+      assert.equal(inspection.applied, false);
+      assert.equal(inspection.pendingApply, true);
+      assert.equal((await fs.stat(index)).mtimeMs, before.mtimeMs);
+      const apply = await fetch(url + '/api/apply' + screenQuery, { method: 'POST', headers: { Origin: origin } });
+      assert.equal(apply.status, 200, await apply.text());
+      assert((await fs.stat(index)).mtimeMs > before.mtimeMs);
+      const after = await fetch(url + '/api/screen' + screenQuery).then(response => response.json());
+      assert.equal(after.pendingApply, false);
+      await assertCatalog();
+    });
+    await t.test('preserves the configured charset after a fresh launch', async inner => {
+      const { url } = await start(command, launchArgs, options, inner);
+      await assertCatalog();
+      const { charsets } = await fetch(url + '/api/charsets').then(response => response.json());
+      assert.deepEqual(charsets, preset);
+    });
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

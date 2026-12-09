@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-launch-mode="hub">
 <head>
 <meta charset="utf-8">
 <title>Template Manager · workspace</title>
@@ -457,6 +457,8 @@
       border-top: 1px solid #2c2c2c;
     }
   }
+[data-launch-mode="standalone"] .hub-only,
+[data-launch-mode="hub"] .standalone-only { display: none; }
 </style>
 <link rel="stylesheet" href="/template-manager/workspace.css">
 </head>
@@ -470,7 +472,7 @@
       <button type="button" class="dd-item" id="menuConfigure">Configure…</button>
       <div class="dd-sep"></div>
       <div class="dd-sep"></div>
-      <button type="button" class="dd-item" id="restartServer">Restart Server</button>
+      <button type="button" class="dd-item hub-only" id="restartServer">Restart Server</button>
     </div>
   </div>
 
@@ -510,7 +512,7 @@
   <button type="button" id="resetMenuBtn" hidden aria-hidden="true"></button>
   <div id="resetMenu" hidden></div>
 </header>
-<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
+<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"><button id="applyScreenChanges" class="primary standalone-only" type="button" hidden>Apply screen changes</button></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
 <div id="toast" role="alert"></div>
 <div id="treeMenu" hidden>
   <button type="button" data-act="identify">Identify variants</button>
@@ -549,7 +551,7 @@
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
 <main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
-<section id="welcome"><h1>Capture a screen to get started.</h1><p>Open the app you want to test with smart-vision's capture controls. Save a screenshot, then review its targets here.</p><div class="capture-instructions"><b>For this demo</b><code>pnpm capture</code><p>In the Chromium app window, expand the <b>+</b> button at the bottom right. The eye captures a screen; the record button captures state changes.</p><button id="welcomeCapture" type="button">Capture instructions / import image</button></div><p class="muted">Already have screens? Select one from the library. Nothing is selected automatically.</p></section>
+<section id="welcome"><h1>Capture a screen to get started.</h1><p>Open the app you want to test with smart-vision's capture controls. Save a screenshot, then review its targets here.</p><div class="capture-instructions"><div class="hub-only"><b>For this demo</b><code>pnpm capture</code><p>In the Chromium app window, expand the <b>+</b> button at the bottom right. The eye captures a screen; the record button captures state changes.</p></div><p class="standalone-only">Import a PNG from your test app to add it to the screens folder shown in the sidebar.</p><button id="welcomeCapture" type="button">Capture instructions / import image</button></div><p class="muted">Already have screens? Select one from the library. Nothing is selected automatically.</p></section>
 <div id="overlayLegend" hidden><span>Blue · template bounds</span><span>Gold · selection</span><span>Red dot · click point</span><span class="muted">Ctrl + wheel to zoom</span></div>
   <div id="identifyBar" hidden>
     <img id="identifyRef" alt="saved template">
@@ -685,7 +687,7 @@
   </div>
 </div>
 </div>
-<dialog id="captureDialog"><form method="dialog"><h2>Capture a screen</h2><p>The capture button is in the app being tested, separate from this manager.</p><code>pnpm capture</code><p>Expand <b>+</b> in the app's bottom-right corner. Choose the eye to save a screen, or record while a control changes state.</p><hr><h3>Import an existing screenshot</h3><label>Screen name<input id="importName" type="text" placeholder="customer-form" pattern="[a-zA-Z0-9_-]+"></label><label>PNG screenshot<input id="importImage" type="file" accept="image/png"></label><p id="importStatus" role="status"></p><div class="dialog-actions"><button id="importScreen" type="button" class="primary">Import screen</button><button value="close">Close</button></div></form></dialog>
+<dialog id="captureDialog"><form method="dialog"><h2>Capture a screen</h2><p>The capture button is in the app being tested, separate from this manager.</p><code class="hub-only">pnpm capture</code><p class="hub-only">Expand <b>+</b> in the app's bottom-right corner. Choose the eye to save a screen, or record while a control changes state.</p><p class="standalone-only">Save a PNG of your test app, then import it below.</p><hr><h3>Import an existing screenshot</h3><label>Screen name<input id="importName" type="text" placeholder="customer-form" pattern="[a-zA-Z0-9_-]+"></label><label>PNG screenshot<input id="importImage" type="file" accept="image/png"></label><p id="importStatus" role="status"></p><div class="dialog-actions"><button id="importScreen" type="button" class="primary">Import screen</button><button value="close">Close</button></div></form></dialog>
 <footer><span id="workspaceHint">Capture → detect boxes → copy prompt → reload</span><span id="saveScope">Edits save to this library</span></footer>
 <script>
 const TM_BASE = (() => {
@@ -1645,6 +1647,7 @@ let screenStateValid = false;
 async function loadScreen(name, opts = {}) {
   if (!name) return;
   const generation = ++screenLoadGeneration;
+  document.getElementById('applyScreenChanges').hidden = true;
   screenStateValid = false;
   draw = null;
   stage.classList.remove('drawing');
@@ -1676,6 +1679,7 @@ async function loadScreen(name, opts = {}) {
     authoringValidation: data.authoringValidation || null,
   };
   screenStateValid = true;
+  document.getElementById('applyScreenChanges').hidden = !data.pendingApply;
   for (const el of state.elements) {
     for (const id of el.boxIds || []) state.names[id] = el.name;
   }
@@ -1687,6 +1691,7 @@ async function loadScreen(name, opts = {}) {
   if (data.authoringValidation && !data.authoringValidation.valid && data.authoringValidation.errors.length) setStatus('Authoring incomplete: ' + data.authoringValidation.errors.join(' '), true);
   else if (!data.hasBlank) setStatus(name + ' has no local blank.png', true);
   else if (data.applied) setStatus((opts.status || name) + ' — applied first-pass.json');
+  else if (data.pendingApply) setStatus('Saved authoring changes are ready. Use Apply screen changes to update templates.');
   else setStatus(opts.status || name);
   updateMeta();
   if (!opts.skipImage) renderImage();
@@ -2834,7 +2839,7 @@ async function openIdentifyVariants() {
     const data = await api('/api/ls?path=recordings');
     const dirs = (data.local && data.local.dirs) || [];
     if (!dirs.length) {
-      list.innerHTML = '<p>No recordings yet.</p><p class="muted">Run <code>pnpm capture</code>, expand + in the app window, and record the control changing state. Stop recording, then reopen Identify variants.</p><button type="button" id="recordingHelp">Capture instructions</button>';
+      list.innerHTML = '<p>No recordings yet.</p><p class="muted hub-only">Run <code>pnpm capture</code>, expand + in the app window, and record the control changing state. Stop recording, then reopen Identify variants.</p><p class="muted standalone-only">Save a Smart Vision recording of the control in your test app, then reopen Identify variants.</p><button type="button" id="recordingHelp">Capture instructions</button>';
       document.getElementById('recordingHelp').onclick = () => { document.getElementById('recPickCancel').click(); document.getElementById('captureDialog').showModal(); };
       return;
     }
@@ -2921,6 +2926,21 @@ document.getElementById('reloadScreen').onclick = async () => {
     if (!name) throw new Error('select a screen first');
     await loadScreen(name);
   } catch (err) { setStatus(err.message, true); }
+};
+document.getElementById('applyScreenChanges').onclick = async event => {
+  const name = currentScreen();
+  if (!screenStateValid || !name) return;
+  const generation = screenLoadGeneration;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await api('/api/apply?name=' + encodeURIComponent(name), { method: 'POST' });
+    if (generation === screenLoadGeneration) await loadScreen(name, { status: name + ' — applied first-pass.json' });
+  } catch (err) {
+    if (generation === screenLoadGeneration) setStatus(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
 };
 document.getElementById('copyRevise').onclick = async () => {
   try {
@@ -3141,7 +3161,12 @@ function updateEnvDisplay() {
 document.getElementById('restartServer').onclick = async () => {
   setStatus('Restarting…');
   try {
-    await fetch('/template-manager/api/restart', { method: 'POST' });
+    const response = await fetch('/template-manager/api/restart', { method: 'POST' });
+    if (!response.ok) {
+      const { error } = await response.json();
+      setStatus(error || 'Could not restart the server.');
+      return;
+    }
   } catch { /* server going down — expected */ }
   const poll = async () => {
     try {
