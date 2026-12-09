@@ -49,13 +49,13 @@ try {
   try {
     await fs.writeFile(verified + '.json', JSON.stringify({
       name: manifest.name, version: manifest.version, coreVersion,
-      file: packed.filename, integrity, distTag: manifest.publishConfig.tag,
+      file: packed.filename, integrity,
     }, null, 2) + '\n', { flag: 'wx' });
   } catch (error) {
     await fs.rm(verified);
     throw error;
   }
-  console.log(`Verified beta tarball: ${verified}`);
+  console.log(`Verified release tarball: ${verified}`);
 } finally {
   await fs.rm(stage, { recursive: true, force: true });
 }
