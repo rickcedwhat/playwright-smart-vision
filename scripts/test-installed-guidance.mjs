@@ -32,7 +32,10 @@ async function pack() {
   if (registry) args.push('--registry=https://registry.npmjs.org', '--prefer-online');
   for (let attempt = 0; ; attempt++) {
     const result = spawnSync('npm', args, { cwd: work, encoding: 'utf8' });
-    if (result.status === 0) return JSON.parse(result.stdout)[0];
+    if (result.status === 0) {
+      const packed = JSON.parse(result.stdout);
+      return Array.isArray(packed) ? packed[0] : packed[pkg];
+    }
     if (!registry || attempt === 4 || !/\b(?:E404|ETARGET)\b/.test(result.stderr)) {
       throw result.error ?? new Error(`npm pack failed for ${packageSpec}: ${result.stderr}`);
     }
