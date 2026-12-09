@@ -321,9 +321,10 @@ await release();
 | `.toBeEnabled()` | Button matches enabled variant template |
 | `.toBeDisabled()` | Button matches disabled variant template |
 
-Pass `{ caseInsensitive: true }` to ignore case in string assertions. Text
-uses substring matching and values use exact matching by default. For a
-regular expression passed to `toHaveText`, use the `i` flag.
+Pass `{ caseInsensitive: true }` to `toHaveText` or `toHaveValue` to ignore
+case when comparing strings. By default, `toHaveText` checks for a substring
+and `toHaveValue` checks for an exact value. For a regular expression passed
+to `toHaveText`, use the `i` flag.
 
 ```ts
 await form.element('stateLabel').toHaveText('state', { caseInsensitive: true });
