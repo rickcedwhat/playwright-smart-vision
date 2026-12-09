@@ -13,7 +13,11 @@ export default defineConfig({
     viewport: { width: 1200, height: 800 },
     deviceScaleFactor: 1,
     baseURL: 'http://localhost:3456',
-    trace: 'on',
+    trace: {
+      mode: 'on',
+      // The Trace Viewer's Display Aria mode shows the rendered action screenshot.
+      snapshots: { dom: true, aria: true, screen: true },
+    },
     video: 'on',
   },
 

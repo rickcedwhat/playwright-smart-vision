@@ -12,6 +12,13 @@ pnpm capture                                           # demo + FAB (starts demo
 
 `SMART_VISION_SCREENS` is set to this package's `screens/` folder when you run `pnpm tm`.
 
+## Inspect a canvas trace
+
+The demo records action screenshots with Playwright 1.63. In the HTML report,
+open a trace and enable **Settings → Display Aria** to see the canvas pixels
+for captured actions. See [canvas trace setup](../../README.md#see-canvas-pixels-in-playwright-traces)
+for other projects and earlier Playwright versions.
+
 ## About Committing Screens
 
 **This demo commits `screens/` to git** because:
