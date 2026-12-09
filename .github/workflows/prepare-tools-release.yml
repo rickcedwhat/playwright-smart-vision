@@ -1,4 +1,4 @@
-name: Prepare Template Manager beta
+name: Prepare Template Manager release
 
 on:
   workflow_dispatch:
@@ -29,6 +29,6 @@ jobs:
         run: node scripts/prepare-tools-release.mjs "$CORE_VERSION" "$RUNNER_TEMP/tools-release"
       - uses: actions/upload-artifact@v4
         with:
-          name: template-manager-beta
+          name: template-manager-release
           path: ${{ runner.temp }}/tools-release/
           if-no-files-found: error
