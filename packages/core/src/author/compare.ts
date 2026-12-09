@@ -3,11 +3,11 @@ import path from 'node:path';
 import type { Rect } from '../types.js';
 import { ensureCvReady, VisionUtil } from '../utils/vision.js';
 import { probeTarget, type ElementProbeMatch } from './probe.js';
-import { readScreenIndex, readTarget, resolveScreenDirectory, type Target } from './screen-evidence.js';
+import { readLibraryFile, readScreenIndex, readTarget, resolveScreenDirectory, type Target } from './screen-evidence.js';
 
 export interface ScreenComparisonTarget {
   name: string;
-  status: 'matched' | 'moved' | 'unmatched' | 'layout mismatch' | 'ambiguous' | 'unavailable';
+  status: 'matched' | 'matched with unknown origin' | 'moved' | 'unmatched' | 'layout mismatch' | 'ambiguous' | 'unavailable';
   referenceBounds?: Rect;
   /** Capture region to display for review. Its presence does not establish a match. */
   reviewBounds?: Rect;
@@ -61,6 +61,32 @@ function reviewBounds(reference: Rect, translation: NonNullable<ScreenVisualComp
   if (right > x && bottom > y) return { x, y, width: right - x, height: bottom - y };
 }
 
+async function loadReference(vision: VisionUtil, directory: string) {
+  const image = vision.loadImage(await readLibraryFile(directory, 'blank.png'));
+  try {
+    return vision.toGrayscale(image);
+  } finally {
+    image.delete();
+  }
+}
+
+function variantOrigin(
+  vision: VisionUtil, frame: ReturnType<VisionUtil['toGrayscale']>, target: Target,
+): Pick<Rect, 'x' | 'y'> | undefined {
+  const { x, y, width, height } = target.reference;
+  if (![x, y, width, height].every(Number.isInteger) || x + width > frame.cols || y + height > frame.rows) return;
+  const region = vision.extractROI(frame, { x, y, width, height });
+  try {
+    const match = probeTarget(vision, region, target);
+    const candidate = match.candidates[0];
+    if (match.status === 'likely match' && candidate && candidate.confidence >= 0.99) {
+      return { x: x + candidate.bounds.x, y: y + candidate.bounds.y };
+    }
+  } finally {
+    region.delete();
+  }
+}
+
 /** Compare authored appearances with a capture. This does not read or assert application values. */
 export async function compareScreen(options: {
   screenshot: string;
@@ -75,6 +101,7 @@ export async function compareScreen(options: {
   const vision = new VisionUtil();
   const color = vision.loadImage(capture);
   let frame: ReturnType<VisionUtil['toGrayscale']>;
+  let referenceLoad: Promise<typeof frame | undefined> | undefined;
   try {
     frame = vision.toGrayscale(color);
     const targets: ScreenComparisonTarget[] = [];
@@ -113,12 +140,23 @@ export async function compareScreen(options: {
       if (!templates.length && !evidence.errors.length) evidence.errors.push('No saved templates for this target.');
       const candidate = probe.candidates[0];
       if (probe.status === 'likely match' && candidate) {
-        const x = candidate.bounds.x - reference.x;
-        const y = candidate.bounds.y - reference.y;
-        evidence.status = Math.abs(x) <= movementTolerance && Math.abs(y) <= movementTolerance ? 'matched' : 'moved';
         evidence.reviewBounds = candidate.bounds;
-        const appearance = templates.find(template => template.variant === candidate.variant);
-        if (appearance) anchors.push({ name, identity: appearance.identity, x, y });
+        const appearance = templates.find(template => template.variant === candidate.variant)!;
+        let origin: Pick<Rect, 'x' | 'y'> | undefined = reference;
+        if (appearance.variant !== undefined &&
+            (candidate.bounds.width !== reference.width || candidate.bounds.height !== reference.height)) {
+          referenceLoad ??= loadReference(vision, directory).catch(() => undefined);
+          const referenceFrame = await referenceLoad;
+          origin = referenceFrame && variantOrigin(vision, referenceFrame, { ...target, templates: [appearance] });
+        }
+        if (!origin) {
+          evidence.status = 'matched with unknown origin';
+          continue;
+        }
+        const x = candidate.bounds.x - origin.x;
+        const y = candidate.bounds.y - origin.y;
+        evidence.status = Math.abs(x) <= movementTolerance && Math.abs(y) <= movementTolerance ? 'matched' : 'moved';
+        anchors.push({ name, identity: appearance.identity, x, y });
       } else if (probe.status === 'ambiguous') {
         evidence.status = 'ambiguous';
       } else if (templates.length && !probe.errors.length) {
@@ -131,9 +169,9 @@ export async function compareScreen(options: {
         const reference = target.referenceBounds;
         if (!reference) continue;
         if (target.reviewBounds) {
-          const { x, y } = target.reviewBounds;
-          if (Math.abs(x - reference.x - translation.x) <= layoutTolerance &&
-              Math.abs(y - reference.y - translation.y) <= layoutTolerance) continue;
+          const offset = anchors.find(anchor => anchor.name === target.name);
+          if (!offset || (Math.abs(offset.x - translation.x) <= layoutTolerance &&
+              Math.abs(offset.y - translation.y) <= layoutTolerance)) continue;
           target.status = 'layout mismatch';
           delete target.reviewBounds;
         }
@@ -143,6 +181,7 @@ export async function compareScreen(options: {
     }
     return { screen, ...(translation && { translation }), targets };
   } finally {
+    (await referenceLoad)?.delete();
     frame?.delete();
     color.delete();
   }

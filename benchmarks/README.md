@@ -355,10 +355,22 @@ prevent a likely result.
 
 ## Compare Inventory screen appearances (#140)
 
-Build core and use the baseline `submission/screens` and the agent run's
-`submission/evidence` from the Inventory maintenance trial. The comparison
-driver uses the archived captures documented in [the maintenance results](results/inventory-maintenance/README.md).
-It creates a covered-header control from the moved capture.
+Use two inputs from the **#147 Inventory maintenance trial** archive. These
+are full captures and authored assets, separate from the cropped
+[checked-in results](results/inventory-maintenance/README.md).
+
+- `<baseline-screens>` comes from `artifacts/submission/screens` in baseline
+  replay `98f0c884-3aec-49a8-922a-c7ec06275e31`. The prepared baseline task's
+  `environment/payload/submission/screens` contains the same library.
+- `<maintenance-evidence>` comes from `artifacts/submission/evidence` in
+  maintenance agent trial `be28c47f-d718-4d56-af5c-66f5d5368245`. It must
+  contain `3457-inventory-before.png`, `3458-inventory-open.png`,
+  `3458-details.png`, and `3459-details.png`.
+
+If the archived inputs are unavailable, rerun the #147 preparation and
+maintenance flow above and save those full-frame captures from the moved,
+renamed, and stock-regression deployments. The comparison driver creates
+the covered-header control from the moved capture.
 
 ```sh
 pnpm build

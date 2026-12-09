@@ -197,7 +197,9 @@ console.log(comparison.targets);
 Use the saved template paths, candidate scores and `reviewBounds` to review
 what changed. A supported translation comes from multiple distinct,
 unambiguous matches. Ambiguous or unmatched targets can still have review
-crops at the expected location. A miss can reflect an appearance change,
+crops at the expected location. An inset variant whose origin cannot be
+located in the saved reference still shows its match, with movement marked
+unknown. A miss can reflect an appearance change,
 occlusion, or a different scale. The comparison leaves assets untouched
 and does not read or assert application values.
 
