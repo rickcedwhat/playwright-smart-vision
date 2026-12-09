@@ -203,6 +203,33 @@ unknown. A miss can reflect an appearance change,
 occlusion, or a different scale. The comparison leaves assets untouched
 and does not read or assert application values.
 
+### Inspect a saved field’s OCR read
+
+```ts
+import { validateRead } from '@rickcedwhat/playwright-smart-vision/author';
+
+const stock = await validateRead({
+  storageRoot: './screens',
+  screen: 'item-details',
+  element: 'units',
+  screenshot: './inventory-details.png',
+  expected: '24 units',
+});
+if (stock.status === 'read' || stock.status === 'empty') {
+  console.log(stock.value, stock.comparison);
+  // Each read supplies PNG buffers for the exact screenshot crop and the OCR input.
+  console.log(stock.reads.map(({ rawText, normalizedText, value }) => ({ rawText, normalizedText, value })));
+}
+```
+
+Optional `part` selects an authored subfield. The comparison uses saved OCR swap and overflow settings with the active
+OCR strategy as a fallback. `requiredSwaps` shows when the expectation
+matched only with swaps, which leave the returned value intact. Empty ink
+can skip recognition, in which case `rawText` and `normalizedText` are null.
+Live-anchor misses report `unavailable`. Clipboard and visual-state reads
+report `unsupported`. This diagnostic uses a single PNG and the authored
+settings plus the active OCR strategy, without page interactions, retries, or test-level overrides.
+
 ## Non-Fixture Usage (init/screen API)
 
 For non-Playwright-Test runners or projects that can't use fixtures:

@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.5.0"
   type: core
-  source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts"
+  source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
 ---
 
 # Author editable screen assets
@@ -22,6 +22,10 @@ During maintenance, use `compareScreen({ storageRoot, screen, screenshot })`
 for the whole authored screen. Review the saved template and the region at
 `reviewBounds` before replacing an unmatched target. Keep value assertions
 in the test and ask for context when the visual difference is ambiguous.
+Use `validateRead({ storageRoot, screen, element, screenshot, expected })` to
+diagnose an authored OCR value from a PNG. Review the screenshot crop, OCR
+input, raw text and final value before changing a template, OCR settings, or
+the expected result. A mismatch can be a correctly read application regression.
 
 Use the installed public authoring API. Preserve `{screen}/blank.png`, `boxes.json`, `first-pass.json`, `index.json` and `templates/` so a human or Template Manager can inspect/edit the result and Apply can regenerate it.
 

@@ -54,6 +54,17 @@ function templateRectAt(match: MatchResult, template: { cols: number; rows: numb
 
 
 
+export interface FieldReadEvidence {
+  part?: string;
+  source: OcrSource;
+  bounds: Rect;
+  crop: Buffer;
+  ocrInput: Buffer;
+  rawText: string | null;
+  normalizedText: string | null;
+  value: string;
+}
+
 /**
  * Extracts UI element values from filled screens by comparing them to blank templates
  *
@@ -84,13 +95,10 @@ export class FieldExtractor {
     const blankBuffer = await fs.readFile(blankFormPath);
     const filledBuffer = await fs.readFile(filledFormPath);
 
-    const blankImage = this.visionUtil.loadImage(blankBuffer);
-    const filledImage = this.visionUtil.loadImage(filledBuffer);
-
-    this.blankColor = blankImage;
-    this.filledColor = filledImage;
-    this.blankForm = this.visionUtil.toGrayscale(blankImage);
-    this.filledForm = this.visionUtil.toGrayscale(filledImage);
+    this.blankColor = this.visionUtil.loadImage(blankBuffer);
+    this.filledColor = this.visionUtil.loadImage(filledBuffer);
+    this.blankForm = this.visionUtil.toGrayscale(this.blankColor);
+    this.filledForm = this.visionUtil.toGrayscale(this.filledColor);
 
     if (this.debug) {
       console.log('Blank screenshot size:', this.blankForm.size());
@@ -140,7 +148,7 @@ export class FieldExtractor {
    */
   async extractElement(
     config: ElementConfig,
-    options: { ocrThreshold?: number; locateOnly?: boolean } = {},
+    options: { ocrThreshold?: number; locateOnly?: boolean; onRead?: (evidence: FieldReadEvidence) => void } = {},
   ): Promise<ElementResult> {
     if (!this.blankForm || !this.filledForm) {
       throw new Error('Forms not loaded. Call loadForms() first.');
@@ -165,16 +173,18 @@ export class FieldExtractor {
       } else if (variantEntries.length > 1) {
         let bestConfidence = -1;
         for (const [name, variant] of variantEntries) {
-          const buf = await fs.readFile(variant.template);
-          const tmpl = this.visionUtil.toGrayscale(this.visionUtil.loadImage(buf));
+          const tmpl = await this.loadGrayscaleTemplate(variant.template);
           const needle = this.labelNeedle(tmpl, config);
-          const match = this.visionUtil.matchTemplate(this.filledForm!, needle);
-          if (needle !== tmpl) needle.delete();
-          tmpl.delete();
-          if (match.confidence > bestConfidence) {
-            bestConfidence = match.confidence;
-            activeVariant = name;
-            templatePath = variant.template;
+          try {
+            const match = this.visionUtil.matchTemplate(this.filledForm!, needle);
+            if (match.confidence > bestConfidence) {
+              bestConfidence = match.confidence;
+              activeVariant = name;
+              templatePath = variant.template;
+            }
+          } finally {
+            if (needle !== tmpl) needle.delete();
+            tmpl.delete();
           }
         }
       }
@@ -184,10 +194,7 @@ export class FieldExtractor {
       throw new Error(`Element "${config.name}" has no templatePath or variants`);
     }
 
-    const templateBuffer = await fs.readFile(templatePath);
-    const templateColor = this.visionUtil.loadImage(templateBuffer);
-    const template = this.visionUtil.toGrayscale(templateColor);
-    templateColor.delete();
+    const template = await this.loadGrayscaleTemplate(templatePath);
 
     let releaseLocation: (() => void) | undefined;
     let filledROI: any;
@@ -292,6 +299,8 @@ export class FieldExtractor {
             undefined,
             ocrThreshold,
             partSource(part),
+            options.onRead,
+            part.name,
           );
           parts.push({
             name: part.name,
@@ -318,6 +327,7 @@ export class FieldExtractor {
           config.options,
           ocrThreshold,
           source,
+          options.onRead,
         );
         value = read.value;
         isEmpty = read.isEmpty;
@@ -370,12 +380,13 @@ export class FieldExtractor {
     const toDelete: any[] = [];
 
     if (config.sectionTemplatePath) {
-      const sectionTemplate = this.visionUtil.toGrayscale(
-        this.visionUtil.loadImage(await fs.readFile(config.sectionTemplatePath)),
-      );
-      const blankSection = this.visionUtil.matchTemplate(this.blankForm!, sectionTemplate);
-      const filledSection = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate);
-      sectionTemplate.delete();
+      const sectionTemplate = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
+      let blankSection: MatchResult;
+      let filledSection: MatchResult;
+      try {
+        blankSection = this.visionUtil.matchTemplate(this.blankForm!, sectionTemplate);
+        filledSection = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate);
+      } finally { sectionTemplate.delete(); }
       // Search the element inside the matched section crop (dropdown+field strip, not full-width-below).
       const blankSectionRect = blankSection.rect;
       const filledSectionRect = filledSection.rect;
@@ -411,6 +422,13 @@ export class FieldExtractor {
     };
   }
 
+  private async loadGrayscaleTemplate(file: string) {
+    const color = this.visionUtil.loadImage(await fs.readFile(file));
+    try {
+      return this.visionUtil.toGrayscale(color);
+    } finally { color.delete(); }
+  }
+
   private labelNeedle(template: any, config: ElementConfig): any {
     // A detached value region can be anchored to a title above it. In that case
     // the whole template is stable; a tiny left strip would lose its identity.
@@ -436,12 +454,16 @@ export class FieldExtractor {
     options: string[] | undefined,
     ocrThreshold: number,
     source: OcrSource = 'changes',
+    onRead?: (evidence: FieldReadEvidence) => void,
+    part?: string,
   ): Promise<{ value: string; isEmpty: boolean; traceImage: Buffer; traceName: string }> {
     const filledROI = this.visionUtil.extractROI(this.filledForm!, filledRect);
     const blankROI = source === 'live' ? undefined : this.visionUtil.extractROI(this.blankForm!, blankRect);
     const ocrImage = source === 'live' ? filledROI.clone() : this.visionUtil.isolateChangedForOcr(filledROI, blankROI, ocrThreshold);
     try {
       let value = '';
+      let rawText: string | null = null;
+      let normalizedText: string | null = null;
       let traceImage: Buffer;
       if (this.visionUtil.hasEnoughInk(ocrImage, 3)) {
         const resolvedPreset = charsetPreset ?? resolveOcrCharset(name);
@@ -454,11 +476,24 @@ export class FieldExtractor {
           // A uniform/empty crop can become all white during thresholding.
           // Do not let OCR hallucinate a letter from a blank selected value.
           if (this.visionUtil.hasEnoughInk(prepared, 3)) {
-            value = pickFromOptions(await this.ocrUtil.extractText(traceImage, charsetOpt), source === 'live' ? undefined : options);
+            normalizedText = await this.ocrUtil.extractText(traceImage, onRead
+              ? { ...charsetOpt, onRawText: text => { rawText = text; } }
+              : charsetOpt);
+            value = pickFromOptions(normalizedText, source === 'live' ? undefined : options);
           }
         } finally { prepared.delete(); }
       } else {
         traceImage = this.visionUtil.matToBuffer(ocrImage);
+      }
+      if (onRead) {
+        const crop = this.visionUtil.extractROI(this.filledColor, filledRect);
+        try {
+          onRead({
+            ...(part !== undefined && { part }),
+            source, bounds: filledRect, crop: this.visionUtil.matToBuffer(crop),
+            ocrInput: traceImage, rawText, normalizedText, value,
+          });
+        } finally { crop.delete(); }
       }
       return { value, isEmpty: !value.trim(), traceImage, traceName: `ocr-${source}:${name} → ${value || '(empty)'}` };
     } finally {

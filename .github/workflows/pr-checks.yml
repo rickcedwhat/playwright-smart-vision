@@ -95,14 +95,14 @@ jobs:
         working-directory: packages/core
         run: pnpm build
 
-      - name: Screen identification regression
-        run: node --test packages/core/scripts/identify-screen.test.mjs
+      - name: Authoring diagnostics regressions
+        run: node --test packages/core/scripts/identify-screen.test.mjs packages/core/scripts/validate-read.test.mjs
 
   template-manager:
     name: Template Manager Browser Tests
     needs: changes
     if: needs.changes.outputs.tools == 'true' || needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -128,7 +128,7 @@ jobs:
     name: Core Browser Tests
     needs: changes
     if: needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
