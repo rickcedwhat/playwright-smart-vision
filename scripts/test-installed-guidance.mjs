@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -17,7 +18,7 @@ const { values: { tarball, registry, integrity } } = parseArgs({
     integrity: { type: 'string' },
   },
 });
-if (tarball !== undefined && registry !== undefined) throw new Error('Choose either --tarball or --registry.');
+if (integrity !== undefined && tarball !== undefined) throw new Error('Choose either --tarball or --integrity for registry verification.');
 if (integrity !== undefined && !registry) throw new Error('--integrity requires --registry.');
 if (registry !== undefined && !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(registry)) {
   throw new Error('--registry requires an exact package version.');
@@ -30,17 +31,19 @@ const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:work,encoding:'utf8'
 async function pack() {
   const args = ['pack', packageSpec, '--ignore-scripts', '--json', '--pack-destination', work];
   if (registry) args.push('--registry=https://registry.npmjs.org', '--prefer-online');
-  for (let attempt = 0; ; attempt++) {
+  const maxAttempts = 24;
+  for (let attempt = 1; ; attempt++) {
     const result = spawnSync('npm', args, { cwd: work, encoding: 'utf8' });
     if (result.status === 0) {
       const packed = JSON.parse(result.stdout);
       return Array.isArray(packed) ? packed[0] : packed[pkg];
     }
-    if (!registry || attempt === 4 || !/\b(?:E404|ETARGET)\b/.test(result.stderr)) {
+    if (!registry || attempt === maxAttempts || !/\b(?:E404|ETARGET)\b/.test(result.stderr)) {
       throw result.error ?? new Error(`npm pack failed for ${packageSpec}: ${result.stderr}`);
     }
-    // A newly published version may take a few seconds to appear at the registry.
-    await delay(3000);
+    // npm may list the new version on a different edge before pack can fetch it.
+    console.error(`Waiting for ${packageSpec} to become available on npm (attempt ${attempt}/${maxAttempts}).`);
+    await delay(5000);
   }
 }
 
@@ -52,6 +55,17 @@ try {
     const archive = fs.readFileSync(path.join(work, packed.filename));
     const actualIntegrity = 'sha512-' + createHash('sha512').update(archive).digest('base64');
     assert.equal(actualIntegrity, integrity, 'npm returned different bytes from the tested release tarball');
+  } else if (registry && tarball) {
+    // Identical tar streams can have different gzip encodings across Node versions.
+    const expected = gunzipSync(fs.readFileSync(path.resolve(tarball)));
+    const published = gunzipSync(fs.readFileSync(path.join(work, packed.filename)), {
+      maxOutputLength: expected.length,
+    });
+    assert.equal(
+      createHash('sha512').update(published).digest('hex'),
+      createHash('sha512').update(expected).digest('hex'),
+      'npm archive contents differ from the locally tested tarball',
+    );
   }
   const files=new Set(packed.files.map(file=>file.path));
   for (const file of [...names.map(name => `skills/${name}/SKILL.md`), 'skills/psv-authoring/references/first-pass.md', 'README.md']) {

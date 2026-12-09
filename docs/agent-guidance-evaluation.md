@@ -59,7 +59,11 @@ The publish workflow already creates `-next.<sha>` package versions when needed.
 The release workflow tests the packed tarball in an isolated consumer, publishes
 that same file, then downloads the exact version from npm. It checks the
 archive digest before running the installed smoke test and creating a GitHub
-Release. The smoke checks cover landmark lookup, runtime
+Release. Registry visibility errors are retried for up to about two minutes
+of wait time. If npm already serves the stable version but its GitHub release
+tag is missing, the workflow skips republishing and compares the full
+decompressed tar archives before verifying the existing version. Keep the
+packaged inputs unchanged while recovering a release. The smoke checks cover landmark lookup, runtime
 authoring exports (`inspectLibrary`, `identifyScreen`, `probeElement`), and the
 installed skill files and version metadata. To check a published version locally,
 run `node scripts/test-installed-guidance.mjs --registry 0.5.0`. To check a
