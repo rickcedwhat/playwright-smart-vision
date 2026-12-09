@@ -25,7 +25,7 @@ Uses **OpenCV** for template matching and **Tesseract.js** for OCR — all runni
 
 ## Quick Start
 
-[Run the canvas Quick Start](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/canvas-quickstart.md) in a fresh npm project.
+[Run the canvas Quick Start](./docs/canvas-quickstart.md) in a fresh npm project.
 It uses the included CRM demo to capture an empty form, turn one detected field
 into a named template, and verify text entered on the canvas. The walkthrough
 also shows how to inspect a deliberate assertion failure in a Playwright trace.
