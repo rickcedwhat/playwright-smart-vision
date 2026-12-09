@@ -181,6 +181,26 @@ appearances. Source files and image previews are paths relative to
 Check `issues` for unreadable definitions and missing or unsafe asset paths.
 Use `identifyScreen` or `probeElement` to compare against a fresh screenshot.
 
+### Compare a saved screen with a fresh capture
+
+```ts
+import { compareScreen } from '@rickcedwhat/playwright-smart-vision/author';
+
+const comparison = await compareScreen({
+  storageRoot: './screens',
+  screen: 'inventory',
+  screenshot: './inventory-current.png',
+});
+console.log(comparison.targets);
+```
+
+Use the saved template paths, candidate scores and `reviewBounds` to review
+what changed. A supported translation comes from multiple distinct,
+unambiguous matches. Ambiguous or unmatched targets can still have review
+crops at the expected location. A miss can reflect an appearance change,
+occlusion, or a different scale. The comparison leaves assets untouched
+and does not read or assert application values.
+
 ## Non-Fixture Usage (init/screen API)
 
 For non-Playwright-Test runners or projects that can't use fixtures:

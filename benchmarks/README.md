@@ -352,3 +352,21 @@ appearance and merges strongly overlapping or fully nested candidates.
 Peak suppression filters small shifts of one match and can also hide very
 closely spaced repeats of the same pattern. Unreadable appearances can
 prevent a likely result.
+
+## Compare Inventory screen appearances (#140)
+
+Build core and use the baseline `submission/screens` and the agent run's
+`submission/evidence` from the Inventory maintenance trial. The comparison
+driver uses the archived captures documented in [the maintenance results](results/inventory-maintenance/README.md).
+It creates a covered-header control from the moved capture.
+
+```sh
+pnpm build
+node benchmarks/inventory/compare.mjs <baseline-screens> <maintenance-evidence> <new-output-dir>
+```
+
+Open `review.html` for the saved template and new crop for each case.
+`comparison.json` contains the candidates, confidence, and supporting
+landmarks for every element. Both the renamed and covered SKU header are
+unmatched. The crops show why those cases warrant different decisions. The
+stock control still requires the separate Playwright value assertion.

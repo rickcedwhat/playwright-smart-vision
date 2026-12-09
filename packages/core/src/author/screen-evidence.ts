@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Rect } from '../types.js';
 
-type Template = { image: Buffer; identity: string; variant?: string };
+type Template = { image: Buffer; identity: string; path: string; variant?: string };
 export type Target = { name: string; reference: Rect; templates: Template[]; errors: string[] };
 export const digest = (image: Buffer) => createHash('sha256').update(image).digest('hex');
 
@@ -24,6 +24,16 @@ export async function resolveLibraryFile(directory: string, filename: string): P
 
 export async function readLibraryFile(directory: string, filename: string): Promise<Buffer> {
   return fs.readFile(await resolveLibraryFile(directory, filename));
+}
+
+export async function resolveScreenDirectory(storageRoot: string, screen: string): Promise<string> {
+  if (!screen || path.basename(screen) !== screen || screen === '.' || screen === '..') {
+    throw new Error('Expected a single authored screen directory name.');
+  }
+  const root = await fs.realpath(storageRoot);
+  const directory = path.join(root, screen);
+  if (await fs.realpath(directory) !== directory) throw new Error('Expected a real directory inside storageRoot.');
+  return directory;
 }
 
 export async function readScreenIndex(directory: string): Promise<unknown[]> {
@@ -48,8 +58,12 @@ export async function readTarget(directory: string, row: unknown): Promise<Targe
   for (const { filename, variant } of files) {
     try {
       if (typeof filename !== 'string') throw new Error('Missing template filename');
-      const image = await readLibraryFile(templateRoot, filename);
-      target.templates.push({ image, identity: digest(image), ...(variant !== undefined && { variant }) });
+      const file = await resolveLibraryFile(templateRoot, filename);
+      const image = await fs.readFile(file);
+      target.templates.push({
+        image, identity: digest(image), path: path.relative(directory, file),
+        ...(variant !== undefined && { variant }),
+      });
     } catch (error) {
       target.errors.push(error instanceof Error ? error.message : String(error));
     }

@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import { ensureCvReady, getCv, VisionUtil } from '../utils/vision.js';
 import type { Rect } from '../types.js';
-import { readScreenIndex, readTarget } from './screen-evidence.js';
+import { readScreenIndex, readTarget, resolveScreenDirectory, type Target } from './screen-evidence.js';
 
 export interface ElementProbeMatch {
   bounds: Rect;
@@ -70,51 +69,52 @@ export async function probeElement(options: {
   element: string;
 }): Promise<ElementProbe> {
   const { screen, element } = options;
-  if (!screen || path.basename(screen) !== screen || screen === '.' || screen === '..') {
-    throw new Error('Expected a single authored screen directory name.');
-  }
-  const root = await fs.realpath(options.storageRoot);
-  const directory = path.join(root, screen);
-  if (await fs.realpath(directory) !== directory) throw new Error('Expected a real directory inside storageRoot.');
+  const directory = await resolveScreenDirectory(options.storageRoot, screen);
   const rows = (await readScreenIndex(directory)).filter(row => (row as { name?: unknown } | null)?.name === element);
   if (rows.length !== 1) throw new Error(`Expected one target "${element}" in "${screen}", found ${rows.length}.`);
   const target = await readTarget(directory, rows[0]);
-  const errors = [...target.errors];
   const screenshot = await fs.readFile(options.screenshot);
   await ensureCvReady();
   const vision = new VisionUtil();
   const color = vision.loadImage(screenshot);
   let frame: ReturnType<VisionUtil['toGrayscale']>;
-  const matches: ElementProbeMatch[] = [];
   try {
     frame = vision.toGrayscale(color);
-    for (const template of target.templates) {
-      let image: ReturnType<VisionUtil['loadImage']>;
-      let needle: ReturnType<VisionUtil['toGrayscale']>;
-      try {
-        image = vision.loadImage(template.image);
-        needle = vision.toGrayscale(image);
-        if (needle.cols > frame.cols || needle.rows > frame.rows) {
-          errors.push('Template is larger than the capture.');
-          continue;
-        }
-        if (needle.data.every((value: number) => value === needle.data[0])) {
-          errors.push('A constant-color template cannot provide reliable evidence.');
-          continue;
-        }
-        matches.push(...placements(frame, needle).map(match => ({
-          ...match, ...(template.variant !== undefined && { variant: template.variant }),
-        })));
-      } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
-      } finally {
-        needle?.delete();
-        image?.delete();
-      }
-    }
+    return { screen, element, ...probeTarget(vision, frame, target) };
   } finally {
     frame?.delete();
     color.delete();
+  }
+}
+
+export function probeTarget(
+  vision: VisionUtil, frame: ReturnType<VisionUtil['toGrayscale']>, target: Target,
+): Omit<ElementProbe, 'screen' | 'element'> {
+  const errors = [...target.errors];
+  const matches: ElementProbeMatch[] = [];
+  for (const template of target.templates) {
+    let image: ReturnType<VisionUtil['loadImage']>;
+    let needle: ReturnType<VisionUtil['toGrayscale']>;
+    try {
+      image = vision.loadImage(template.image);
+      needle = vision.toGrayscale(image);
+      if (needle.cols > frame.cols || needle.rows > frame.rows) {
+        errors.push('Template is larger than the capture.');
+        continue;
+      }
+      if (needle.data.every((value: number) => value === needle.data[0])) {
+        errors.push('A constant-color template cannot provide reliable evidence.');
+        continue;
+      }
+      matches.push(...placements(frame, needle).map(match => ({
+        ...match, ...(template.variant !== undefined && { variant: template.variant }),
+      })));
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    } finally {
+      needle?.delete();
+      image?.delete();
+    }
   }
   // Multiple appearances at one location are one candidate.
   const candidates: ElementProbeMatch[] = [];
@@ -126,5 +126,5 @@ export async function probeElement(options: {
   const status = !first || first.confidence < confidenceFloor ? 'insufficient evidence'
     : second && second.confidence >= confidenceFloor && first.confidence - second.confidence <= ambiguityMargin
       ? 'ambiguous' : errors.length ? 'insufficient evidence' : 'likely match';
-  return { screen, element, status, candidates, errors };
+  return { status, candidates, errors };
 }

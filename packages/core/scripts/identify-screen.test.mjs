@@ -4,7 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { identifyScreen, probeElement } from '../dist/author/index.js';
+import { compareScreen, identifyScreen, probeElement } from '../dist/author/index.js';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 
 function pattern(seed) {
@@ -134,6 +134,53 @@ test('probes one target and distinguishes a repeated appearance from a variant a
     assert.equal((await probeElement(options)).status, 'insufficient evidence');
     await assert.rejects(() => probeElement({ ...options, element: 'missing' }), /Expected one target/);
     await assert.rejects(() => probeElement({ ...options, screen: '..' }), /single authored screen/);
+  } finally {
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
+
+test('compares moved targets and reports unmatched, ambiguous, and unavailable evidence', { timeout: 30_000 }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-compare-'));
+  const templateDir = path.join(temp, 'inventory/templates');
+  const screenshot = path.join(temp, 'current.png');
+  try {
+    await fs.mkdir(templateDir, { recursive: true });
+    const rows = ['title', 'search', 'header', 'icon', 'misplaced', 'broken'].map((name, index) => ({
+      name, x: 7, y: 7 + index * 21, width: 18, height: 18, filename: name + '.png',
+    }));
+    await fs.writeFile(path.join(temp, 'inventory/index.json'), JSON.stringify({ elements: rows }));
+    const frame = new PNG({ width: 128, height: 160 });
+    for (const [index, row] of rows.slice(0, -1).entries()) {
+      const template = pattern(123 + index * 333);
+      await fs.writeFile(path.join(templateDir, row.filename), PNG.sync.write(template));
+      if (row.name !== 'header') PNG.bitblt(template, frame, 0, 0, 18, 18, row.name === 'misplaced' ? 85 : 17, row.y + 9);
+      if (row.name === 'icon') PNG.bitblt(template, frame, 0, 0, 18, 18, 65, 29);
+    }
+    await fs.writeFile(screenshot, PNG.sync.write(frame));
+    const result = await compareScreen({ screenshot, storageRoot: temp, screen: 'inventory' });
+    assert.deepEqual(result.translation, { x: 10, y: 9, anchors: ['title', 'search'] });
+    assert.deepEqual(result.targets.map(({ name, status }) => [name, status]), [
+      ['title', 'moved'], ['search', 'moved'], ['header', 'unmatched'],
+      ['icon', 'ambiguous'], ['misplaced', 'layout mismatch'], ['broken', 'unavailable'],
+    ]);
+    assert.deepEqual(result.targets[2].reviewBounds, { x: 17, y: 58, width: 18, height: 18 });
+    assert.deepEqual(result.targets[2].templates, [{ path: 'inventory/templates/header.png' }]);
+    assert.equal(result.targets[4].candidates[0].bounds.x, 85);
+    assert.equal(result.targets[4].reviewBounds.x, 17);
+    assert.equal(result.targets[5].errors.length, 1);
+    await assert.rejects(compareScreen({ screenshot, storageRoot: temp, screen: '..' }), /single authored screen/);
+
+    const skewed = new PNG({ width: 128, height: 160 });
+    for (const [index, row] of rows.slice(0, -1).entries()) {
+      PNG.bitblt(pattern(123 + index * 333), skewed, 0, 0, 18, 18, row.x + [0, 0, 0, 8, 16][index], row.y);
+    }
+    await fs.writeFile(screenshot, PNG.sync.write(skewed));
+    const skewedResult = await compareScreen({ screenshot, storageRoot: temp, screen: 'inventory' });
+    assert.equal(skewedResult.translation.x, 8);
+    assert.equal(skewedResult.translation.anchors.length, 5);
+    assert.deepEqual(skewedResult.targets.slice(0, 5).map(target => target.status),
+      ['matched', 'matched', 'matched', 'moved', 'moved']);
+
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }
