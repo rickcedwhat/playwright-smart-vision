@@ -515,6 +515,35 @@ const login = screen(screens.login);
 await login.element('username').fill('admin');  // Fully typed!
 ```
 
+## See canvas pixels in Playwright traces
+
+On Playwright Test 1.63 or newer, record action screenshots alongside the DOM
+and ARIA snapshots. The demo tests use these options. In your own project,
+you can retain the extra snapshots only for failures.
+
+```ts
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  use: {
+    trace: {
+      mode: 'retain-on-failure',
+      snapshots: { dom: true, aria: true, screen: true },
+    },
+  },
+});
+```
+
+In Trace Viewer, open **Settings → Display Aria**, then select an action.
+The **Before**, **Action**, and **After** views can show the rendered
+screenshots when Playwright captured them. This shows canvas pixels without
+depending on the DOM snapshot's **Display canvas content** option. You can
+switch back to the regular DOM preview in the same trace. Extra screenshots
+increase trace size. On earlier Playwright versions, use the trace filmstrip
+for rendered frames or try **Display canvas content** for the DOM preview.
+
+See the [Playwright 1.63 release notes](https://playwright.dev/docs/release-notes#version-163).
+
 ## Troubleshooting
 
 ### Template not found
