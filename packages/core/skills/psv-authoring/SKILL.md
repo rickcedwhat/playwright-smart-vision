@@ -3,7 +3,7 @@ name: psv-authoring
 description: Authors and regenerates human-reviewable Playwright Smart Vision screens and templates from screenshots or recordings using capture, Detect, canonical first-pass definitions and Apply. Use when creating or changing PSV assets, rather than ordinary runtime assertions.
 metadata:
   library: "@rickcedwhat/playwright-smart-vision"
-  library_version: "0.4.0"
+  library_version: "0.5.0"
   type: core
   source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts"
 ---

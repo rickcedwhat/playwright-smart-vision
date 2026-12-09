@@ -3,7 +3,7 @@ name: psv-debugging
 description: Diagnoses and maintains Playwright Smart Vision template, OCR, action and state failures with visual evidence while preserving test intent. Use when PSV cannot locate/read a control, a test passes the wrong state, or a UI change affects saved assets.
 metadata:
   library: "@rickcedwhat/playwright-smart-vision"
-  library_version: "0.4.0"
+  library_version: "0.5.0"
   type: core
   source_paths: "src/field-extractor.ts, src/screen-result.ts, src/element.ts, src/author/options.ts"
 ---

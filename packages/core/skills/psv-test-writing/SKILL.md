@@ -3,7 +3,7 @@ name: psv-test-writing
 description: Writes and updates Playwright Smart Vision tests for canvas or remote-desktop interfaces, including fixture setup, action recipes, named parts and value/state assertions. Use when writing tests against authored PSV screens.
 metadata:
   library: "@rickcedwhat/playwright-smart-vision"
-  library_version: "0.4.0"
+  library_version: "0.5.0"
   type: core
   source_paths: "src/screen.ts, src/screen-result.ts, src/element.ts, src/strategies.ts"
 ---

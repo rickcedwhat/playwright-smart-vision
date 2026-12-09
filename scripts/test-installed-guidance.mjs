@@ -4,16 +4,56 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const work=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'psv-installed-guidance-'));
 const pkg='@rickcedwhat/playwright-smart-vision';
 const names=['psv-authoring','psv-debugging','psv-test-writing'];
+const { values: { tarball, registry, integrity } } = parseArgs({
+  options: {
+    tarball: { type: 'string' },
+    registry: { type: 'string' },
+    integrity: { type: 'string' },
+  },
+});
+if (tarball !== undefined && registry !== undefined) throw new Error('Choose either --tarball or --registry.');
+if (integrity !== undefined && !registry) throw new Error('--integrity requires --registry.');
+if (registry !== undefined && !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(registry)) {
+  throw new Error('--registry requires an exact package version.');
+}
+const source = path.join(root, 'packages/core');
+const expectedVersion = registry ?? JSON.parse(fs.readFileSync(path.join(source, 'package.json'))).version;
+const packageSpec = registry ? `${pkg}@${registry}` : tarball ? path.resolve(tarball) : source;
+const work=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'psv-installed-guidance-'));
 const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:work,encoding:'utf8',maxBuffer:10*1024*1024,...options});
+async function pack() {
+  const args = ['pack', packageSpec, '--ignore-scripts', '--json', '--pack-destination', work];
+  if (registry) args.push('--registry=https://registry.npmjs.org', '--prefer-online');
+  for (let attempt = 0; ; attempt++) {
+    const result = spawnSync('npm', args, { cwd: work, encoding: 'utf8' });
+    if (result.status === 0) return JSON.parse(result.stdout)[0];
+    if (!registry || attempt === 4 || !/\b(?:E404|ETARGET)\b/.test(result.stderr)) {
+      throw result.error ?? new Error(`npm pack failed for ${packageSpec}: ${result.stderr}`);
+    }
+    // A newly published version may take a few seconds to appear at the registry.
+    await delay(3000);
+  }
+}
+
 try {
-  const packed=JSON.parse(run('npm',['pack',path.join(root,'packages/core'),'--ignore-scripts','--json','--pack-destination',work]))[0];
+  const packed = await pack();
+  assert.equal(packed.name, pkg);
+  assert.equal(packed.version, expectedVersion);
+  if (integrity !== undefined) {
+    const archive = fs.readFileSync(path.join(work, packed.filename));
+    const actualIntegrity = 'sha512-' + createHash('sha512').update(archive).digest('base64');
+    assert.equal(actualIntegrity, integrity, 'npm returned different bytes from the tested release tarball');
+  }
   const files=new Set(packed.files.map(file=>file.path));
-  for(const name of names)assert(files.has(`skills/${name}/SKILL.md`));
-  assert(files.has('skills/psv-authoring/references/first-pass.md'));assert(files.has('README.md'));
+  for (const file of [...names.map(name => `skills/${name}/SKILL.md`), 'skills/psv-authoring/references/first-pass.md', 'README.md']) {
+    assert(files.has(file), `Missing from package: ${file}`);
+  }
   fs.mkdirSync(path.join(work,'.git'));
   const manifest={private:true,type:'module',dependencies:{[pkg]:`file:./${packed.filename}`,'@playwright/test':'1.63.0','@tanstack/intent':'0.5.7',typescript:'5.8.3'},intent:{skills:names.map(name=>`${pkg}#${name}`)}};
   fs.writeFileSync(path.join(work,'package.json'),JSON.stringify(manifest,null,2));
@@ -21,9 +61,29 @@ try {
   const installed=path.join(work,'node_modules',...pkg.split('/'));
   assert(fs.realpathSync(installed).startsWith(fs.realpathSync(work)+path.sep));
   assert(!fs.lstatSync(installed).isSymbolicLink());
-  for(const name of names)assert.equal(fs.readFileSync(path.join(installed,`skills/${name}/SKILL.md`),'utf8'),fs.readFileSync(path.join(root,`packages/core/skills/${name}/SKILL.md`),'utf8'));
-  fs.writeFileSync(path.join(work,'consumer.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions } from '${pkg}/author';\nconst test = createFixture();\ntest.use({ storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, screen }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions];\n`);
+  if (!registry) {
+    for (const name of names) {
+      const skill = `skills/${name}/SKILL.md`;
+      assert.equal(fs.readFileSync(path.join(installed, skill), 'utf8'), fs.readFileSync(path.join(source, skill), 'utf8'));
+    }
+  }
+  for (const name of names) {
+    const skill = fs.readFileSync(path.join(installed, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.equal(skill.match(/^  library_version: "([^"]+)"$/m)?.[1], expectedVersion, `Version stamp for ${name}`);
+  }
+  fs.writeFileSync(path.join(work,'consumer.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';\nconst test = createFixture();\ntest.use({ storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, screen }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); await form.below('header').leftOf('details').getAllByText('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement];\n`);
   run(path.join(work,'node_modules/.bin/tsc'),['--noEmit','--strict','--exactOptionalPropertyTypes','--skipLibCheck','--target','ES2022','--module','NodeNext','consumer.ts']);
+  fs.mkdirSync(path.join(work, 'screens'));
+  fs.writeFileSync(path.join(work, 'smoke.mjs'), `import assert from 'node:assert/strict';
+import { ScreenResult } from '${pkg}';
+import { inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';
+assert.equal(typeof ScreenResult.prototype.below, 'function');
+assert.equal(typeof ScreenResult.prototype.leftOf, 'function');
+assert.equal(typeof identifyScreen, 'function');
+assert.equal(typeof probeElement, 'function');
+assert.deepEqual(await inspectLibrary({ storageRoot: './screens' }), { screens: [] });
+`);
+  run(process.execPath, ['smoke.mjs']);
   const intent=path.join(work,'node_modules/.bin/intent');
   const list=JSON.parse(run(intent,['list','--json']));assert.deepEqual(list.skills.map(skill=>skill.skillName).sort(),names);
   for(const name of names){const loaded=JSON.parse(run(intent,['load',`${pkg}#${name}`,'--json']));assert.equal(loaded.version,JSON.parse(fs.readFileSync(path.join(installed,'package.json'))).version);assert(fs.realpathSync(path.resolve(work,loaded.path)).startsWith(fs.realpathSync(installed)+path.sep));}
@@ -40,5 +100,5 @@ try {
   const releaseCopy=path.join(work,'release-package');fs.cpSync(installed,releaseCopy,{recursive:true});
   run(intent,['maintainer','validate',path.join(releaseCopy,'skills'),'--set-version','99.0.0'],{cwd:releaseCopy});
   const stamped=JSON.parse(run(intent,['maintainer','stale',releaseCopy,'--json'],{cwd:releaseCopy}));assert(stamped.every(item=>!item.versionDrift));
-  console.log(JSON.stringify({packageVersion:originalVersion,skills:names,tarballBytes:packed.size,strictConsumerTypes:'passed',installedDiscovery:'passed',installerPreservesInstructions:'passed',installerIdempotent:'passed',allowlistDenies:'passed',versionDriftAndStamp:'passed'}));
+  console.log(JSON.stringify({packageVersion:originalVersion,skills:names,tarballBytes:packed.size,strictConsumerTypes:'passed',runtimeExports:'passed',installedDiscovery:'passed',installerPreservesInstructions:'passed',installerIdempotent:'passed',allowlistDenies:'passed',versionDriftAndStamp:'passed'}));
 } finally {fs.rmSync(work,{recursive:true,force:true});}
