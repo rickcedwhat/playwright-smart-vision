@@ -25,104 +25,104 @@ Uses **OpenCV** for template matching and **Tesseract.js** for OCR — all runni
 
 ## Installation
 
-```bash
-npm install @rickcedwhat/playwright-smart-vision
+```sh
+npm install -D @playwright/test @rickcedwhat/playwright-smart-vision
+npx playwright install chromium
 ```
 
-`@playwright/test` is required as a peer dependency.
+The first OCR run may download the selected language data. A consumer with
+Playwright and Smart Vision already installed can start at the Quick Start.
 
 ## Quick Start
 
-### 1. Create a screen config
+### 1. Capture and review a screen
 
-Screen configs define the UI elements you want to interact with. You can create these manually or use the Template Manager tool (see below).
+Open the app and save a reference screenshot of the state your test starts
+from. For a new form, capture it before entering test data. Save the PNG as
+`screens/customer-form/blank.png`, or use **Capture / import** in Template
+Manager and name it `customer-form`.
+
+If the tools package is installed, run this from your project:
+
+```sh
+npm exec -- smart-vision --dir ./screens
+```
+
+Open the URL printed by the command. If you are trying an unpublished tools
+build, install its tarball and the matching core tarball before launching it.
+From a Smart Vision checkout, `pnpm tm` launches the development workspace.
+
+### 2. Detect, name, and apply the targets
+
+Click **Detect boxes** in Template Manager, or run a one-off script from
+your project root:
+
+```js
+// detect.mjs
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+import { detectScreen } from '@rickcedwhat/playwright-smart-vision/author';
+
+await configure({ storage: { root: './screens' } });
+const { boxesPath, annotatedPath } = await detectScreen('customer-form');
+console.log(boxesPath, annotatedPath);
+```
+
+Run `node detect.mjs` and inspect the annotated PNG. Detect proposes boxes
+and OCR labels. If a label or title is missing or incomplete, use **Draw**
+or `writeBoxes()` to add a measured rectangle from the screenshot. For a
+text field, use a stable label or border as the anchor and keep the changing
+value in its read region. Give the targets semantic names in
+`first-pass.json`, then apply the definition. If a coding agent writes the
+definition on disk, use **Reload** to inspect it and **Apply screen changes**
+in the standalone workspace, or run `applyScreen('customer-form')`.
+
+For an agent, point it at the installed
+`skills/psv-authoring/SKILL.md` and `skills/psv-test-writing/SKILL.md` under
+`node_modules/@rickcedwhat/playwright-smart-vision/`. Keep the reference PNG,
+`boxes.json`, `first-pass.json`, and generated templates together so a
+reviewer can inspect or regenerate the screen.
+
+### 3. Write and run one visual test
+
+This example expects a screen named `customer-form` with targets named
+`firstName` and `save`. Point the URL and names at your own app and library.
+Use a post-action assertion that matches what your app actually shows.
 
 ```ts
-// screens/login.config.ts
-import { defineScreen, ElementType } from '@rickcedwhat/playwright-smart-vision';
+import { createFixture, Strategies } from '@rickcedwhat/playwright-smart-vision';
 
-export const loginScreen = defineScreen({
-  name: 'login',
-  blankScreen: './login/blank.png',      // Full screenshot of the screen
-  elements: [
-    { 
-      name: 'username', 
-      template: './login/templates/username.png',  // Cropped image of just this field
-      type: ElementType.FIELD 
-    },
-    { 
-      name: 'password', 
-      template: './login/templates/password.png',
-      type: ElementType.FIELD 
-    },
-    { 
-      name: 'signIn', 
-      template: './login/templates/sign-in-btn.png',
-      type: ElementType.BUTTON 
-    },
-  ],
+const test = createFixture();
+test.use({
+  storageRoot: './screens',
+  actionStrategies: { fill: Strategies.Fill.clearAndType() },
+});
+
+test('saves the entered customer name', async ({ page, screen }) => {
+  await page.goto('http://localhost:3000');
+  const form = screen('customer-form');
+  await form.waitFor();
+
+  const firstName = form.element('firstName');
+  const save = form.element('save');
+  await firstName.fill('Ada');
+  await firstName.toHaveValue('Ada');
+  await save.toBeEnabled();
+  await save.click();
+  // This app shows a disabled Save button when the edit has been saved.
+  await save.toBeDisabled();
+  await firstName.toHaveValue('Ada');
 });
 ```
 
-### 2. Write tests using the fixture
+The Save assertions assume you authored the observed enabled and disabled
+appearances. Check only the states you captured. A retained value on an open
+form proves what is visible there; testing persistence requires reopening the
+record and asserting the value again.
 
-```ts
-import { test } from '@playwright/test';
-import { createFixture } from '@rickcedwhat/playwright-smart-vision';
-import { loginScreen } from './screens/login.config.js';
-
-const testWithScreen = createFixture();
-
-testWithScreen('user can log in', async ({ page, screen }) => {
-  await page.goto('https://your-app.com/login');
-  
-  const login = screen(loginScreen);
-  
-  // Wait for screen to be visible
-  await login.waitFor();
-  
-  // Fill form fields using OCR and template matching
-  await login.element('username').fill('admin@example.com');
-  await login.element('password').fill('securePassword123');
-  
-  // Click the sign-in button
-  await login.element('signIn').click();
-  
-  // Verify we landed on the dashboard
-  const dashboard = screen(dashboardScreen);
-  await dashboard.waitFor();
-  await dashboard.element('welcomeMessage').toHaveText('Welcome back!');
-});
-```
-
-## Template Manager
-
-The Template Manager is a visual authoring tool that helps you create screen configs by:
-
-1. Loading a screenshot of your application
-2. Drawing boxes around UI elements
-3. Configuring element properties (type, OCR settings)
-4. Exporting ready-to-use screen configs
-
-### Running Template Manager
-
-```bash
-# From your project root
-npm run tm
-
-# Or use npx
-npx @rickcedwhat/playwright-smart-vision tm
-```
-
-Open `http://localhost:3455` in your browser and follow the visual workflow to author your screens.
-
-### Template Manager Features
-
-- 📸 **Visual element selection** - Draw boxes around buttons, fields, checkboxes
-- 🎯 **OCR preview** - See what text Tesseract extracts in real-time
-- ⚙️ **Element configuration** - Set types, charsets, OCR corrections
-- 📦 **Auto-export** - Generates `index.json` and template PNGs
-- 🔄 **Local storage** - All screens stored in your project directory
+Run `npx playwright test --trace on`. To try the debugging path, temporarily
+use an expected value you know is wrong and open the failed trace. Review
+the actual value and screenshot before revising a template or expectation.
+For a saved field, `validateRead()` can show the exact crop and OCR input.
 
 ## Storage-Based Workflow
 
