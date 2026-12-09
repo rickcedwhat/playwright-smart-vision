@@ -352,3 +352,33 @@ appearance and merges strongly overlapping or fully nested candidates.
 Peak suppression filters small shifts of one match and can also hide very
 closely spaced repeats of the same pattern. Unreadable appearances can
 prevent a likely result.
+
+## Compare Inventory screen appearances (#140)
+
+Use two inputs from the **#147 Inventory maintenance trial** archive. These
+are full captures and authored assets, separate from the cropped
+[checked-in results](results/inventory-maintenance/README.md).
+
+- `<baseline-screens>` comes from `artifacts/submission/screens` in baseline
+  replay `98f0c884-3aec-49a8-922a-c7ec06275e31`. The prepared baseline task's
+  `environment/payload/submission/screens` contains the same library.
+- `<maintenance-evidence>` comes from `artifacts/submission/evidence` in
+  maintenance agent trial `be28c47f-d718-4d56-af5c-66f5d5368245`. It must
+  contain `3457-inventory-before.png`, `3458-inventory-open.png`,
+  `3458-details.png`, and `3459-details.png`.
+
+If the archived inputs are unavailable, rerun the #147 preparation and
+maintenance flow above and save those full-frame captures from the moved,
+renamed, and stock-regression deployments. The comparison driver creates
+the covered-header control from the moved capture.
+
+```sh
+pnpm build
+node benchmarks/inventory/compare.mjs <baseline-screens> <maintenance-evidence> <new-output-dir>
+```
+
+Open `review.html` for the saved template and new crop for each case.
+`comparison.json` contains the candidates, confidence, and supporting
+landmarks for every element. Both the renamed and covered SKU header are
+unmatched. The crops show why those cases warrant different decisions. The
+stock control still requires the separate Playwright value assertion.

@@ -25,3 +25,6 @@ export type { ElementProbe, ElementProbeMatch } from './probe.js';
 
 export { inspectLibrary } from './inspect.js';
 export type { LibraryInspection, LibraryScreen, LibraryElement, LibraryAppearance } from './inspect.js';
+
+export { compareScreen } from './compare.js';
+export type { ScreenVisualComparison, ScreenComparisonTarget } from './compare.js';
