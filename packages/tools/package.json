@@ -4,11 +4,20 @@
   "description": "Template management and AI-assisted setup tools for @rickcedwhat/playwright-smart-vision",
   "type": "module",
   "bin": {
-    "smart-vision": "./template-manager-server.mjs"
+    "smart-vision": "./cli.mjs"
   },
+  "files": [
+    "cli.mjs",
+    "template-manager-server.mjs",
+    "tm/handler.mjs",
+    "tm/index.html",
+    "tm/workspace.css",
+    "tm/workspace.js"
+  ],
   "scripts": {
-    "start": "node template-manager-server.mjs",
+    "start": "node cli.mjs",
     "start:v2": "node template-manager-server.mjs",
+    "test:cli": "node --test scripts/cli-package.test.mjs",
     "test:ui": "playwright test"
   },
   "keywords": [

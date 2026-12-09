@@ -117,6 +117,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @rickcedwhat/playwright-smart-vision-tools exec playwright install --with-deps chromium
       - run: pnpm test:tm
+      - run: pnpm --filter @rickcedwhat/playwright-smart-vision-tools test:cli
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

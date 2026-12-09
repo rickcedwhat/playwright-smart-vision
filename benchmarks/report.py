@@ -7,9 +7,59 @@ import os
 import math
 import re
 import hashlib
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
+
+
+def revision(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def report_identity(job, trials):
+    """Keep notes tied to the job even while its trial results are changing."""
+    identity_path = job / '.review-report-id'
+    try:
+        return read_report_identity(identity_path)
+    except FileNotFoundError:
+        pass
+
+    job_result = job / 'result.json'
+    job_id = json.loads(job_result.read_text()).get('id') if job_result.exists() else None
+    trial_ids = [json.loads((p/'result.json').read_text()).get('id') for p in trials if (p/'result.json').exists()]
+    report_id = revision(job_id or (sorted(set(identity for identity in trial_ids if identity)) or str(job.resolve())))
+
+    # Publish a complete ID without overwriting one created by another renderer.
+    with tempfile.NamedTemporaryFile(mode='w', dir=job) as candidate:
+        candidate.write(report_id + '\n')
+        candidate.flush()
+        try:
+            os.link(candidate.name, identity_path)
+        except FileExistsError:
+            return read_report_identity(identity_path)
+    return report_id
+
+
+def read_report_identity(path):
+    report_id = path.read_text().strip()
+    if not re.fullmatch(r'[a-f0-9]{64}', report_id):
+        raise ValueError(f'Invalid review report ID in {path}.')
+    return report_id
+
+
+def file_digest(path):
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+def feedback_box(anchor, fingerprint, label, prompt):
+    return (
+        f'<details class="feedback"><summary>{html.escape(prompt)}</summary>'
+        f'<label>Review note<textarea data-trial="{html.escape(anchor, quote=True)}" '
+        f'data-revision="{fingerprint}" data-label="{html.escape(label, quote=True)}" rows="3">'
+        '</textarea></label></details>'
+    )
 
 
 def usage_value(usage, key):
@@ -136,8 +186,11 @@ def render_raw(job: Path, destination: Path):
                         errors += f'<li>Run {execution["run"]}: {html.escape(message)}</li>'
                 except json.JSONDecodeError:
                     errors += f'<li>Run {execution["run"]}: no readable Playwright JSON report</li>'
+        # Scope the trial note to the summary and verification shown above it.
+        checklist = coverage_checklist(trial)
+        summary_note = feedback_box(trial.name, revision([result, evaluation, errors, checklist]), trial.name, 'Note on trial results')
         # All agent-produced text is escaped; HTML reports from agents are never embedded.
-        cards.append(f'<section><h2>{html.escape(trial.name)}</h2><p><strong>{html.escape(status)}</strong></p><p>{metrics}</p><p>Coverage and policy review: {html.escape(evaluation.get("coverageReview", "not performed"))}</p><ul>{errors}</ul>{coverage_checklist(trial)}<details><summary>Independent validation details</summary><pre>{html.escape(json.dumps(evaluation or result, indent=2))}</pre></details>{images}<details><summary>Evidence and agent report</summary><ul>{links}</ul></details><label>Review notes<textarea data-trial="{html.escape(trial.name, quote=True)}" placeholder="Coverage gaps, questionable templates, follow-up questions…"></textarea></label></section>')
+        cards.append(f'<section><h2>{html.escape(trial.name)}</h2><p><strong>{html.escape(status)}</strong></p><p>{metrics}</p><p>Coverage and policy review: {html.escape(evaluation.get("coverageReview", "not performed"))}</p><ul>{errors}</ul>{checklist}<details><summary>Independent validation details</summary><pre>{html.escape(json.dumps(evaluation or result, indent=2))}</pre></details>{summary_note}{images}<details><summary>Evidence and agent report</summary><ul>{links}</ul></details></section>')
     config = job / 'config.json'
     configuration = json.loads(config.read_text()) if config.exists() else {}
     page = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agent trial review</title><style>body{font:16px system-ui;max-width:1100px;margin:40px auto;padding:0 20px;color:#222;background:#fafafa}section{background:white;border:1px solid #ddd;border-radius:8px;padding:24px;margin:24px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;margin:12px 0}.gallery{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;width:300px}img{max-width:100%;max-height:240px;border:1px solid #ddd}figcaption{font-size:13px;overflow-wrap:anywhere}textarea{display:block;width:95%;min-height:100px;margin:8px 0}button{padding:8px 14px}a{color:#24529a}</style><h1>Recording-to-test agent trial</h1><p>Automated evidence supports review; it does not establish recording coverage or acceptable test design. Independent agent trials and repeated executions of one suite are different measurements.</p><p>Notes are stored in this browser for this job. Export them to share with an agent; there is no automatic notification or server synchronization.</p><button id="export">Export review notes</button>'''
@@ -149,8 +202,17 @@ def render_raw(job: Path, destination: Path):
         recording_html = f'<p>{html.escape(recording_warning)}</p>'
     page += f'<details><summary>Original recording</summary>{recording_html}</details>'
     page += '<!-- trial evidence -->' + ''.join(cards) + '<details><summary>Run configuration</summary><pre>' + html.escape(json.dumps(configuration, indent=2)) + '</pre></details>'
-    page += '''<script>const key='psv-harbor-notes:'+location.pathname;let notes={};try{notes=JSON.parse(localStorage.getItem(key)||'{}')}catch{}document.querySelectorAll('textarea').forEach(el=>{el.value=notes[el.dataset.trial]||'';el.oninput=()=>{notes[el.dataset.trial]=el.value;localStorage.setItem(key,JSON.stringify(notes))}});document.getElementById('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,job:location.pathname,notes},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='review-notes.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};</script></html>'''
+    page += '<!-- end trial evidence --></html>'
     return page
+
+def briefing_image(job, trial, item):
+    path = (job / item['path']).resolve()
+    trial_root = trial.resolve()
+    if (not trial_root.is_relative_to(job.resolve()) or not path.is_relative_to(trial_root)
+            or path.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp'} or not path.is_file()):
+        raise ValueError('Briefing images must exist inside the referenced trial.')
+    return path
+
 
 def read_briefing(job, path):
     """Only accept a reviewer-authored briefing bound to a real trial in this job."""
@@ -166,16 +228,23 @@ def read_briefing(job, path):
     matching = [p for p in trials if json.loads((p / 'result.json').read_text()).get('id') == briefing.get('trialId')]
     if not briefing.get('trialId') or len(matching) != 1:
         raise ValueError('Briefing must identify exactly one recorded trial in this job.')
-    section_ids = {'outcome', 'evidence', 'technical', 'export', 'lightbox', 'large', 'close', 'caption'}
+    section_ids = {
+        'outcome', 'evidence', 'technical', 'export', 'import', 'notes-file', 'notes-status',
+        'previous-notes', 'previous-note-list', 'lightbox', 'large', 'close', 'caption',
+    }
     for number, section in enumerate(briefing.get('sections', [])):
         section_id = section.get('id', f'chapter-{number}')
         if not isinstance(section_id, str) or not re.fullmatch(r'[a-z][a-z0-9-]*', section_id) or section_id in section_ids:
             raise ValueError('Briefing section IDs must be unique stable slugs.')
         section_ids.add(section_id)
+        image_ids = set()
         for item in section.get('images', []):
-            image_path = (job / item['path']).resolve()
-            if not image_path.is_relative_to(matching[0].resolve()) or image_path.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp'} or not image_path.is_file():
-                raise ValueError('Briefing images must exist inside the referenced trial.')
+            if 'id' in item:
+                image_id = item['id']
+                if not isinstance(image_id, str) or not re.fullmatch(r'[a-z][a-z0-9-]*', image_id) or image_id in image_ids:
+                    raise ValueError('Briefing image IDs must be unique stable slugs within each section.')
+                image_ids.add(image_id)
+            briefing_image(job, matching[0], item)
             if item.get('highlight'):
                 h = item['highlight']
                 values = [h.get(k) for k in ['x','y','width','height','imageWidth','imageHeight']]
@@ -218,28 +287,37 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
             lead = f'{passed} of {len(executions)} independent executions passed. Use the failed-run evidence below to understand where it stopped; asset validation alone does not establish a working flow.'
         briefing = {'title': title, 'lead': lead, 'takeaway': 'This is an automatic factual summary. A reviewer briefing can explain the choices, limitations and next step; raw evidence stays available below.', 'sections': []}
     esc = lambda value: html.escape(str(value), quote=True)
-    url = lambda path: quote(os.path.relpath(path, destination.parent), safe='/')
+    url = lambda path: quote(os.path.relpath(path, destination.parent.resolve()), safe='/')
     paragraphs = lambda values: ''.join(f'<p>{esc(value)}</p>' for value in values)
     note_key = target.name if target else job.name
-    def note(section, general=False):
-        key = note_key if general else f'{note_key}:{section}'
-        return f'<details class="feedback"><summary>Add a note about this section</summary><label>What would you like me to clarify or change?<textarea data-trial="{esc(key)}" rows="3" placeholder="Write your feedback here…"></textarea></label><span class="caption">Saved in this browser. Use Export notes to share it.</span></details>'
+    report_id = report_identity(job, trials)
     navigation = '<a href="#outcome">Outcome</a>'
     content = ''
+    section_revisions = {}
     for number, section in enumerate(briefing.get('sections', [])):
         section_id = section.get('id', f'chapter-{number}')
         navigation += f'<a href="#{section_id}">{esc(section.get("nav", section["title"]))}</a>'
         figures = ''
+        image_revisions = []
         for item in section.get('images', []):
-            source = url(job / item['path'])
+            image_path = briefing_image(job, target, item)
+            source = url(image_path)
             caption = esc(item.get('caption', 'Evidence from this trial'))
             marker = ''
             if item.get('highlight'):
                 h = item['highlight']
                 marker = f'<span class="highlight" style="left:{100*h["x"]/h["imageWidth"]}%;top:{100*h["y"]/h["imageHeight"]}%;width:{100*h["width"]/h["imageWidth"]}%;height:{100*h["height"]/h["imageHeight"]}%" aria-hidden="true"></span>'
             small = ' small-evidence' if item.get('small') else ''
-            figures += f'<figure class="{small}"><a class="zoom" href="{source}" data-caption="{caption}"><span class="image-wrap"><img loading="lazy" src="{source}" alt="{caption}">{marker}</span></a><figcaption>{caption}</figcaption></figure>'
-        if section.get('images') and all(item.get('small') for item in section['images']):
+            fingerprint = revision([file_digest(image_path), item.get('highlight')])
+            image_revisions.append(fingerprint)
+            image_note = feedback_box(
+                f'{note_key}:{section_id}:{item["id"]}', fingerprint,
+                f'{section["title"]} · {item.get("caption", item["id"])}', 'Note on this image',
+            ) if 'id' in item else ''
+            figures += f'<figure class="{small}"><a class="zoom" href="{source}" data-caption="{caption}"><span class="image-wrap"><img loading="lazy" src="{source}" alt="{caption}">{marker}</span></a><figcaption>{caption}</figcaption>{image_note}</figure>'
+        if section.get('layout') == 'comparison':
+            figures = f'<div class="screen-comparison">{figures}</div>'
+        elif section.get('images') and all(item.get('small') for item in section['images']):
             figures = f'<div class="crop-comparison">{figures}</div>'
         code = ''.join(f'<figure><figcaption>{esc(item["label"])}</figcaption><pre><code>{esc(item["text"])}</code></pre></figure>' for item in section.get('code', []))
         if code:
@@ -248,16 +326,21 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
         video = ''
         if section.get('video'):
             video = f'<figure><video controls preload="metadata"{poster} src="{url(recording)}"></video><figcaption>The original input recording.</figcaption></figure>' if recording else f'<p class="takeaway">{esc(recording_warning)}</p>'
-        content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{code}{figures}{note(section_id)}</section>'
+        section_revision = revision([section, image_revisions, file_digest(recording) if recording and section.get('video') else None])
+        section_revisions[section_id] = section_revision
+        section_note = feedback_box(f'{note_key}:{section_id}', section_revision, section['title'], 'Note on this section')
+        content += f'<section id="{section_id}"><h2>{esc(section["title"])}</h2>{paragraphs(section.get("paragraphs", []))}{video}{figures}{code}{section_note}</section>'
     has_video = any(section.get('video') for section in briefing.get('sections', []))
     start = raw.index('<!-- trial evidence -->' if has_video else '<details><summary>Original recording')
-    technical = raw[start:raw.rfind('<script>')]
-    # The old whole-trial note keys and storage prefix remain intact.
+    technical = raw[start:raw.index('<!-- end trial evidence -->')]
     navigation += '<a href="#evidence">Evidence & details</a>'
     targets_label = esc(briefing.get('targetsLabel', 'named targets authored'))
     stats = f'<div class="stats"><div><strong>{roundtrips}/{len(screens)}</strong><span>screens survived Apply</span></div><div><strong>{passed}/{len(executions)}</strong><span>independent flow runs passed</span></div><div><strong>{sum(len(s.get("elements", [])) for s in screens)}</strong><span>{targets_label}</span></div></div>'
     template = (Path(__file__).with_name('report-template.html')).read_text()
-    replacements = {'__TITLE__':esc(briefing['title']), '__LEAD__':esc(briefing['lead']), '__TAKEAWAY__':esc(briefing['takeaway']), '__NAV__':navigation, '__STATS__':stats, '__CHAPTERS__':content, '__EVIDENCE__':technical, '__OUTCOME_NOTE__':note('outcome')}
+    outcome_revision = revision([briefing['title'], briefing['lead'], briefing['takeaway'], stats])
+    report_revision = revision([outcome_revision, section_revisions, all_evaluations])
+    outcome_note = feedback_box(f'{note_key}:outcome', outcome_revision, 'Outcome', 'Note on the outcome')
+    replacements = {'__TITLE__':esc(briefing['title']), '__LEAD__':esc(briefing['lead']), '__TAKEAWAY__':esc(briefing['takeaway']), '__NAV__':navigation, '__STATS__':stats, '__CHAPTERS__':content, '__EVIDENCE__':technical, '__OUTCOME_NOTE__':outcome_note, '__REPORT_ID__':report_id, '__REPORT_REVISION__':report_revision, '__FEEDBACK_SCRIPT__':Path(__file__).with_name('report-feedback.js').read_text()}
     page = template
     # Single-pass substitution avoids interpreting marker-like text in reviewer prose.
     page = re.sub('|'.join(re.escape(key) for key in replacements), lambda m: replacements[m.group()], page)
