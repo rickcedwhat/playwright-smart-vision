@@ -16,10 +16,10 @@ export const TM_V2_BASE = '/template-manager';
 
 const TOOLS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HTML_FILE = path.join(TOOLS_DIR, 'index.html');
-const HOME = path.join(os.homedir(), '.smart-vision');
-const SETTINGS_FILE = path.join(HOME, 'tm.json');
-const CHARSETS_FILE = path.join(HOME, 'charsets.json');
-const DEFAULTS_FILE = path.join(HOME, 'defaults.json');
+const SETTINGS_DIR = path.resolve(expandHomeDir(process.env.SMART_VISION_HOME) || path.join(os.homedir(), '.smart-vision'));
+const SETTINGS_FILE = path.join(SETTINGS_DIR, 'tm.json');
+const CHARSETS_FILE = path.join(SETTINGS_DIR, 'charsets.json');
+const DEFAULTS_FILE = path.join(SETTINGS_DIR, 'defaults.json');
 
 function expandHomeDir(raw) {
   const value = String(raw ?? '').trim();
@@ -35,7 +35,7 @@ function expandHomeDir(raw) {
 function resolveScreensRoot() {
   const fromEnv = expandHomeDir(process.env.SMART_VISION_SCREENS);
   if (fromEnv) return path.resolve(fromEnv);
-  return path.join(HOME, 'screens');
+  return path.join(SETTINGS_DIR, 'screens');
 }
 
 const CACHE_DIR = resolveScreensRoot();
@@ -62,7 +62,7 @@ function readSettings() {
 }
 
 function writeSettings(next) {
-  fs.mkdirSync(HOME, { recursive: true });
+  fs.mkdirSync(SETTINGS_DIR, { recursive: true });
   fs.writeFileSync(SETTINGS_FILE, `${JSON.stringify(next, null, 2)}\n`);
 }
 
@@ -253,12 +253,13 @@ function stripTmV2Base(url) {
   return new URL(`${url.pathname.slice(TM_V2_BASE.length)}${url.search}`, url.origin);
 }
 
-async function handleInternal(req, res, url) {
+async function handleInternal(req, res, url, standalone) {
   const name = url.searchParams.get('name') || '';
 
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(fs.readFileSync(HTML_FILE));
+    const html = fs.readFileSync(HTML_FILE, 'utf8');
+    res.end(standalone ? html.replace('data-launch-mode="hub"', 'data-launch-mode="standalone"') : html);
     return;
   }
 
@@ -397,7 +398,7 @@ async function handleInternal(req, res, url) {
         return;
       }
     }
-    fs.mkdirSync(HOME, { recursive: true });
+    fs.mkdirSync(SETTINGS_DIR, { recursive: true });
     fs.writeFileSync(CHARSETS_FILE, `${JSON.stringify(incoming, null, 2)}\n`);
     try {
       writeScreenCatalog(undefined, incoming, readDefaults());
@@ -420,7 +421,7 @@ async function handleInternal(req, res, url) {
       send(res, 400, { error: 'defaults must be a plain object' });
       return;
     }
-    fs.mkdirSync(HOME, { recursive: true });
+    fs.mkdirSync(SETTINGS_DIR, { recursive: true });
     fs.writeFileSync(DEFAULTS_FILE, `${JSON.stringify(incoming, null, 2)}\n`);
     try {
       writeScreenCatalog(undefined, undefined, incoming);
@@ -811,6 +812,10 @@ async function handleInternal(req, res, url) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/restart') {
+    if (standalone) {
+      send(res, 409, { error: 'Restart from the terminal: stop smart-vision with Ctrl+C and run it again.' });
+      return;
+    }
     send(res, 200, { ok: true });
     setTimeout(() => {
       const child = spawn(process.execPath, process.argv.slice(1), {
@@ -832,14 +837,14 @@ export function initTmV2() {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
   if (!fs.existsSync(SETTINGS_FILE)) writeSettings({});
-  ensureConfigured().catch((err) => console.error(err));
+  return ensureConfigured();
 }
 
 /** Returns true when the request was handled. */
-export async function handleTmV2Request(req, res, url) {
+export async function handleTmV2Request(req, res, url, { standalone = false } = {}) {
   if (!matchesTmV2(url)) return false;
   try {
-    await handleInternal(req, res, stripTmV2Base(url));
+    await handleInternal(req, res, stripTmV2Base(url), standalone);
   } catch (err) {
     const msg = String(err instanceof Error ? err.message : err);
     console.error('[tm]', msg);
@@ -848,10 +853,11 @@ export async function handleTmV2Request(req, res, url) {
   return true;
 }
 
-export function tmV2StartupLines(port) {
+export function tmV2StartupLines(port, host = 'localhost') {
   return [
-    `Template Manager: http://localhost:${port}${TM_V2_BASE}`,
+    `Template Manager: http://${host}:${port}${TM_V2_BASE}`,
     `Local screens: ${CACHE_DIR}`,
     `Recordings: ${RECORDINGS_DIR}`,
+    `Settings: ${SETTINGS_FILE}`,
   ];
 }
