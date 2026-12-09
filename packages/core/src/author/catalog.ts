@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { getGlobalConfig } from '../configure.js';
 import { storageRoot } from './storage.js';
 
 export function screenCatalogKey(s: string): string {
@@ -12,7 +13,8 @@ export function screenCatalogKey(s: string): string {
 }
 
 function readCharsets(): Record<string, unknown> {
-  const charsetFile = path.join(path.dirname(storageRoot()), 'charsets.json');
+  const charsetFile = getGlobalConfig().storage?.catalogCharsetsFile
+    ?? path.join(path.dirname(storageRoot()), 'charsets.json');
   if (!fs.existsSync(charsetFile)) return {};
   try {
     const parsed = JSON.parse(fs.readFileSync(charsetFile, 'utf8')) as unknown;

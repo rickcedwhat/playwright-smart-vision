@@ -175,7 +175,7 @@ document.addEventListener('keydown', event => {
   activateWorkspaceElement(rows[next].dataset.element, true);
 }, true);
 // Guard image/tree/menu navigation too, so pointer selection cannot silently erase edits.
-for (const target of [$('stage'), treeEl, $('viewButtons'), $('reloadScreen'), $('popParts'), $('detect'), $('toolDraw'), $('toolErase'), $('resetOne'), $('resetAll'), $('popIdentifyVariants')]) {
+for (const target of [$('stage'), treeEl, $('viewButtons'), $('reloadScreen'), $('applyScreenChanges'), $('popParts'), $('detect'), $('toolDraw'), $('toolErase'), $('resetOne'), $('resetAll'), $('popIdentifyVariants')]) {
   target.addEventListener('click', event => {
     if (!workspaceDirty) return;
     if (!canLeaveSelection()) { event.preventDefault(); event.stopImmediatePropagation(); }

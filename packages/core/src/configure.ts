@@ -6,6 +6,8 @@ import type { ElementConfig, FieldPart } from './types.js';
 
 interface StorageConfig {
   root: string;
+  /** Charset presets for generated catalogs. Defaults to charsets.json beside the storage root. */
+  catalogCharsetsFile?: string;
 }
 
 interface GlobalConfig {
