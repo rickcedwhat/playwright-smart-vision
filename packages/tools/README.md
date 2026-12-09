@@ -47,8 +47,10 @@ repository for the development hub and sample workspace.
 1. Launch against the screen library you want to edit. Use an empty directory
    if you want to try the tool without touching existing assets.
 2. Use **Capture / import** to add a PNG, or select a saved screen in the sidebar.
-3. Run **Detect boxes** to inspect the screenshot. Use the first-pass workflow
-   and Apply to produce reviewable templates, then inspect them in the workspace.
+3. Run **Detect boxes** to inspect the screenshot and use the first-pass workflow
+   to name your targets. Reload to preview saved changes. Choose **Apply screen
+   changes** to regenerate the templates. Opening a screen link leaves its
+   existing templates in place.
 4. Point your test project's Smart Vision storage configuration at the same
    screens directory.
 

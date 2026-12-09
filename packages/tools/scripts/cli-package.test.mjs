@@ -85,9 +85,24 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
     assert.throws(() => execFileSync(command, [...entryArgs, '--port', '65536'], { ...options, stdio: 'pipe' }),
       error => error.status === 1 && /Port must be an integer/.test(error.stderr));
 
+    const launchArgs = [...entryArgs, '--dir', './project screens', '--port', '0'];
+    const selected = path.join(cwd, 'project screens');
+    const catalog = path.join(selected, 'generated.ts');
+    const defaultsPath = '/api/defaults';
+    const preset = { warehouseSku: { only: ['A-Z', '0-9'] } };
+    await fs.mkdir(env.SMART_VISION_HOME);
+    await fs.writeFile(path.join(env.SMART_VISION_HOME, 'charsets.json'), JSON.stringify(preset));
+    await fs.writeFile(path.join(cwd, 'charsets.json'), JSON.stringify({ wrongDirectory: { only: ['a-z'] } }));
+
+    async function assertCatalog() {
+      const source = await fs.readFile(catalog, 'utf8');
+      assert.match(source, /warehouseSku/);
+      assert.doesNotMatch(source, /wrongDirectory/);
+    }
+
     await t.test('opens the workspace from the installed bin', async inner => {
-      const { url, output } = await start(command, [...entryArgs, '--dir', './project screens', '--port', '0'], options, inner);
-      const selected = path.join(cwd, 'project screens');
+      const { url, output } = await start(command, launchArgs, options, inner);
+      await assertCatalog();
       assert.match(output, /Press Ctrl\+C/);
       assert(output.includes('Local screens: ' + selected));
       assert(output.includes('Settings: ' + path.join(env.SMART_VISION_HOME, 'tm.json')));
@@ -132,6 +147,38 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
       assert.equal((await fetch(url + '/api/restart', { method: 'POST' })).status, 409);
       assert.throws(() => execFileSync(command, [...entryArgs, '--port', new URL(url).port], { ...options, stdio: 'pipe' }),
         error => error.status === 1 && /already in use/.test(error.stderr));
+
+      const setDefaults = await fetch(url + defaultsPath, {
+        method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ defaults: { charset: 'warehouseSku' } }),
+      });
+      assert.equal(setDefaults.status, 200);
+      await assertCatalog();
+
+      const name = 'customer-information';
+      const screenQuery = '?name=' + name;
+      const sample = path.join(selected, name);
+      await fs.cp(path.resolve(tools, '../demo-tests/screens', name), sample, { recursive: true });
+      const index = path.join(sample, 'index.json');
+      await fs.utimes(index, new Date(0), new Date(0));
+      const before = await fs.stat(index);
+      // The deep link's local document requests this endpoint on startup.
+      const inspection = await fetch(url + '/api/screen' + screenQuery).then(response => response.json());
+      assert.equal(inspection.applied, false);
+      assert.equal(inspection.pendingApply, true);
+      assert.equal((await fs.stat(index)).mtimeMs, before.mtimeMs);
+      const apply = await fetch(url + '/api/apply' + screenQuery, { method: 'POST', headers: { Origin: origin } });
+      assert.equal(apply.status, 200, await apply.text());
+      assert((await fs.stat(index)).mtimeMs > before.mtimeMs);
+      const after = await fetch(url + '/api/screen' + screenQuery).then(response => response.json());
+      assert.equal(after.pendingApply, false);
+      await assertCatalog();
+    });
+    await t.test('preserves the configured charset after a fresh launch', async inner => {
+      const { url } = await start(command, launchArgs, options, inner);
+      await assertCatalog();
+      const { charsets } = await fetch(url + '/api/charsets').then(response => response.json());
+      assert.deepEqual(charsets, preset);
     });
   } finally {
     await fs.rm(root, { recursive: true, force: true });

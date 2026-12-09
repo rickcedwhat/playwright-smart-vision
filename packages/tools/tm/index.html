@@ -512,7 +512,7 @@
   <button type="button" id="resetMenuBtn" hidden aria-hidden="true"></button>
   <div id="resetMenu" hidden></div>
 </header>
-<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
+<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"><button id="applyScreenChanges" class="primary standalone-only" type="button" hidden>Apply screen changes</button></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
 <div id="toast" role="alert"></div>
 <div id="treeMenu" hidden>
   <button type="button" data-act="identify">Identify variants</button>
@@ -1647,6 +1647,7 @@ let screenStateValid = false;
 async function loadScreen(name, opts = {}) {
   if (!name) return;
   const generation = ++screenLoadGeneration;
+  document.getElementById('applyScreenChanges').hidden = true;
   screenStateValid = false;
   draw = null;
   stage.classList.remove('drawing');
@@ -1678,6 +1679,7 @@ async function loadScreen(name, opts = {}) {
     authoringValidation: data.authoringValidation || null,
   };
   screenStateValid = true;
+  document.getElementById('applyScreenChanges').hidden = !data.pendingApply;
   for (const el of state.elements) {
     for (const id of el.boxIds || []) state.names[id] = el.name;
   }
@@ -1689,6 +1691,7 @@ async function loadScreen(name, opts = {}) {
   if (data.authoringValidation && !data.authoringValidation.valid && data.authoringValidation.errors.length) setStatus('Authoring incomplete: ' + data.authoringValidation.errors.join(' '), true);
   else if (!data.hasBlank) setStatus(name + ' has no local blank.png', true);
   else if (data.applied) setStatus((opts.status || name) + ' — applied first-pass.json');
+  else if (data.pendingApply) setStatus('Saved authoring changes are ready. Use Apply screen changes to update templates.');
   else setStatus(opts.status || name);
   updateMeta();
   if (!opts.skipImage) renderImage();
@@ -2923,6 +2926,21 @@ document.getElementById('reloadScreen').onclick = async () => {
     if (!name) throw new Error('select a screen first');
     await loadScreen(name);
   } catch (err) { setStatus(err.message, true); }
+};
+document.getElementById('applyScreenChanges').onclick = async event => {
+  const name = currentScreen();
+  if (!screenStateValid || !name) return;
+  const generation = screenLoadGeneration;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await api('/api/apply?name=' + encodeURIComponent(name), { method: 'POST' });
+    if (generation === screenLoadGeneration) await loadScreen(name, { status: name + ' — applied first-pass.json' });
+  } catch (err) {
+    if (generation === screenLoadGeneration) setStatus(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
 };
 document.getElementById('copyRevise').onclick = async () => {
   try {

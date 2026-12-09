@@ -192,7 +192,7 @@ let _configured = false;
 async function ensureConfigured() {
   if (_configured) return;
   fs.mkdirSync(CACHE_DIR, { recursive: true });
-  await configure({ storage: { root: CACHE_DIR } });
+  await configure({ storage: { root: CACHE_DIR, catalogCharsetsFile: CHARSETS_FILE } });
   writeScreenCatalog(undefined, undefined, readDefaults());
   _configured = true;
 }
@@ -207,16 +207,12 @@ function resetScreenDir(name) {
   return true;
 }
 
-function applyIfFirstPassNewer(name) {
+function hasNewerFirstPass(name) {
   const dir = screenDir(name);
   const firstPassPath = path.join(dir, 'first-pass.json');
   const indexPath = path.join(dir, 'index.json');
-  if (!fs.existsSync(firstPassPath)) return false;
-  if (fs.existsSync(indexPath) && fs.statSync(indexPath).mtimeMs >= fs.statSync(firstPassPath).mtimeMs) {
-    return false;
-  }
-  applyScreen(assertScreenName(name), undefined, { catalogDefaults: readDefaults() });
-  return true;
+  return fs.existsSync(firstPassPath) && (!fs.existsSync(indexPath)
+    || fs.statSync(firstPassPath).mtimeMs > fs.statSync(indexPath).mtimeMs);
 }
 
 function send(res, status, body, type = 'application/json') {
@@ -452,7 +448,9 @@ async function handleInternal(req, res, url, standalone) {
     const authoringValidation = fs.existsSync(path.join(dir, 'first-pass.json'))
       ? validateScreenAuthoring(assertScreenName(name))
       : { valid: false, errors: [], warnings: [], elements: [], status: 'not-authored' };
-    const applied = authoringValidation.valid && applyIfFirstPassNewer(assertScreenName(name));
+    const newerFirstPass = authoringValidation.valid && hasNewerFirstPass(name);
+    const applied = newerFirstPass && !standalone;
+    if (applied) applyScreen(name, undefined, { catalogDefaults: readDefaults() });
     const indexPath = path.join(dir, 'index.json');
     const boxesPath = path.join(dir, 'boxes.json');
     const firstPassPath = path.join(dir, 'first-pass.json');
@@ -492,6 +490,7 @@ async function handleInternal(req, res, url, standalone) {
       hasBlank: fs.existsSync(path.join(dir, 'blank.png')),
       hasAnnotated: fs.existsSync(path.join(dir, 'boxes-annotated.png')),
       applied,
+      pendingApply: standalone && newerFirstPass,
     });
     return;
   }
