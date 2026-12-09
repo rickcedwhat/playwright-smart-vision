@@ -7,6 +7,7 @@ import os
 import math
 import re
 import hashlib
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -14,6 +15,37 @@ from urllib.parse import quote
 
 def revision(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def report_identity(job, trials):
+    """Keep notes tied to the job even while its trial results are changing."""
+    identity_path = job / '.review-report-id'
+    try:
+        return read_report_identity(identity_path)
+    except FileNotFoundError:
+        pass
+
+    job_result = job / 'result.json'
+    job_id = json.loads(job_result.read_text()).get('id') if job_result.exists() else None
+    trial_ids = [json.loads((p/'result.json').read_text()).get('id') for p in trials if (p/'result.json').exists()]
+    report_id = revision(job_id or (sorted(set(identity for identity in trial_ids if identity)) or str(job.resolve())))
+
+    # Publish a complete ID without overwriting one created by another renderer.
+    with tempfile.NamedTemporaryFile(mode='w', dir=job) as candidate:
+        candidate.write(report_id + '\n')
+        candidate.flush()
+        try:
+            os.link(candidate.name, identity_path)
+        except FileExistsError:
+            return read_report_identity(identity_path)
+    return report_id
+
+
+def read_report_identity(path):
+    report_id = path.read_text().strip()
+    if not re.fullmatch(r'[a-f0-9]{64}', report_id):
+        raise ValueError(f'Invalid review report ID in {path}.')
+    return report_id
 
 
 def file_digest(path):
@@ -258,10 +290,7 @@ def render(job: Path, destination: Path, briefing_path: Path | None = None):
     url = lambda path: quote(os.path.relpath(path, destination.parent.resolve()), safe='/')
     paragraphs = lambda values: ''.join(f'<p>{esc(value)}</p>' for value in values)
     note_key = target.name if target else job.name
-    job_result = job / 'result.json'
-    job_id = json.loads(job_result.read_text()).get('id') if job_result.exists() else None
-    trial_ids = [json.loads((p/'result.json').read_text()).get('id') for p in trials if (p/'result.json').exists()]
-    report_id = revision(job_id or (sorted(set(identity for identity in trial_ids if identity)) or str(job.resolve())))
+    report_id = report_identity(job, trials)
     navigation = '<a href="#outcome">Outcome</a>'
     content = ''
     section_revisions = {}

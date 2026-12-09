@@ -11,7 +11,7 @@
     anchor: editor.dataset.trial, revision: editor.dataset.revision,
   })));
   const notes = new Map();
-  let hasUnsavedDraft = false;
+  const dirty = new Set();
 
   function load(payload) {
     if (payload?.schemaVersion !== 2 || payload.reportId !== reportId || !Array.isArray(payload.notes)) {
@@ -19,7 +19,7 @@
     }
     const incoming = new Map();
     for (const note of payload.notes) {
-      if (typeof note?.anchor !== 'string' || !note.anchor ||
+      if (typeof note?.anchor !== 'string' || !note.anchor.trim() ||
           typeof note.revision !== 'string' || !/^(?:[a-f0-9]{64}|legacy)$/.test(note.revision) ||
           typeof note.label !== 'string' || typeof note.text !== 'string' || !note.text.trim()) {
         throw new Error('The notes file contains an invalid note.');
@@ -40,6 +40,7 @@
     const historical = new Map();
     for (const [anchor, text] of Object.entries(values)) {
       if (typeof text !== 'string' || !text.trim()) continue;
+      if (!anchor.trim()) throw new Error('The old notes file contains an empty anchor.');
       const note = { anchor, revision: 'legacy', label: anchor, text };
       historical.set(keyOf(note), note);
     }
@@ -54,26 +55,28 @@
   }
 
   function syncSaved() {
-    if (hasUnsavedDraft) return;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (!saved) return;
-      const stored = load(JSON.parse(saved));
-      notes.clear();
-      for (const [key, note] of stored) notes.set(key, note);
-    } catch {
-      // Keep in-memory drafts when durable storage is unavailable.
+    const saved = localStorage.getItem(storageKey);
+    const stored = saved ? load(JSON.parse(saved)) : new Map();
+    for (const key of notes.keys()) {
+      if (!dirty.has(key)) notes.delete(key);
     }
+    for (const [key, note] of stored) {
+      if (!dirty.has(key)) notes.set(key, note);
+    }
+  }
+
+  function saveWarning() {
+    status.textContent = 'Could not save notes in this browser. Export your notes before leaving.';
   }
 
   function persist() {
     try {
+      syncSaved();
       localStorage.setItem(storageKey, JSON.stringify(payload()));
-      hasUnsavedDraft = false;
+      dirty.clear();
       status.textContent = 'Saved in this browser.';
     } catch {
-      hasUnsavedDraft = true;
-      status.textContent = 'Could not save notes in this browser. Export your notes before leaving.';
+      saveWarning();
     }
   }
 
@@ -93,19 +96,15 @@
   }
 
   try {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      for (const [key, note] of load(JSON.parse(saved))) notes.set(key, note);
-    }
+    syncSaved();
     // Older notes lack a fingerprint. Preserve them for review without guessing a revision.
     const oldNotes = JSON.parse(localStorage.getItem(legacyKey) || '{}');
-    let migrated = false;
     for (const [key, note] of legacyNotes(oldNotes)) {
       if (notes.has(key)) continue;
       notes.set(key, note);
-      migrated = true;
+      dirty.add(key);
     }
-    if (migrated) persist();
+    if (dirty.size) persist();
   } catch {
     status.textContent = 'Saved notes could not be read. Export new notes before leaving.';
   }
@@ -113,7 +112,8 @@
   function refreshEditors() {
     for (const editor of editors) {
       const key = keyOf({ anchor: editor.dataset.trial, revision: editor.dataset.revision });
-      editor.value = notes.get(key)?.text ?? '';
+      const text = notes.get(key)?.text ?? '';
+      if (editor.value !== text) editor.value = text;
       if (editor.value) editor.closest('details').open = true;
     }
     showArchive();
@@ -121,7 +121,6 @@
 
   for (const editor of editors) {
     editor.addEventListener('input', () => {
-      syncSaved();
       const note = {
         anchor: editor.dataset.trial, revision: editor.dataset.revision,
         label: editor.dataset.label, text: editor.value,
@@ -129,18 +128,27 @@
       const key = keyOf(note);
       if (note.text.trim()) notes.set(key, note);
       else notes.delete(key);
+      dirty.add(key);
       persist();
     });
   }
   refreshEditors();
   window.addEventListener('storage', event => {
-    if (event.key !== storageKey || hasUnsavedDraft) return;
-    syncSaved();
-    refreshEditors();
+    if (event.key !== storageKey) return;
+    try {
+      syncSaved();
+      refreshEditors();
+    } catch {
+      saveWarning();
+    }
   });
 
   document.getElementById('export').addEventListener('click', () => {
-    syncSaved();
+    try {
+      syncSaved();
+    } catch {
+      saveWarning();
+    }
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload(), null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -166,7 +174,10 @@
           throw new Error('Import contains a different note for the same evidence. Existing notes were kept.');
         }
       }
-      for (const [key, note] of incoming) notes.set(key, note);
+      for (const [key, note] of incoming) {
+        notes.set(key, note);
+        dirty.add(key);
+      }
       refreshEditors();
       persist();
     } catch (error) {

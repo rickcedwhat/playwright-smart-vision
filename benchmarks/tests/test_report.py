@@ -280,4 +280,32 @@ class ReportTests(unittest.TestCase):
             self.assertIn('src="trial/inside/evidence.png"', output)
             self.assertNotIn('src="trial/evidence.png"', output)
 
+    def test_report_id_survives_job_completion_and_trial_changes(self):
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'
+            job.mkdir()
+            trial = job / 'trial'
+            trial.mkdir()
+
+            def rendered_id(folder):
+                page = report.render(folder, folder / 'review.html').read_text()
+                return re.search(r'data-report-id="([a-f0-9]+)"', page).group(1)
+
+            initial = rendered_id(job)
+            (trial / 'result.json').write_text('{"id":"trial-one"}')
+            self.assertEqual(initial, rendered_id(job))
+            (job / 'result.json').write_text('{"id":"completed-job"}')
+            extra = job / 'extra'
+            extra.mkdir()
+            (extra / 'result.json').write_text('{"id":"trial-two"}')
+            self.assertEqual(initial, rendered_id(job))
+            (trial / 'result.json').unlink()
+            trial.rmdir()
+            self.assertEqual(initial, rendered_id(job))
+            moved = Path(tmp) / 'moved'
+            job.rename(moved)
+            self.assertEqual(initial, rendered_id(moved))
+
 if __name__ == '__main__': unittest.main()
