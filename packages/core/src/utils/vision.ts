@@ -95,24 +95,18 @@ export class VisionUtil {
     const result = new cv.Mat();
     const mask = new cv.Mat();
     
-    cv.matchTemplate(source, template, result, method, mask);
-    
-    const minMax = cv.minMaxLoc(result);
-    const matchLoc = minMax.maxLoc;
-    
-    result.delete();
-    mask.delete();
-    
-    return {
-      location: { x: matchLoc.x, y: matchLoc.y },
-      confidence: minMax.maxVal,
-      rect: {
-        x: matchLoc.x,
-        y: matchLoc.y,
-        width: template.cols,
-        height: template.rows,
-      },
-    };
+    try {
+      cv.matchTemplate(source, template, result, method, mask);
+      const { maxLoc, maxVal } = cv.minMaxLoc(result);
+      return {
+        location: { x: maxLoc.x, y: maxLoc.y },
+        confidence: maxVal,
+        rect: { x: maxLoc.x, y: maxLoc.y, width: template.cols, height: template.rows },
+      };
+    } finally {
+      result.delete();
+      mask.delete();
+    }
   }
 
   /**
@@ -438,6 +432,16 @@ export class VisionUtil {
    * Convert a cv.Mat to a PNG buffer
    */
   matToBuffer(mat: any): Buffer {
+    // An ROI can retain the parent image's stride even after clone().
+    if (!mat.isContinuous()) {
+      const contiguous = new cv.Mat();
+      try {
+        mat.copyTo(contiguous);
+        return this.matToBuffer(contiguous);
+      } finally {
+        contiguous.delete();
+      }
+    }
     const width = mat.cols;
     const height = mat.rows;
     const png = new PNG({ width, height });

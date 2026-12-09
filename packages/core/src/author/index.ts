@@ -28,3 +28,6 @@ export type { LibraryInspection, LibraryScreen, LibraryElement, LibraryAppearanc
 
 export { compareScreen } from './compare.js';
 export type { ScreenVisualComparison, ScreenComparisonTarget } from './compare.js';
+
+export { validateRead } from './validate-read.js';
+export type { ValidateReadOptions, ReadValidation, FieldReadEvidence } from './validate-read.js';
