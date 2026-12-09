@@ -177,6 +177,13 @@ describe('retryAssertion — live screen, times out', () => {
 // ---------------------------------------------------------------------------
 
 describe('toHaveText', () => {
+  it('ignores case only when requested', async () => {
+    const el = makeElement({ value: 'STATE: CA' });
+    await expect(el.toHaveText('ca')).rejects.toThrow(/does not have text/);
+    await expect(el.toHaveText('ca', { caseInsensitive: true })).resolves.toBeUndefined();
+    await expect(el.toHaveText('ny', { caseInsensitive: true })).rejects.toThrow(/does not have text/);
+  });
+
   it('passes when actual contains expected substring', async () => {
     const el = makeElement({ value: 'HELLO WORLD' });
     await expect(el.toHaveText('HELLO')).resolves.toBeUndefined();
@@ -201,6 +208,13 @@ describe('toHaveText', () => {
 });
 
 describe('toHaveValue', () => {
+  it('ignores case only when requested', async () => {
+    const el = makeElement({ value: 'CA' });
+    await expect(el.toHaveValue('ca')).rejects.toThrow(/does not have value/);
+    await expect(el.toHaveValue('ca', { caseInsensitive: true })).resolves.toBeUndefined();
+    await expect(el.toHaveValue('c', { caseInsensitive: true })).rejects.toThrow(/does not have value/);
+  });
+
   it('passes on exact match', async () => {
     const el = makeElement({ value: '760 543 2987' });
     await expect(el.toHaveValue('760 543 2987')).resolves.toBeUndefined();
