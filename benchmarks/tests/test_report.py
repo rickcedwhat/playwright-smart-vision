@@ -131,7 +131,7 @@ class ReportTests(unittest.TestCase):
             job=Path(tmp)/'job';trial=job/'trial';trial.mkdir(parents=True)
             (trial/'result.json').write_text(json.dumps({'id':'real-trial'}))
             outside=job/'outside.png';outside.write_bytes(b'not read as an image')
-            for section in [{'id':'lightbox','title':'Bad'}, {'id':'good','title':'Bad','images':[{'path':'outside.png'}]}]:
+            for section in [{'id':'notes-file','title':'Bad'}, {'id':'lightbox','title':'Bad'}, {'id':'good','title':'Bad','images':[{'path':'outside.png'}]}]:
                 brief=job/'briefing.json';brief.write_text(json.dumps({'trialId':'real-trial','sections':[section]}))
                 with self.assertRaises(ValueError): report.render(job,job/'review.html')
 
@@ -214,5 +214,70 @@ class ReportTests(unittest.TestCase):
             chosen,warning=report.recording_for_job(job)
             self.assertEqual(chosen,saved);self.assertFalse(warning)
             self.assertEqual(old.read_bytes(),b'wrong prior copy')
+
+    def test_image_notes_follow_evidence_across_regeneration(self):
+        import re
+
+        def image_keys(output):
+            return dict(re.findall(r'data-trial="(trial:stock:[^"]+)" data-revision="([a-f0-9]+)"', output))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'
+            trial = job / 'trial'
+            trial.mkdir(parents=True)
+            (job / 'result.json').write_text('{"id":"job-id"}')
+            (trial / 'result.json').write_text('{"id":"trial-id"}')
+            (trial / 'before.png').write_bytes(b'before')
+            (trial / 'after.png').write_bytes(b'after')
+            before = {'id': 'before', 'path': 'trial/before.png'}
+            after = {'id': 'after', 'path': 'trial/after.png'}
+            section = {'id': 'stock', 'title': 'Stock', 'layout': 'comparison', 'images': [before, after]}
+            briefing = {'trialId': 'trial-id', 'title': 'Report', 'lead': '', 'takeaway': '', 'sections': [section]}
+            briefing_path = job / 'briefing.json'
+
+            def regenerate(destination=job / 'review.html'):
+                briefing_path.write_text(json.dumps(briefing))
+                return report.render(job, destination).read_text()
+
+            initial = regenerate()
+            original = image_keys(initial)
+            self.assertEqual(set(original), {'trial:stock:before', 'trial:stock:after'})
+            self.assertIn('class="screen-comparison"', initial)
+            section['images'].reverse()
+            reordered = regenerate(job / 'regenerated.html')
+            self.assertEqual(original, image_keys(reordered))
+            self.assertEqual(re.search(r'data-report-id="([^"]+)"', initial).group(1),
+                             re.search(r'data-report-id="([^"]+)"', reordered).group(1))
+
+            (trial / 'after.png').write_bytes(b'different pixels')
+            updated = image_keys(regenerate())
+            self.assertEqual(original['trial:stock:before'], updated['trial:stock:before'])
+            self.assertNotEqual(original['trial:stock:after'], updated['trial:stock:after'])
+            after['highlight'] = {'x': 0, 'y': 0, 'width': 1, 'height': 1, 'imageWidth': 2, 'imageHeight': 2}
+            highlighted = image_keys(regenerate())
+            self.assertNotEqual(updated['trial:stock:after'], highlighted['trial:stock:after'])
+            before['id'] = 'after'
+            with self.assertRaisesRegex(ValueError, 'image IDs must be unique'):
+                regenerate()
+
+    def test_briefing_renders_the_same_resolved_image_used_for_its_revision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp) / 'job'
+            trial = job / 'trial'
+            (trial / 'inside/sub').mkdir(parents=True)
+            (trial / 'result.json').write_text('{"id":"trial-id"}')
+            (trial / 'inside/evidence.png').write_bytes(b'valid evidence')
+            (trial / 'alias').symlink_to('inside/sub', target_is_directory=True)
+            outside = Path(tmp) / 'outside.png'
+            outside.write_bytes(b'outside the job')
+            (trial / 'evidence.png').symlink_to(outside)
+            briefing = {'trialId': 'trial-id', 'title': 'Report', 'lead': '', 'takeaway': '',
+                        'sections': [{'id': 'image', 'title': 'Image', 'images': [
+                            {'id': 'capture', 'path': 'trial/alias/../evidence.png'},
+                        ]}]}
+            (job / 'briefing.json').write_text(json.dumps(briefing))
+            output = report.render(job, job / 'review.html').read_text()
+            self.assertIn('src="trial/inside/evidence.png"', output)
+            self.assertNotIn('src="trial/evidence.png"', output)
 
 if __name__ == '__main__': unittest.main()
