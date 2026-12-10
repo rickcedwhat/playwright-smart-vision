@@ -25,7 +25,6 @@ export default defineConfig({
   },
   projects: [{
     name: 'chromium',
-    // The desktop device descriptor's screen setting conflicts with PSV's screen fixture.
     use: { browserName: 'chromium', deviceScaleFactor: 1 },
   }],
 });

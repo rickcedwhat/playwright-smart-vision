@@ -72,7 +72,7 @@ try {
     assert(files.has(file), `Missing from package: ${file}`);
   }
   fs.mkdirSync(path.join(work,'.git'));
-  const manifest={private:true,type:'module',dependencies:{[pkg]:`file:./${packed.filename}`,'@playwright/test':'1.63.0','@tanstack/intent':'0.5.7',typescript:'5.8.3'},intent:{skills:names.map(name=>`${pkg}#${name}`)}};
+  const manifest={private:true,type:'module',dependencies:{[pkg]:`file:./${packed.filename}`,'@playwright/test':'1.65.2','@tanstack/intent':'0.5.7',typescript:'5.8.3'},intent:{skills:names.map(name=>`${pkg}#${name}`)}};
   fs.writeFileSync(path.join(work,'package.json'),JSON.stringify(manifest,null,2));
   run('npm',['install','--ignore-scripts','--no-audit','--no-fund']);
   const installed=path.join(work,'node_modules',...pkg.split('/'));
@@ -88,8 +88,10 @@ try {
     const skill = fs.readFileSync(path.join(installed, 'skills', name, 'SKILL.md'), 'utf8');
     assert.equal(skill.match(/^  library_version: "([^"]+)"$/m)?.[1], expectedVersion, `Version stamp for ${name}`);
   }
-  fs.writeFileSync(path.join(work,'consumer.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';\nconst test = createFixture();\ntest.use({ storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, screen }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); await form.below('header').leftOf('details').getAllByText('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement];\n`);
-  run(path.join(work,'node_modules/.bin/tsc'),['--noEmit','--strict','--exactOptionalPropertyTypes','--skipLibCheck','--target','ES2022','--module','NodeNext','consumer.ts']);
+  fs.writeFileSync(path.join(work,'consumer.spec.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';\nconst test = createFixture();\ntest.use({ screen: { width: 1200, height: 800 }, storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, vision }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=vision.screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); await form.below('header').leftOf('details').getAllByText('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement];\n`);
+  run(path.join(work,'node_modules/.bin/tsc'),['--noEmit','--strict','--exactOptionalPropertyTypes','--skipLibCheck','--target','ES2022','--module','NodeNext','consumer.spec.ts']);
+  const collected = run(path.join(work, 'node_modules/.bin/playwright'), ['test', '--list', 'consumer.spec.ts']);
+  assert.match(collected, /typed fixtures/);
   fs.mkdirSync(path.join(work, 'screens'));
   fs.writeFileSync(path.join(work, 'smoke.mjs'), `import assert from 'node:assert/strict';
 import { ScreenResult } from '${pkg}';
@@ -117,5 +119,5 @@ assert.deepEqual(await inspectLibrary({ storageRoot: './screens' }), { screens: 
   const releaseCopy=path.join(work,'release-package');fs.cpSync(installed,releaseCopy,{recursive:true});
   run(intent,['maintainer','validate',path.join(releaseCopy,'skills'),'--set-version','99.0.0'],{cwd:releaseCopy});
   const stamped=JSON.parse(run(intent,['maintainer','stale',releaseCopy,'--json'],{cwd:releaseCopy}));assert(stamped.every(item=>!item.versionDrift));
-  console.log(JSON.stringify({packageVersion:originalVersion,skills:names,tarballBytes:packed.size,strictConsumerTypes:'passed',runtimeExports:'passed',installedDiscovery:'passed',installerPreservesInstructions:'passed',installerIdempotent:'passed',allowlistDenies:'passed',versionDriftAndStamp:'passed'}));
+  console.log(JSON.stringify({packageVersion:originalVersion,skills:names,tarballBytes:packed.size,strictConsumerTypes:'passed',fixtureCollection:'passed',runtimeExports:'passed',installedDiscovery:'passed',installerPreservesInstructions:'passed',installerIdempotent:'passed',allowlistDenies:'passed',versionDriftAndStamp:'passed'}));
 } finally {fs.rmSync(work,{recursive:true,force:true});}

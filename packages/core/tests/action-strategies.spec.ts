@@ -30,20 +30,20 @@ async function html(page:Page,root:string):Promise<ScreenConfig> {
   return {name:'native',blankScreenPath:blank,elementConfigs:[{name:'month',type:ElementType.FIELD,templatePath:template,ocrSource:'live',ocrRect:{x:14,y:65,width:100,height:28}}]};
 }
 
-test('fixture replacement, per-call override and simultaneous native/canvas pages retain their own actions',async({page,context,screen},info)=>{
+test('fixture replacement, per-call override and simultaneous native/canvas pages retain their own actions',async({page,context,vision},info)=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-actions-'));
   const second=await context.newPage();const extractor=await createOcrExtractor();
   try {
     const canvasConfig=await canvas(page,root,'03','canvas');
     const nativeConfig=await html(second,root);
     const native=bindOcrScreen(second,nativeConfig,extractor,info.outputPath('native-shots'),{actions:presets.webview.strategies.actions});
-    const field=screen(canvasConfig,{actions:{fill:undefined}}).element('month');
+    const field=vision.screen(canvasConfig,{actions:{fill:undefined}}).element('month');
     await Promise.all([field.fill('04'),native.element('month').fill('08')]);
     await Promise.all([field.toHaveValue('04'),native.element('month').toHaveValue('08')]);
     await field.fill('09',{strategy:Strategies.Fill.clearAndType()});await field.toHaveValue('00');
     await field.fill('09');await field.toHaveValue('09');
     // A per-screen override never mutates the fixture's recipe.
-    const override=screen(canvasConfig,{actions:{fill:Strategies.Fill.clearAndType()}}).element('month');
+    const override=vision.screen(canvasConfig,{actions:{fill:Strategies.Fill.clearAndType()}}).element('month');
     await override.fill('04');await override.toHaveValue('00'); // Known unsupported select-all behavior stays explicit.
     await field.fill('12');await field.toHaveValue('12');
     await native.element('month').fill('11');await native.element('month').toHaveValue('11');
@@ -52,15 +52,15 @@ test('fixture replacement, per-call override and simultaneous native/canvas page
 
 test.describe('default fixture actions',()=>{
   test.use({actionStrategies:{}});
-  test('a later fixture can replace a longer native value with the default insertText strategy',async({page,screen})=>{
+  test('a later fixture can replace a longer native value with the default insertText strategy',async({page,vision})=>{
     const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-actions-default-'));
-    try {const config=await html(page,root);await screen(config).element('month').fill('08');await screen(config).element('month').toHaveValue('08');}finally{fs.rmSync(root,{recursive:true,force:true});}
+    try {const config=await html(page,root);await vision.screen(config).element('month').fill('08');await vision.screen(config).element('month').toHaveValue('08');}finally{fs.rmSync(root,{recursive:true,force:true});}
   });
 });
 
-test('empty canvas entry uses the configured key-event recipe',async({page,screen})=>{
+test('empty canvas entry uses the configured key-event recipe',async({page,vision})=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-actions-empty-'));
-  try {const config=await canvas(page,root,'','empty');const field=screen(config,{actions:{fill:Strategies.Fill.clearAndType()}}).element('month');await field.fill('03');await field.toHaveValue('03');}finally{fs.rmSync(root,{recursive:true,force:true});}
+  try {const config=await canvas(page,root,'','empty');const field=vision.screen(config,{actions:{fill:Strategies.Fill.clearAndType()}}).element('month');await field.fill('03');await field.toHaveValue('03');}finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
 test('init page strategies keep an earlier binding stable when another page is initialized',async({page,context})=>{

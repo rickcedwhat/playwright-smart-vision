@@ -1,27 +1,27 @@
 import { Strategies } from '@rickcedwhat/playwright-smart-vision';
 import { test, expect } from './fixture.js';
 
-async function openNewCustomer(page, screen) {
+async function openNewCustomer(page, vision) {
   await page.goto('/');
-  const desktop = screen('desktop');
+  const desktop = vision.screen('desktop');
   await desktop.waitFor();
   await desktop.element('crmIcon').click();
-  const crm = screen('crm-system');
+  const crm = vision.screen('crm-system');
   await crm.waitFor();
   await crm.element('newCustomer').click();
-  const form = screen('customer-information');
+  const form = vision.screen('customer-information');
   await form.waitFor();
   return form;
 }
 
-test('navigates desktop → CRM → customer form', async ({ page, screen }) => {
-  const form = await openNewCustomer(page, screen);
+test('navigates desktop → CRM → customer form', async ({ page, vision }) => {
+  const form = await openNewCustomer(page, vision);
   await expect(page.locator('canvas#desktopCanvas')).toBeVisible();
   await form.element('save').toBeDisabled();
 });
 
-test('fills customer-information fields with Element.fill', async ({ page, screen }) => {
-  const form = await openNewCustomer(page, screen);
+test('fills customer-information fields with Element.fill', async ({ page, vision }) => {
+  const form = await openNewCustomer(page, vision);
 
   await form.element('firstName').fill('John');
   await form.element('lastName').fill('Smith');
@@ -34,8 +34,8 @@ test('fills customer-information fields with Element.fill', async ({ page, scree
   await form.element('phone').part('area').toHaveValue('555');
 });
 
-test('save getVariant is disabled and not enabled', async ({ page, screen }) => {
-  const form = await openNewCustomer(page, screen);
+test('save getVariant is disabled and not enabled', async ({ page, vision }) => {
+  const form = await openNewCustomer(page, vision);
   const save = form.element('save');
 
   expect(await save.getVariant()).toBe('disabled');
@@ -43,8 +43,8 @@ test('save getVariant is disabled and not enabled', async ({ page, screen }) => 
   await save.not.toHaveVariant('loading');
 });
 
-test('save button cycles disabled → enabled → loading → disabled', async ({ page, screen }) => {
-  const form = await openNewCustomer(page, screen);
+test('save button cycles disabled → enabled → loading → disabled', async ({ page, vision }) => {
+  const form = await openNewCustomer(page, vision);
 
   await form.element('save').toHaveVariant('disabled');
 
@@ -57,21 +57,21 @@ test('save button cycles disabled → enabled → loading → disabled', async (
   await form.element('save').toHaveVariant('disabled', { timeout: 4_000 });
 });
 
-test('searches for customer by VIN and loads data', async ({ page, screen }) => {
+test('searches for customer by VIN and loads data', async ({ page, vision }) => {
   await page.goto('/');
 
-  const desktop = screen('desktop');
+  const desktop = vision.screen('desktop');
   await desktop.waitFor();
   await desktop.element('crmIcon').click();
 
-  const crm = screen('crm-system');
+  const crm = vision.screen('crm-system');
   await crm.waitFor();
 
   await crm.element('searchCustomers').fill('1HGBH');
   await (await crm.getByText('1HGBH41JXMN109186')).click();
 
   // Customer form should open with data loaded
-  const form = screen('customer-information');
+  const form = vision.screen('customer-information');
   await form.waitFor();
 
   // Verify customer data was loaded correctly via OCR
@@ -85,8 +85,8 @@ test('searches for customer by VIN and loads data', async ({ page, screen }) => 
 });
 
 
-test('replaces a prefilled birth month with an explicit bounded keyboard strategy', async ({ page, screen }) => {
-  const form = await openNewCustomer(page, screen);
+test('replaces a prefilled birth month with an explicit bounded keyboard strategy', async ({ page, vision }) => {
+  const form = await openNewCustomer(page, vision);
   const month = form.element('birthdate').part('month');
   await month.fill('03');
   await month.toHaveValue('03');

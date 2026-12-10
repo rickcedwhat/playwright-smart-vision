@@ -21,9 +21,9 @@ test.use({
   actionStrategies: { fill: Strategies.Fill.clearAndType() },
 });
 
-test('edits a customer', async ({ page, screen }) => {
+test('edits a customer', async ({ page, vision }) => {
   await page.goto('/');
-  const form = screen('customer-form');
+  const form = vision.screen('customer-form');
   await form.waitFor();
   await form.element('firstName').fill('Ada');
   await form.element('firstName').toHaveValue('Ada');
@@ -40,7 +40,7 @@ Choose the input recipe from the target's observed behavior:
 - `backspaceAndType({ maxLength })` focuses, sends End and a known bounded number of Backspaces, then types. Use only with compatible focus/End/Backspace behavior and a known clearing bound.
 - Existing presets expose their action portion as `presets.webview.strategies.actions`, etc. Reusing that portion does not configure OCR.
 
-Assert the result after input. There is no automatic fallback cascade. Actions configured through `actionStrategies` are fixture-scoped; partial screen overrides use `screen(name, { actions: {...} })`, and fill/click calls accept `{ strategy }`. Omitted or undefined entries inherit. For non-fixture integrations, `init({ page, strategies: { actions } })` associates actions with that page. OCR/storage/capture defaults and `release()` remain shared runtime concerns.
+Assert the result after input. There is no automatic fallback cascade. Actions configured through `actionStrategies` are fixture-scoped; partial screen overrides use `vision.screen(name, { actions: {...} })`, and fill/click calls accept `{ strategy }`. Omitted or undefined entries inherit. For non-fixture integrations, `init({ page, strategies: { actions } })` associates actions with that page. OCR/storage/capture defaults and `release()` remain shared runtime concerns.
 
 Use named parts for multi-cell fields, asserting every required segment. Locate changing table data through current text or a verified value region, rather than per-customer cell images or fixed screen coordinates. `getByText()` is page-wide OCR; a visible option or label does not establish a selected field value.
 

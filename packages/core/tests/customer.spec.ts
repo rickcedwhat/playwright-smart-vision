@@ -13,20 +13,20 @@ test.use({
 
 test.setTimeout(180_000);
 
-test('HTML Customer Information — full flow', async ({ page, screen }) => {
+test('HTML Customer Information — full flow', async ({ page, vision }) => {
   await page.goto('/login.html');
 
-  const login = screen(htmlLoginScreen);
+  const login = vision.screen(htmlLoginScreen);
   await login.element('username').fill('qawolf');
   await login.element('password').fill('secret');
   await login.element('username').toHaveValue('qawolf');
   await login.element('signIn').click();
 
-  const nav = screen(htmlNavScreen);
+  const nav = vision.screen(htmlNavScreen);
   await nav.waitFor();
   await nav.element('customerSearch').click();
 
-  const customer = screen(htmlCustomerInformationScreen);
+  const customer = vision.screen(htmlCustomerInformationScreen);
   await customer.waitFor();
 
   // Basic field values

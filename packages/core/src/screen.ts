@@ -254,12 +254,16 @@ export const releaseOcrScreen = release;
 
 export type ScreenFixture = (config: ScreenConfig | string, options?: Omit<BindOcrScreenOptions, 'wait'>) => ScreenResult;
 
-export interface ScreenFixtures {
+export interface VisionFixture {
   screen: ScreenFixture;
+}
+
+export interface ScreenFixtures {
+  vision: VisionFixture;
   /** Per-test action recipes, applied without changing process-global strategies. */
   actionStrategies: ActionStrategies;
   ocrOverlay: boolean;
-  /** Directory containing `{name}/index.json` + templates. Required for `screen('name')`. */
+  /** Directory containing `{name}/index.json` + templates. Required for `vision.screen('name')`. */
   storageRoot?: string;
 }
 
@@ -268,20 +272,19 @@ interface ScreenWorkerFixtures {
 }
 
 /**
- * Create a Playwright test object with a `screen` fixture and an `ocrOverlay` option.
+ * Create a Playwright test object with a `vision` fixture and an `ocrOverlay` option.
  *
  *   const test = createFixture();
  *   export { test };
  *
- *   test('my test', async ({ page, screen }) => {
- *     const login = screen(htmlLoginScreen);
+ *   test('my test', async ({ vision }) => {
+ *     const login = vision.screen(htmlLoginScreen);
  *     await login.element('username').fill('admin');
  *   });
  *
  *   // Enable overlay rendering and load TM screens by name:
  *   test.use({ ocrOverlay: true, storageRoot: './screens',
  *     actionStrategies: { fill: Strategies.Fill.clearAndType() } });
- *   const desktop = screen('desktop');
  */
 export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions> {
   return base.extend<ScreenFixtures, ScreenWorkerFixtures>({
@@ -298,7 +301,7 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
     storageRoot: [undefined, { option: true }],
     actionStrategies: [{}, { option: true }],
 
-    screen: async (
+    vision: async (
       { page, _ocrReady, ocrOverlay, storageRoot, actionStrategies }: {
         page: Page;
         _ocrReady: void;
@@ -306,7 +309,7 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
         storageRoot?: string;
         actionStrategies: ActionStrategies;
       },
-      use: (fn: ScreenFixture) => Promise<void>,
+      use: (vision: VisionFixture) => Promise<void>,
       testInfo: { outputPath: (...pathSegments: string[]) => string },
     ) => {
       void _ocrReady;
@@ -323,12 +326,14 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
       fs.mkdirSync(shotDir, { recursive: true });
       const fixtureActions = { ...actionStrategies };
       try {
-        await use((screenArg, options = {}) => {
-          const config = typeof screenArg === 'string' ? loadScreen(screenArg) : screenArg;
-          return bindOcrScreen(page, config, extractor, options.shotDir ?? shotDir, {
-            overlay: ocrOverlay, ...options,
-            actions: mergeActionStrategies(fixtureActions, options.actions),
-          });
+        await use({
+          screen: (screenArg, options = {}) => {
+            const config = typeof screenArg === 'string' ? loadScreen(screenArg) : screenArg;
+            return bindOcrScreen(page, config, extractor, options.shotDir ?? shotDir, {
+              overlay: ocrOverlay, ...options,
+              actions: mergeActionStrategies(fixtureActions, options.actions),
+            });
+          },
         });
       } finally {
         extractor.cleanup();

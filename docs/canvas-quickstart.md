@@ -17,16 +17,15 @@ Create a new project outside the checkout, then run:
 
 ```sh
 npm init -y
-npm install -D --save-exact @playwright/test@1.63.0 @rickcedwhat/playwright-smart-vision@0.5.0-next.bbc2bf2
+npm install -D --save-exact @playwright/test@1.65.2 @rickcedwhat/playwright-smart-vision@next
 npx playwright install chromium
 mkdir -p screens
 cp -R "$PSV_DEMO/packages/demo-tests/screens/desktop" "$PSV_DEMO/packages/demo-tests/screens/crm-system" screens/
 ```
 
-These are the published versions verified for this walkthrough. Playwright
-1.65 introduces its own `screen` option, which conflicts with this version of
-the Smart Vision fixture. The core prerelease includes the Detect cleanup fix.
-The first OCR run may download language data.
+Use a Smart Vision build with the `vision.screen()` fixture. The `next`
+tag provides the latest prerelease. The first OCR run may download language
+data.
 
 ## 2. Capture the empty customer form
 
@@ -46,13 +45,13 @@ test.use({
   actionStrategies: { fill: Strategies.Fill.clearAndType() },
 });
 
-test('reads a name entered in the canvas customer form', async ({ page, screen }) => {
+test('reads a name entered in the canvas customer form', async ({ page, vision }) => {
   await page.goto('http://127.0.0.1:49319');
-  const desktop = screen('desktop');
+  const desktop = vision.screen('desktop');
   await desktop.waitFor();
   await desktop.element('crmIcon').click();
 
-  const crm = screen('crm-system');
+  const crm = vision.screen('crm-system');
   await crm.waitFor();
   await crm.element('newCustomer').click();
 
@@ -62,7 +61,7 @@ test('reads a name entered in the canvas customer form', async ({ page, screen }
     return;
   }
 
-  const form = screen('customer-form');
+  const form = vision.screen('customer-form');
   await form.waitFor();
   const lastName = form.element('lastName');
   await lastName.fill('Ada');

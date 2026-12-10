@@ -11,7 +11,7 @@ export {
   releaseOcrScreen,
   screen,
 } from './screen.js';
-export type { BindOcrScreenOptions, ScreenFixture, ScreenFixtures } from './screen.js';
+export type { BindOcrScreenOptions, ScreenFixture, ScreenFixtures, VisionFixture } from './screen.js';
 export { UNHOVER_POINT, unhoverBeforeCapture } from './unhover.js';
 
 export { defineScreen, screenAssetsDir } from './screen-config.js';
