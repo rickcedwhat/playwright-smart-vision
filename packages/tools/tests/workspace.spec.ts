@@ -78,7 +78,7 @@ test('copied authoring prompts name the installed core skill', async ({ page }) 
   await page.getByRole('button', { name: 'Copy agent prompt', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-copied-prompt', guidance);
 
-  await page.locator('#elementList [data-element="firstName"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
   await page.getByRole('button', { name: 'Copy revision', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-copied-prompt', /Revise first-pass naming/);
   await expect(page.locator('html')).toHaveAttribute('data-copied-prompt', guidance);
