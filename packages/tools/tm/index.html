@@ -962,12 +962,14 @@ function screenRoot(name) {
   return (cacheDir ? cacheDir + '/' + name : '~/.smart-vision/screens/' + name);
 }
 
+const firstPassGuidance = 'Follow skills/psv-authoring/SKILL.md in the installed @rickcedwhat/playwright-smart-vision package (under node_modules). In a Smart Vision checkout, use packages/core/skills/psv-authoring/SKILL.md.';
+
 function namingPrompt(name) {
   const root = screenRoot(name);
   return [
     'Name the detected boxes for smart-vision screen "' + name + '".',
     '',
-    'Follow packages/tools/ai-first-pass-prompt.md.',
+    firstPassGuidance,
     '',
     'Read:',
     '- ' + root + '/boxes.json',
@@ -987,7 +989,7 @@ function revisionPrompt(name) {
     '',
     selected,
     '',
-    'Follow packages/tools/ai-first-pass-prompt.md.',
+    firstPassGuidance,
     '',
     'Read:',
     '- ' + root + '/first-pass.json',
