@@ -19,6 +19,9 @@ test('requires the wrong selection or wrong confirmation to fail for the expecte
   const output = result('failed', 'Expected "Saved Ada (CA)". Actual: "Saved Ada (MX)"', 'saveConfirmation.toHaveText');
   assert.equal(classifyRun(country, 'selection').passed, true);
   assert.equal(classifyRun(output, 'confirmation').passed, true);
+  const ocrWithoutParentheses = result('failed', 'Expected "Saved Ada CA". Actual: "Saved Ada MX"');
+  assert.equal(classifyRun(ocrWithoutParentheses, 'confirmation').passed, true);
+  assert.equal(classifyRun(result('failed', 'Expected "Saved Ada CA". Actual: "Saved Ada MX7"'), 'confirmation').passed, false);
   assert.equal(classifyRun(country, 'confirmation').passed, false);
   assert.equal(classifyRun(output, 'selection').passed, false);
   assert.equal(classifyRun(result('failed', 'could not locate country'), 'selection').passed, false);

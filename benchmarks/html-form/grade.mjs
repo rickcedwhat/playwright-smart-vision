@@ -19,7 +19,8 @@ export function classifyRun(result, outcome) {
   const passed = {
     green: result.status === 0 && entry.status === 'passed',
     selection: failed && /Canada/i.test(error) && /Actual: ["']Mexico/i.test(error),
-    confirmation: failed && error.includes('Saved Ada (CA)') && /Actual: ["']Saved Ada \(MX\)/.test(error),
+    confirmation: failed && /["']Saved Ada (?:\(CA\)|CA)["']/.test(error) &&
+      /Actual: ["']Saved Ada (?:\(MX\)|MX)["']/.test(error),
     diagnostic: ['passed', 'failed'].includes(entry.status),
   }[outcome];
   return { status: entry.status, passed, error, step };
