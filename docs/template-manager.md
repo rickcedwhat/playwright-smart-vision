@@ -1,0 +1,68 @@
+# Review and maintain templates in Template Manager
+
+Use Template Manager to inspect what a Smart Vision test is trying to match,
+review proposed screen changes, and tune how a field is read. The
+[canvas Quick Start](canvas-quickstart.md) provides a CRM screenshot and a test
+that reads the Last Name field.
+
+## Open the screen library used by your tests
+
+Use the screens directory configured in `test.use({ storageRoot: ... })`.
+From a checkout with dependencies installed, build and launch the standalone
+workspace against that directory:
+
+```sh
+pnpm build
+node packages/tools/cli.mjs --dir /absolute/path/to/project/screens
+```
+
+If you installed the tools package in the project, run
+`npm exec -- smart-vision --dir ./screens` from that project instead. Open
+the URL printed in the terminal. The CLI also prints the resolved screens
+path so you can check which library you are editing.
+
+## From a screenshot to a template
+
+1. Choose **Capture / import**, name the screen, and import a reference PNG.
+   For a form, capture a stable state before entering test data.
+2. Choose **Detect boxes** and review the proposed regions. Use **Draw** to
+   add missing boxes or **Erase** to remove extras. Detecting again replaces
+   the drawn boxes.
+3. Choose **Copy agent prompt** and paste it into your coding-agent chat, or
+   write the [first-pass definition](../packages/core/skills/psv-authoring/references/first-pass.md)
+   yourself. Give each target the name your test will use, such as `lastName`.
+4. Choose **Reload** after the definition is written. Review the selected
+   regions and names, then choose **Apply screen changes** to regenerate
+   the runtime index and templates in the standalone workspace.
+
+Review the files together. `blank.png` is the source screenshot,
+`boxes.json` describes observed regions, and `first-pass.json` assigns
+those regions to named targets. `index.json` and `templates/` are what the
+test uses. Keep the authoring and generated files together so the next
+person can inspect or regenerate them.
+
+## Diagnose a failed lookup or value assertion
+
+Select the element in the library or on the screenshot. Up and Down move
+between elements while the library has focus.
+
+- **The element could not be located.** Under **Check a capture**, choose the
+  failing screenshot. Compare the saved template with the candidate before
+  changing it. A label or border is usually a better anchor than a value
+  that changes on every run. If both appearances are expected, review a
+  variant. If a redesign retired the old appearance, review replacing it.
+- **The element was found but its value is wrong.** In **Read text**, check
+  which part of the field is read. Use **Current value region** for values
+  already present in the reference, such as a dropdown default. This mode
+  needs a value region already authored in the definition. Check its preview
+  and keep the region inside the value area, clear of captions and menu options. Use a
+  character set when the allowed characters are known. Choose **Save changes**
+  to save the element's read settings.
+- **You need to see the input for an OCR read.** Use
+  [`validateRead()`](../README.md#inspect-a-saved-fields-ocr-read) on the
+  failing PNG. It reports the exact crop, raw OCR, and final value. Compare
+  those before changing crops, character sets, or substitutions.
+
+Rerun the affected test after making a change. If the new UI violates the
+expected behavior, keep the assertion and report the mismatch with the
+screenshot and actual value.
