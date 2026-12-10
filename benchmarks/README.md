@@ -384,3 +384,23 @@ Open `review.html` for the saved template and new crop for each case.
 landmarks for every element. Both the renamed and covered SKU header are
 unmatched. The crops show why those cases warrant different decisions. The
 stock control still requires the separate Playwright value assertion.
+
+## Internal HTML-backed visual fixtures
+
+The Contact preferences fixture covers a native text input and a click-driven
+custom country dropdown. The runtime test captures reference crops, moves the
+form, and uses Smart Vision for all interactions and visual assertions.
+Evaluator assertions check the HTML form's submitted name and country code
+after those actions. Run the fixture in the core Chromium suite:
+
+```sh
+pnpm --filter @rickcedwhat/playwright-smart-vision test:e2e html-visual-fixtures.spec.ts
+```
+
+For future agent exercises, keep the fixture source, evaluator, DOM and
+accessibility snapshots, and raw Playwright traces in the evaluator workspace.
+Stage only the task instructions, installed Smart Vision guidance, and visual
+evidence such as screenshots or a recording. If the agent needs to interact
+live, expose screenshots and mouse/keyboard input through a restricted
+interface. Review generated tests for DOM lookup or page evaluation before
+running them against the evaluator. The public Quick Start uses the canvas CRM.
