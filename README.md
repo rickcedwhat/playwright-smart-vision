@@ -37,6 +37,10 @@ can author and run the same visual workflow using Smart Vision.
 
 ## Storage-Based Workflow
 
+With `createFixture()`, load saved screens with `vision.screen(name)`.
+If you have older tests that destructure `{ screen }`, change them to
+`{ vision }` and update the calls. Existing screen assets carry over.
+
 For projects with many screens, use the storage-based workflow:
 
 ```ts
@@ -45,11 +49,11 @@ import { createFixture } from '@rickcedwhat/playwright-smart-vision';
 const testWithScreen = createFixture();
 testWithScreen.use({ storageRoot: './screens' });
 
-testWithScreen('verify customer form', async ({ page, screen }) => {
+testWithScreen('verify customer form', async ({ page, vision }) => {
   await page.goto('http://localhost:3456');
   
   // Loads ./screens/customer-form/index.json + templates
-  const form = screen('customer-form');
+  const form = vision.screen('customer-form');
   await form.waitFor();
   
   await form.element('firstName').toHaveText('John');
@@ -144,7 +148,7 @@ settings plus the active OCR strategy, without page interactions, retries, or te
 ### Read a canvas table by its headers
 
 ```ts
-const inventory = screen('inventory');
+const inventory = vision.screen('inventory');
 const table = inventory.table({
   columns: { SKU: 'skuHeader', Item: 'itemHeader' },
   rightBoundary: 'detailsHeading',
@@ -407,9 +411,9 @@ test.use({
   actionStrategies: { fill: Strategies.Fill.clearAndType() },
 });
 
-test('edits a customer', async ({ page, screen }) => {
+test('edits a customer', async ({ page, vision }) => {
   await page.goto('/');
-  const form = screen('customer-form');
+  const form = vision.screen('customer-form');
   await form.element('firstName').fill('Ada');
   await form.element('firstName').toHaveValue('Ada');
 
@@ -433,7 +437,7 @@ Always assert the resulting value. Strategies perform input; they do not establi
 Action precedence is **per-call `strategy` → screen `actions` → fixture `actionStrategies` → initialized-page actions → legacy defaults → built-ins**. A screen override is partial: omitted or `undefined` action entries inherit the configured recipe. Pass an explicit built-in recipe to select a different behavior.
 
 ```ts
-const form = screen('customer-form', {
+const form = vision.screen('customer-form', {
   actions: { click: Strategies.Click.offset({ x: 0.25, y: 0.5 }) },
 });
 ```
@@ -519,7 +523,7 @@ writeScreenCatalog('./screens/generated.ts');
 // Use typed screens:
 import { screens } from './screens/generated.js';
 
-const login = screen(screens.login);
+const login = vision.screen(screens.login);
 await login.element('username').fill('admin');  // Fully typed!
 ```
 
@@ -558,7 +562,7 @@ See the [Playwright 1.63 release notes](https://playwright.dev/docs/release-note
 
 - Ensure `storage.root` is configured correctly
 - Check that template PNGs exist in the right directory
-- Verify screen folder name matches the name in `screen('name')`
+- Verify screen folder name matches the name in `vision.screen('name')`
 
 ### OCR reading wrong text
 

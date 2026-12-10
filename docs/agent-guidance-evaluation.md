@@ -52,7 +52,10 @@ The observed fresh-agent paths are the Codex CLI 0.174.0 using gpt-6-sol with pr
 
 `pnpm skills:check` runs pinned Intent validation and version-drift checking. `pnpm skills:test-installed` builds and packs core, installs the tarball in an isolated consumer, checks shipped skills/references and exact installed bytes, compiles a strict consumer using public imports, and exercises discovery, allowlist denial, instruction preservation and version drift/stamping.
 
-The example checker caught a real declaration bug: `createFixture()`'s return type omitted Playwright's built-in fixtures. Valid `{ page, context, browserName, screen }` usage failed typechecking despite running at runtime. This PR corrects the return type; it does not weaken the example or suppress the error.
+The original checker caught a declaration bug in which `createFixture()`
+omitted Playwright's built-in fixtures. The current checker verifies the
+published types and test collection with Playwright's built-in `screen`
+option and Smart Vision's `vision.screen(name)` in the same test.
 
 The publish workflow already creates `-next.<sha>` package versions when needed. Its new guidance step runs **after** that version update and stamps `metadata.library_version` to the actual release version, then validates. Stable version bumps should use `pnpm skills:stamp` after reviewing affected guidance. Stamping proves version identity, not semantic accuracy.
 
@@ -65,10 +68,24 @@ tag is missing, the workflow skips republishing and compares the full
 decompressed tar archives before verifying the existing version. Keep the
 packaged inputs unchanged while recovering a release. The smoke checks cover landmark lookup, runtime
 authoring exports (`inspectLibrary`, `identifyScreen`, `probeElement`), and the
-installed skill files and version metadata. To check a published version locally,
-run `node scripts/test-installed-guidance.mjs --registry 0.5.0`. To check a
-prebuilt local tarball, pass `--tarball /path/to/package.tgz` from the matching
-source revision.
+installed skill files and version metadata. Run the checker from the source
+revision that produced the package. Pass `--registry "$VERSION"` for its
+exact published version or `--tarball /path/to/package.tgz` for its prebuilt
+archive.
+
+When verifying a prebuilt prerelease tarball, use a disposable checkout of
+the matching source revision. Set `VERSION` to the exact version in the
+archive, such as `0.5.0-next.<sha>`, and set `TARBALL` to the absolute archive
+path. Mirror the release workflow's version and skill stamps before running
+the checker, which compares the archive against the local manifest and skill
+files:
+
+```sh
+pnpm install --frozen-lockfile
+(cd packages/core && npm version "$VERSION" --no-git-tag-version)
+pnpm skills:stamp
+node scripts/test-installed-guidance.mjs --tarball "$TARBALL"
+```
 
 Intent checks skill shape, links and supported code examples; [validation documentation](https://tanstack.com/intent/latest/docs/cli/intent-validate) explains the limits. Our installed-consumer test additionally checks the actual packed artifact. The source's `files` field alone is insufficient proof that every reference shipped. Runtime use of PSV requires neither Intent nor model credentials.
 
