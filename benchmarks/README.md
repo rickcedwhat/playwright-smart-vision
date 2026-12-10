@@ -404,3 +404,55 @@ evidence such as screenshots or a recording. If the agent needs to interact
 live, expose screenshots and mouse/keyboard input through a restricted
 interface. Review generated tests for DOM lookup or page evaluation before
 running them against the evaluator. The public Quick Start uses the canvas CRM.
+
+### Repeat the HTML experiment
+
+This #154 slice uses the same HTML fixture for two Harbor author tasks. Start
+from the repository root with workspace dependencies and Chromium installed
+and `ffmpeg` on the path. Use a new directory under
+`benchmarks/.prepared` for each run. Preparation accepts an exact published
+Smart Vision version or an absolute path to a locally packed core tarball.
+
+```sh
+node benchmarks/html-form/prepare.mjs creation benchmarks/.prepared/html-create 0.5.0-next.1b326ba
+```
+
+Give Harbor only `benchmarks/.prepared/html-create/task` as its task path.
+Use the same fresh-agent command as above with that path and a new job name.
+The task contains the visual inputs and package, with no browser endpoint.
+Harbor collects `artifacts/submission`. Its placeholder reward is zero.
+The pass/fail result comes from the private evaluator.
+
+Review the submission for DOM access or direct coordinates before replaying
+it. The evaluator runs reviewed Playwright code locally with a limited
+environment. Only replay submissions you trust. The evaluator uses the private
+fixture and needs the browser for Playwright Test 1.65.2. Install that browser
+with `npx --yes --package @playwright/test@1.65.2 playwright install chromium`
+if it is missing. OCR may fetch English language data on the first run.
+Replay preserves the full reviewed `submission/` tree, including local
+imports and relative roots such as `./submission/screens`. Keep package
+dependencies and Playwright configuration with the evaluator.
+
+```sh
+node benchmarks/html-form/evaluate.mjs benchmarks/.prepared/html-create /path/to/creation/artifacts/submission
+node benchmarks/html-form/prepare.mjs maintenance benchmarks/.prepared/html-maintain benchmarks/.prepared/html-create
+```
+
+Maintenance preparation requires a passing creation result and verifies the
+archived submission, package and lockfile before copying the baseline. Give
+the second agent only `benchmarks/.prepared/html-maintain/task`. After
+reviewing its output, run:
+
+```sh
+node benchmarks/html-form/evaluate.mjs benchmarks/.prepared/html-maintain /path/to/maintenance/artifacts/submission
+```
+
+Read `evaluator/review.md` and `evaluator/results.json` inside each run.
+Creation checks the normal form, the moved form, and a false selection where
+Canada remains visible in the open menu. A wrong-code replay also checks
+that the creation test reaches and verifies the save confirmation. Maintenance compares the original
+test against the redesign, then checks the maintained test on both appearances
+and on a redesigned form that submits the wrong country code. Each case runs
+three times. The report links the screenshots and shows whether the test and
+template images changed. Raw traces and evaluator-only pages stay under
+`evaluator/`. Fresh agents and browser replays are launched explicitly.
