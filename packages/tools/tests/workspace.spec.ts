@@ -66,6 +66,24 @@ test('imports a PNG, detects boxes, and refuses to overwrite a screen', async ({
   expect(duplicate.status()).toBe(409);
 });
 
+test('copied authoring prompts name the installed core skill', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => { document.documentElement.dataset.copiedPrompt = text; } },
+    });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  const guidance = /skills\/psv-authoring\/SKILL.md in the installed @rickcedwhat\/playwright-smart-vision package/;
+  await page.getByRole('button', { name: 'Copy agent prompt', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-copied-prompt', guidance);
+
+  await page.locator('#elementList [data-element="firstName"]').click();
+  await page.getByRole('button', { name: 'Copy revision', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-copied-prompt', /Revise first-pass naming/);
+  await expect(page.locator('html')).toHaveAttribute('data-copied-prompt', guidance);
+});
+
 test('shows inherited read settings, variants, and recording guidance', async ({ page }) => {
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();

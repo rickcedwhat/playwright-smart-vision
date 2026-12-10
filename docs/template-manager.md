@@ -29,8 +29,10 @@ path so you can check which library you are editing.
    add missing boxes or **Erase** to remove extras. Detecting again replaces
    the drawn boxes.
 3. Choose **Copy agent prompt** and paste it into your coding-agent chat, or
-   write the [first-pass definition](../packages/core/skills/psv-authoring/references/first-pass.md)
-   yourself. Give each target the name your test will use, such as `lastName`.
+   write the definition yourself using the [first-pass reference](../packages/core/skills/psv-authoring/references/first-pass.md).
+   The installed core package also includes it at
+   `skills/psv-authoring/references/first-pass.md`. Give each target the name
+   your test will use, such as `lastName`.
 4. Choose **Reload** after the definition is written. Review the selected
    regions and names, then choose **Apply screen changes** to regenerate
    the runtime index and templates in the standalone workspace.
@@ -40,6 +42,26 @@ Review the files together. `blank.png` is the source screenshot,
 those regions to named targets. `index.json` and `templates/` are what the
 test uses. Keep the authoring and generated files together so the next
 person can inspect or regenerate them.
+
+## When Apply reports a layout change
+
+Inspect any saved variants and custom value regions for the affected element.
+If a refinement is obsolete, clear it explicitly in `first-pass.json`, such
+as by setting its `ocrRect` or `variants` to `null`. Reload and apply again.
+
+If the new layout and retained refinements have been reviewed together, use
+the public authoring API to confirm the change. Run this from the project
+whose screens you are editing and substitute your screen name:
+
+```js
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+import { applyScreen } from '@rickcedwhat/playwright-smart-vision/author';
+
+await configure({ storage: { root: './screens' } });
+applyScreen('customer-form', undefined, { confirmLayoutChange: true });
+```
+
+Reload in Template Manager to inspect the result.
 
 ## Diagnose a failed lookup or value assertion
 
