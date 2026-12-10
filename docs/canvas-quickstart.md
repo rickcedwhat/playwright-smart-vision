@@ -168,6 +168,8 @@ test. Restore the original assertion after inspecting the trace.
 
 ## Optional visual authoring with Template Manager
 
+See the [Template Manager guide](template-manager.md) for reviewing templates and debugging reads.
+
 The standalone Template Manager is optional. Its `smart-vision` command comes
 from the separate `@rickcedwhat/playwright-smart-vision-tools` package. While
 the tools package is unpublished, use a matched pair of core and tools

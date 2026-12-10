@@ -372,6 +372,8 @@ This demo renders a complete customer form on HTML5 canvas, perfect for testing 
 
 ### Template Manager
 
+See the [Template Manager guide](docs/template-manager.md) for importing captures, reviewing templates, and diagnosing failed reads.
+
 Visual authoring tool for creating screen configs:
 
 ```bash
