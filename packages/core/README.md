@@ -2,6 +2,11 @@
 
 Visual matching and OCR assertions for Playwright canvas/remote-desktop testing.
 
+## Quick Start
+
+[Run the canvas CRM walkthrough](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/canvas-quickstart.md)
+to author a template and run your first visual test in a clean npm project.
+
 ## Installed-version agent guidance
 
 The package ships ordinary Agent Skills alongside its runtime. Read only the skill relevant to the task:

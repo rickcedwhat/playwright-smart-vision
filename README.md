@@ -23,114 +23,17 @@ Uses **OpenCV** for template matching and **Tesseract.js** for OCR — all runni
 ✅ **Local-first** - No GPT Vision, no cloud APIs, runs completely offline  
 ✅ **Template Manager** - Visual authoring tool for creating screen configs  
 
-## Installation
-
-```sh
-npm install -D @playwright/test @rickcedwhat/playwright-smart-vision
-npx playwright install chromium
-```
-
-The first OCR run may download the selected language data. A consumer with
-Playwright and Smart Vision already installed can start at the Quick Start.
-
 ## Quick Start
 
-### 1. Capture and review a screen
+[Run the canvas Quick Start](./docs/canvas-quickstart.md) in a fresh npm project.
+It uses the included CRM demo to capture an empty form, turn one detected field
+into a named template, and verify text entered on the canvas. The walkthrough
+also shows how to inspect a deliberate assertion failure in a Playwright trace.
 
-Open the app and save a reference screenshot of the state your test starts
-from. For a new form, capture it before entering test data. Save the PNG as
-`screens/customer-form/blank.png`, or use **Capture / import** in Template
-Manager and name it `customer-form`.
-
-The standalone Template Manager is optional. Its `smart-vision` command comes
-from the separate `@rickcedwhat/playwright-smart-vision-tools` package. While
-the tools package is unpublished, use a matched pair of core and tools
-tarballs. From your test project, run:
-
-```sh
-npm install -D /path/to/core.tgz /path/to/tools.tgz
-npm exec -- smart-vision --dir ./screens
-```
-
-Open the URL printed by the command. To build the tarballs from a Smart Vision
-checkout, run `pnpm install`, `pnpm build`, then `pnpm pack` in
-`packages/core` and `packages/tools`. Pack both from the same checkout so the
-tools package's core dependency matches. Use the filenames printed by
-`pnpm pack` in the install command. From the checkout, `pnpm tm` also opens
-the development workspace. With just the core package, use the script in
-step 2.
-
-### 2. Detect, name, and apply the targets
-
-Click **Detect boxes** in Template Manager, or run a one-off script from
-your project root:
-
-```js
-// detect.mjs
-import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { detectScreen } from '@rickcedwhat/playwright-smart-vision/author';
-
-await configure({ storage: { root: './screens' } });
-const { boxesPath, annotatedPath } = await detectScreen('customer-form');
-console.log(boxesPath, annotatedPath);
-```
-
-Run `node detect.mjs` and inspect the annotated PNG. Detect proposes boxes
-and OCR labels. If a label or title is missing or incomplete, use **Draw**
-or `writeBoxes()` to add a measured rectangle from the screenshot. For a
-text field, use a stable label or border as the anchor and keep the changing
-value in its read region. Give the targets semantic names in
-`first-pass.json`, then apply the definition. If a coding agent writes the
-definition on disk, use **Reload** to inspect it and **Apply screen changes**
-in the standalone workspace, or run `applyScreen('customer-form')`.
-
-For an agent, point it at the installed
-`skills/psv-authoring/SKILL.md` and `skills/psv-test-writing/SKILL.md` under
-`node_modules/@rickcedwhat/playwright-smart-vision/`. Keep the reference PNG,
-`boxes.json`, `first-pass.json`, and generated templates together so a
-reviewer can inspect or regenerate the screen.
-
-### 3. Write and run one visual test
-
-This example expects a screen named `customer-form` with targets named
-`firstName` and `save`. Point the URL and names at your own app and library.
-Use a post-action assertion that matches what your app actually shows.
-
-```ts
-import { createFixture, Strategies } from '@rickcedwhat/playwright-smart-vision';
-
-const test = createFixture();
-test.use({
-  storageRoot: './screens',
-  actionStrategies: { fill: Strategies.Fill.clearAndType() },
-});
-
-test('saves the entered customer name', async ({ page, screen }) => {
-  await page.goto('http://localhost:3000');
-  const form = screen('customer-form');
-  await form.waitFor();
-
-  const firstName = form.element('firstName');
-  const save = form.element('save');
-  await firstName.fill('Ada');
-  await firstName.toHaveValue('Ada');
-  await save.toBeEnabled();
-  await save.click();
-  // This app shows a disabled Save button when the edit has been saved.
-  await save.toBeDisabled();
-  await firstName.toHaveValue('Ada');
-});
-```
-
-The Save assertions assume you authored the observed enabled and disabled
-appearances. Check only the states you captured. A retained value on an open
-form proves what is visible there; testing persistence requires reopening the
-record and asserting the value again.
-
-Run `npx playwright test --trace on`. To try the debugging path, temporarily
-use an expected value you know is wrong and open the failed trace. Review
-the actual value and screenshot before revising a template or expectation.
-For a saved field, `validateRead()` can show the exact crop and OCR input.
+For agent-led authoring, provide screenshots or a recording and point the
+agent to `skills/psv-authoring/SKILL.md` and `skills/psv-test-writing/SKILL.md`
+inside the installed `@rickcedwhat/playwright-smart-vision` package. The agent
+can author and run the same visual workflow using Smart Vision.
 
 ## Storage-Based Workflow
 
@@ -288,7 +191,7 @@ await init({
   devtools: true,  // Optional: show overlay
 });
 
-// Use screens synchronously
+// Wait for the saved screen before interacting with its elements.
 const login = await screen('login');
 await login.element('username').fill('admin');
 await login.element('password').fill('secret');
@@ -354,6 +257,8 @@ await phone.part('line').fill('4567');
 ### Configuration
 
 ```ts
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+
 await configure({
   storage: { root: './screens' },
   devtools: true,                    // Show visual overlay
@@ -697,7 +602,7 @@ See the [Playwright 1.63 release notes](https://playwright.dev/docs/release-note
 
 ## Contributing
 
-Contributions welcome! This library is being generalized from internal QA Wolf tools.
+Contributions welcome! Run the canvas Quick Start to try the authoring and test workflow.
 
 Current focus areas:
 - Improving OCR accuracy
@@ -790,6 +695,8 @@ The core npm package includes focused `skills/psv-test-writing`, `skills/psv-aut
 Set `templateManager` to your workspace URL when configuring Smart Vision.
 
 ```ts
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+
 await configure({ templateManager: 'http://localhost:2020' });
 ```
 
