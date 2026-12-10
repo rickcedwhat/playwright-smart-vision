@@ -20,7 +20,7 @@ export function classifyRun(result, outcome) {
     green: result.status === 0 && entry.status === 'passed',
     selection: failed && /Canada/i.test(error) && /Actual: ["']Mexico/i.test(error),
     confirmation: failed && /["']Saved Ada (?:\(CA\)|CA)["']/.test(error) &&
-      /Actual: ["']Saved Ada (?:\(MX\)|MX)["']/.test(error),
+      /Actual: ["']Saved Ada (?:\(MX\)|MX)(?:[ \t]+[^"'\r\n]*)?["']/.test(error),
     diagnostic: ['passed', 'failed'].includes(entry.status),
   }[outcome];
   return { status: entry.status, passed, error, step };

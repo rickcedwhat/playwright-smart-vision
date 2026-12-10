@@ -27,6 +27,17 @@ test('requires the wrong selection or wrong confirmation to fail for the expecte
   assert.equal(classifyRun(result('failed', 'could not locate country'), 'selection').passed, false);
 });
 
+test('credits trailing OCR text only after a complete wrong country code', () => {
+  for (const actual of ['Saved Ada (MX) extra', 'Saved Ada MX extra']) {
+    const output = result('failed', `Expected "Saved Ada (CA)". Actual: "${actual}"`);
+    assert.equal(classifyRun(output, 'confirmation').passed, true);
+  }
+  for (const actual of ['Saved Ada MX7 extra', 'Saved Ada MX_code', 'Saved Ada (MX7) extra', 'Saved Ada CA extra']) {
+    const output = result('failed', `Expected "Saved Ada (CA)". Actual: "${actual}"`);
+    assert.equal(classifyRun(output, 'confirmation').passed, false);
+  }
+});
+
 test('does not count missing output, timeouts, or an empty suite as valid evidence', () => {
   assert.equal(classifyRun({ status: 1, stdout: 'invalid JSON' }, 'diagnostic').passed, false);
   assert.equal(classifyRun({ status: 0, stdout: '{"suites":[]}' }, 'green').passed, false);
