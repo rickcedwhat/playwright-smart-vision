@@ -17,6 +17,8 @@ const evaluator = path.join(root, 'evaluator');
 const payload = path.join(root, 'task/environment/payload');
 const archived = path.join(evaluator, 'submission');
 const work = path.join(evaluator, 'consumer');
+const replaySubmission = path.join(work, 'submission');
+const config = path.join(work, 'playwright.config.mjs');
 const cases = path.join(evaluator, 'cases');
 const meta = JSON.parse(fs.readFileSync(path.join(evaluator, 'run.json'), 'utf8'));
 assert(['creation', 'maintenance'].includes(meta.phase));
@@ -26,14 +28,13 @@ assert.equal(sha(path.join(payload, 'smart-vision.tgz')), meta.packageHash);
 assert.equal(sha(path.join(payload, 'package-lock.json')), meta.lockHash);
 assert(fs.statSync(path.join(source, 'contact.spec.mjs')).isFile(), 'Missing contact.spec.mjs');
 assert(fs.statSync(path.join(source, 'screens')).isDirectory(), 'Missing screens');
-assert(fs.readdirSync(source, { recursive: true, withFileTypes: true }).every(
-  entry => entry.isDirectory() || entry.isFile(),
-), 'Submission must contain only regular files and directories');
+const entries = fs.readdirSync(source, { recursive: true, withFileTypes: true });
+assert(entries.every(entry => entry.isDirectory() || entry.isFile()),
+  'Submission must contain only regular files and directories');
+assert(!entries.some(entry => entry.name === 'node_modules'),
+  'Submission must use the evaluator-installed dependencies');
 fs.mkdirSync(archived);
-for (const file of ['contact.spec.mjs', 'screens', 'NOTES.md']) {
-  const input = path.join(source, file);
-  if (fs.existsSync(input)) fs.cpSync(input, path.join(archived, file), { recursive: true });
-}
+fs.cpSync(source, archived, { recursive: true });
 assert(fs.readdirSync(path.join(archived, 'screens'), { recursive: true }).some(file => file.endsWith('first-pass.json')),
   'Missing canonical first-pass definition');
 const submissionHash = treeHash(archived);
@@ -43,10 +44,10 @@ for (const file of ['package.json', 'package-lock.json', 'smart-vision.tgz']) {
 }
 execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: work, stdio: 'inherit' });
 
+fs.writeFileSync(config, "export default { testDir: './submission', testMatch: 'contact.spec.mjs' };\n");
 const useSubmission = src => {
-  fs.rmSync(path.join(work, 'screens'), { recursive: true, force: true });
-  fs.cpSync(path.join(src, 'screens'), path.join(work, 'screens'), { recursive: true });
-  fs.copyFileSync(path.join(src, 'contact.spec.mjs'), path.join(work, 'contact.spec.mjs'));
+  fs.rmSync(replaySubmission, { recursive: true, force: true });
+  fs.cpSync(src, replaySubmission, { recursive: true });
 };
 const runs = [];
 // Give the replay the OS and browser paths it needs without forwarding agent tokens.
@@ -60,7 +61,7 @@ const runCase = (name, file, outcome, fragment = '') => {
     const url = pathToFileURL(path.join(cases, file + '.html'));
     url.hash = fragment;
     const result = spawnSync(process.execPath, [path.join(work, 'node_modules/@playwright/test/cli.js'),
-      'test', 'contact.spec.mjs', '--trace', 'on', '--reporter', 'json', '--retries', '0',
+      'test', '--config', config, '--trace', 'on', '--reporter', 'json', '--retries', '0',
       '--output', path.join(dir, 'test-results'),
     ], {
       cwd: work, env: { ...replayEnv, CI: '1', PSV_APP_URL: url.href },
@@ -73,7 +74,6 @@ const runCase = (name, file, outcome, fragment = '') => {
     console.log(name + ' ' + attempt + ': ' + row.status);
   }
 };
-
 
 const baseline = path.join(evaluator, 'baseline');
 if (meta.phase === 'maintenance') {
@@ -92,8 +92,8 @@ if (meta.phase === 'creation') {
   runCase('wrong-code', 'wrong-code', 'confirmation');
 }
 
-const testChanged = meta.phase === 'maintenance' &&
-  sha(path.join(baseline, 'contact.spec.mjs')) !== sha(path.join(archived, 'contact.spec.mjs'));
+const testFilesHash = dir => treeHash(dir, file => !['screens', 'NOTES.md'].includes(path.relative(dir, file)));
+const testChanged = meta.phase === 'maintenance' && testFilesHash(baseline) !== testFilesHash(archived);
 const changedAssets = [];
 if (meta.phase === 'maintenance') {
   const templateFiles = dir => fs.readdirSync(path.join(dir, 'screens'), { recursive: true }).filter(file => file.endsWith('.png'));
@@ -114,7 +114,7 @@ const changes = meta.phase === 'maintenance' ? [
   '',
   '## Maintenance changes',
   '',
-  '- Test: ' + (testChanged ? 'changed. Compare [before](baseline/contact.spec.mjs) and [after](submission/contact.spec.mjs).' : 'byte-identical to the creation submission.'),
+  '- Test and local support files: ' + (testChanged ? 'changed. Compare the [baseline](baseline/) and [submitted files](submission/).' : 'byte-identical to the creation submission.'),
   '- Changed PNG assets: ' + (changedAssets.length ? changedAssets.map(file => '`' + file + '`').join(', ') : 'none') + '.',
 ] : [];
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

@@ -429,6 +429,9 @@ environment. Only replay submissions you trust. The evaluator uses the private
 fixture and needs the browser for Playwright Test 1.65.2. Install that browser
 with `npx --yes --package @playwright/test@1.65.2 playwright install chromium`
 if it is missing. OCR may fetch English language data on the first run.
+Replay preserves the full reviewed `submission/` tree, including local
+imports and relative roots such as `./submission/screens`. Keep package
+dependencies and Playwright configuration with the evaluator.
 
 ```sh
 node benchmarks/html-form/evaluate.mjs benchmarks/.prepared/html-create /path/to/creation/artifacts/submission
