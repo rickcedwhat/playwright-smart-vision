@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Contact preferences</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef3f8; color: #13243a; font: 20px Arial, sans-serif; }
+  .panel { width: 432px; height: 430px; margin: 48px; background: #fff; }
+  .panel:target { margin: 104px 0 0 144px; }
+  .heading { margin: 0; height: 44px; padding: 8px 24px; background: #173d65; color: #fff; font-size: 23px; }
+  form { position: relative; height: 386px; }
+  .control, .caption, #save, output { position: absolute; left: 24px; }
+  .caption { margin: 0; font-weight: bold; line-height: 26px; }
+  #name-label { top: 20px; }
+  #country-label { top: 116px; }
+  .control { width: 260px; height: 40px; padding: 0 8px; border: 1px solid #60738a; background: white; color: inherit; font: inherit; text-align: left; }
+  #name { top: 52px; }
+  #country-trigger { top: 148px; }
+  #country-trigger::after { content: "▾"; position: absolute; right: 10px; color: #31587b; }
+  #country-menu {
+    position: absolute; z-index: 1; top: 192px; left: 24px; width: 260px;
+    margin: 0; padding: 0; border: 1px solid #60738a; background: white;
+  }
+  #country-menu button { display: block; width: 100%; height: 36px; padding: 0 8px; border: 0; background: white; color: inherit; font: inherit; text-align: left; }
+  #country-menu button:hover { background: #e4f0ff; }
+  #save { top: 302px; width: 132px; height: 40px; border: 0; background: #173d65; color: white; font: bold 18px Arial, sans-serif; }
+  output { top: 352px; }
+</style>
+<main class="panel" id="moved">
+  <h1 class="heading">Contact preferences</h1>
+  <form>
+    <label class="caption" id="name-label" for="name">Full name</label>
+    <input class="control" id="name" name="name" value="Taylor" autocomplete="off" required>
+    <p class="caption" id="country-label">Country</p>
+    <button class="control" id="country-trigger" type="button" aria-labelledby="country-label country-trigger" aria-expanded="false" aria-controls="country-menu">Mexico</button>
+    <div id="country-menu" hidden>
+      <button type="button" data-value="MX">Mexico</button>
+      <button type="button" data-value="CA">Canada</button>
+    </div>
+    <input type="hidden" name="country" value="MX">
+    <button id="save" type="submit">Save details</button>
+    <output aria-live="polite"></output>
+  </form>
+</main>
+<script>
+  const form = document.querySelector('form');
+  const trigger = document.querySelector('#country-trigger');
+  const menu = document.querySelector('#country-menu');
+  const country = form.elements.namedItem('country');
+
+  function setMenu(open) {
+    menu.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+  }
+
+  trigger.addEventListener('click', () => setMenu(menu.hidden));
+  menu.addEventListener('click', event => {
+    const option = event.target.closest('button[data-value]');
+    if (!option) return;
+    trigger.textContent = option.textContent;
+    country.value = option.dataset.value;
+    setMenu(false);
+    trigger.focus();
+  });
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    form.querySelector('output').textContent = `Saved ${values.get('name')} (${values.get('country')})`;
+  });
+</script>
+</html>
