@@ -73,6 +73,20 @@ revision that produced the package. Pass `--registry "$VERSION"` for its
 exact published version or `--tarball /path/to/package.tgz` for its prebuilt
 archive.
 
+When verifying a prebuilt prerelease tarball, use a disposable checkout of
+the matching source revision. Set `VERSION` to the exact version in the
+archive, such as `0.5.0-next.<sha>`, and set `TARBALL` to the absolute archive
+path. Mirror the release workflow's version and skill stamps before running
+the checker, which compares the archive against the local manifest and skill
+files:
+
+```sh
+pnpm install --frozen-lockfile
+(cd packages/core && npm version "$VERSION" --no-git-tag-version)
+pnpm skills:stamp
+node scripts/test-installed-guidance.mjs --tarball "$TARBALL"
+```
+
 Intent checks skill shape, links and supported code examples; [validation documentation](https://tanstack.com/intent/latest/docs/cli/intent-validate) explains the limits. Our installed-consumer test additionally checks the actual packed artifact. The source's `files` field alone is insufficient proof that every reference shipped. Runtime use of PSV requires neither Intent nor model credentials.
 
 ## Full managed maintainer workflow: evaluated, deferred
