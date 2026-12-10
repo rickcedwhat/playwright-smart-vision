@@ -38,6 +38,21 @@ test('credits trailing OCR text only after a complete wrong country code', () =>
   }
 });
 
+test('reads the entire quoted confirmation before checking the code boundary', () => {
+  const expected = 'Expected "Saved Ada (CA)". ';
+  for (const actual of [
+    `"Saved Ada (MX) O'Brien"`,
+    '"Saved Ada (MX), extra"',
+    `'Saved Ada (MX) "extra"'`,
+  ]) {
+    assert.equal(classifyRun(result('failed', expected + 'Actual: ' + actual), 'confirmation').passed, true);
+  }
+
+  for (const actual of [`"Saved Ada MX'7"`, `"Saved Ada (MX)'`]) {
+    assert.equal(classifyRun(result('failed', expected + 'Actual: ' + actual), 'confirmation').passed, false);
+  }
+});
+
 test('does not count missing output, timeouts, or an empty suite as valid evidence', () => {
   assert.equal(classifyRun({ status: 1, stdout: 'invalid JSON' }, 'diagnostic').passed, false);
   assert.equal(classifyRun({ status: 0, stdout: '{"suites":[]}' }, 'green').passed, false);
