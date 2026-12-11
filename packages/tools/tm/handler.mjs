@@ -232,9 +232,10 @@ function hasNewerAuthoring(name) {
     ...(element.capture === undefined ? [] : [element.capture]),
     ...Object.keys(element.captureBoxIds || {}),
   ]));
+  if (captures.size && typeof appliedAt !== 'number') return true;
   return [...captures].some(capture => {
     const source = captureDirectory(dir, capture);
-    return ['blank.png', 'boxes.json'].some(file => fs.statSync(path.join(source, file)).mtimeMs > (appliedAt ?? indexMtime));
+    return ['blank.png', 'boxes.json'].some(file => fs.statSync(path.join(source, file)).mtimeMs > appliedAt);
   });
 }
 

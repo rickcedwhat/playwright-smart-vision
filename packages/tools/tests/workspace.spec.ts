@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -970,18 +971,29 @@ test('reviews a banner on its source capture without adding a second screen', as
   await expect(page.locator('#popOcrSource')).toHaveValue('live');
   await expect(page.locator('#popCanvas')).toBeVisible();
 
-  const newY = Math.round(height * 0.4);
-  expect((await request.put('/template-manager/api/boxes' + alternateQuery, {
-    data: { boxes: [{ id: 1, x: Math.round(width * 0.2), y: newY, width: 160, height: 24 }] },
-  })).ok()).toBe(true);
-  expect((await request.put('/template-manager/api/element-options' + normalQuery, {
-    data: { element: 'loginButton', overflow: 'right' },
-  })).ok()).toBe(true);
-  const refreshed = await request.get('/template-manager/api/screen' + alternateQuery);
-  expect(refreshed.ok()).toBe(true);
-  const after = await refreshed.json();
-  expect(after.applied).toBe(true);
-  expect(after.elements.find(e => e.name === 'invalidPasswordBanner').y).toBe(newY);
+  const { cacheDir } = await (await request.get('/template-manager/api/settings')).json();
+  const indexPath = path.join(cacheDir, name, 'index.json');
+  for (const [ratio, olderIndex] of [[0.4, false], [0.5, true]] as const) {
+    const newY = Math.round(height * ratio);
+    if (olderIndex) {
+      const index = JSON.parse(await fs.readFile(indexPath, 'utf8'));
+      delete index.appliedAt;
+      await fs.writeFile(indexPath, JSON.stringify(index));
+    }
+    expect((await request.put('/template-manager/api/boxes' + alternateQuery, {
+      data: { boxes: [{ id: 1, x: Math.round(width * 0.2), y: newY, width: 160, height: 24 }] },
+    })).ok()).toBe(true);
+    expect((await request.put('/template-manager/api/element-options' + normalQuery, {
+      data: { element: 'loginButton', overflow: 'right' },
+    })).ok()).toBe(true);
+    const refreshed = await request.get('/template-manager/api/screen' + alternateQuery);
+    expect(refreshed.ok()).toBe(true);
+    const after = await refreshed.json();
+    expect(after.applied).toBe(true);
+    expect(after.elements.find(e => e.name === 'invalidPasswordBanner').y).toBe(newY);
+    const unchanged = await (await request.get('/template-manager/api/screen' + alternateQuery)).json();
+    expect(unchanged.applied).toBe(false);
+  }
 
   await page.getByLabel('Reference capture').selectOption('');
   await expect(banner).toContainText('Absent in this capture');
