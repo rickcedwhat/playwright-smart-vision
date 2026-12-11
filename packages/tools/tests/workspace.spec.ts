@@ -733,6 +733,80 @@ test('leaves browser refresh shortcuts to the browser', async ({ page }) => {
   expect(intercepted).toEqual([false, false, false, false]);
 });
 
+test('undo restores an erased hand-drawn box and saves it through Reload', async ({ page, request }) => {
+  const name = 'undo-form';
+  const screenshot = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+  const imported = await request.post('/template-manager/api/import-screen?name=' + name, {
+    data: { image: screenshot.toString('base64') },
+  });
+  expect(imported.status(), await imported.text()).toBe(201);
+  await page.goto('/template-manager?screen=' + name);
+  await expect(page.locator('#blank')).toBeVisible();
+
+  const tools = page.locator('#boxesToolbar');
+  await page.getByRole('button', { name: 'Boxes', exact: true }).click();
+  await tools.getByRole('button', { name: 'Draw', exact: true }).click();
+  const blank = (await page.locator('#blank').boundingBox())!;
+  const drag = async (from: number, to: number) => {
+    await page.mouse.move(blank.x + from, blank.y + from);
+    await page.mouse.down();
+    await page.mouse.move(blank.x + to, blank.y + to);
+    await page.mouse.up();
+  };
+
+  await drag(45, 85);
+  await expect(page.locator('#overlays [data-key="box:1"]')).toBeVisible();
+  await drag(25, 145);
+  const manual = page.locator('#overlays [data-key="box:2"]');
+  await expect(manual).toBeVisible();
+  const boxes = async () => (await (await request.get('/template-manager/api/screen?name=' + name)).json()).boxes;
+  const drawn = await boxes();
+  expect(drawn).toHaveLength(2);
+
+  await tools.getByRole('button', { name: 'Erase', exact: true }).click();
+  // The lasso crosses both boxes.
+  await drag(40, 90);
+  await expect(manual).toHaveCount(0);
+  expect(await boxes()).toEqual([]);
+
+  const writeBoxes = '**/api/boxes?name=' + name;
+  await page.route(writeBoxes, route => route.fulfill({ status: 500, json: { error: 'undo save failed' } }), { times: 1 });
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#status')).toHaveText('undo save failed');
+  await expect(manual).toHaveCount(0);
+  expect(await boxes()).toEqual([]);
+  await expect(tools.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(writeBoxes, async route => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  const reload = page.getByRole('button', { name: 'Reload', exact: true });
+  await page.keyboard.press('Control+z');
+  try {
+    await expect(reload).toBeDisabled();
+    await expect(manual).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(manual).toBeVisible();
+  await expect(reload).toBeEnabled();
+  expect(await boxes()).toEqual(drawn);
+  await page.keyboard.press('Meta+Shift+z');
+  await expect(manual).toHaveCount(0);
+  expect(await boxes()).toEqual([]);
+
+  await tools.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(manual).toBeVisible();
+  await reload.click();
+  await expect(manual).toBeVisible();
+  expect(await boxes()).toEqual(drawn);
+  await expect(tools.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  await expect(tools.getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
+});
+
 test('drawing is blocked during reload and after a failed reload', async ({ page, request }) => {
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();
