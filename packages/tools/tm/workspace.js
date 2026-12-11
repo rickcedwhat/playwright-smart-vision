@@ -1,5 +1,6 @@
 /* UI adapter over the existing authoring engine. No mock data or embedded agent workflow. */
 let libraryNames = [];
+let libraryRefreshGeneration = 0;
 let workspaceDefaultsOpen = false;
 window.workspaceDefaultsOpen = false;
 let workspaceSelection = '';
@@ -81,9 +82,15 @@ function syncInspectorProperties() {
 }
 
 async function refreshLibrary() {
-  const data = await api('/api/ls?path=screens');
-  libraryNames = (data.local?.dirs || []).sort();
-  syncWorkspace();
+  const generation = ++libraryRefreshGeneration;
+  try {
+    const data = await api('/api/ls?path=screens');
+    if (generation !== libraryRefreshGeneration) return;
+    libraryNames = (data.local?.dirs || []).sort();
+    syncWorkspace();
+  } catch (error) {
+    if (generation === libraryRefreshGeneration) throw error;
+  }
 }
 function syncWorkspace() {
   if (!$('screenList')) return;
@@ -182,12 +189,6 @@ for (const target of [$('stage'), treeEl, $('viewButtons'), $('reloadScreen'), $
     else setWorkspaceDirty(false);
   }, true);
 }
-document.addEventListener('keydown', event => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r' && workspaceDirty) {
-    if (!canLeaveSelection()) { event.preventDefault(); event.stopImmediatePropagation(); }
-    else setWorkspaceDirty(false);
-  }
-}, true);
 $('adjustBoxes').onclick = () => { if (canLeaveSelection()) { setWorkspaceDirty(false); activateDetectTool('select'); setStatus('Adjust source boxes in this view. Copy revision, then Reload after your agent updates the definition.'); } };
 $('renameElement').onclick = async () => {
   if (!canLeaveSelection()) return;

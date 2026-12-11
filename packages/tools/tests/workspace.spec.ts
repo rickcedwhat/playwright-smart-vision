@@ -577,6 +577,88 @@ test('revised upload requires explicit layout confirmation', async ({ request })
   expect(after.elements.find(e => e.name === target.name).ocrRect).toEqual(target.ocrRect);
 });
 
+test('Reload discovers externally imported screens and refreshes the selected screen', async ({ page, request }) => {
+  await page.goto('/template-manager');
+  const library = page.locator('#screenList');
+  const reload = page.getByRole('button', { name: 'Reload', exact: true });
+  await expect(library.locator('[data-screen="customer-information"]')).toBeVisible();
+
+  const screenshot = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+  const importScreen = async (name: string) => {
+    const response = await request.post('/template-manager/api/import-screen?name=' + name, {
+      data: { image: screenshot.toString('base64') },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+  };
+
+  await importScreen('external-form');
+  await expect(library.locator('[data-screen="external-form"]')).toHaveCount(0);
+  await reload.click();
+  await expect(library.locator('[data-screen="external-form"]')).toBeVisible();
+  await expect(page.locator('#welcome')).toBeVisible();
+
+  await library.locator('[data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#popRead').selectOption('clipboard');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+  await importScreen('external-error-form');
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await reload.click();
+  await expect(library.locator('[data-screen="external-error-form"]')).toHaveCount(0);
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+
+  const screenReloaded = page.waitForResponse(response => response.url().includes('/api/screen?name=customer-information'));
+  page.once('dialog', dialog => dialog.accept());
+  await reload.click();
+  expect((await screenReloaded).ok()).toBe(true);
+  await expect(library.locator('[data-screen="external-error-form"]')).toBeVisible();
+  await expect(page.locator('#screenTitle')).toHaveText('customer-information');
+});
+
+test('a slower Library refresh cannot hide a newly discovered screen', async ({ page, request }) => {
+  await page.goto('/template-manager');
+  const library = page.locator('#screenList');
+  await expect(library.locator('[data-screen="customer-information"]')).toBeVisible();
+  const listing = '/template-manager/api/ls?path=screens';
+  const previous = await (await request.get(listing)).json();
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**' + listing, async route => {
+    await gate;
+    await route.fulfill({ json: previous });
+  }, { times: 1 });
+  const requested = page.waitForRequest(request => request.url().endsWith(listing));
+  const earlierRefresh = page.evaluate('refreshLibrary()');
+  try {
+    await requested;
+    const screenshot = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+    const imported = await request.post('/template-manager/api/import-screen?name=refresh-race-form', {
+      data: { image: screenshot.toString('base64') },
+    });
+    expect(imported.status(), await imported.text()).toBe(201);
+    await page.evaluate('refreshLibrary()');
+  } finally {
+    release();
+    await earlierRefresh;
+  }
+  await expect(library.locator('[data-screen="refresh-race-form"]')).toBeVisible();
+});
+
+test('leaves browser refresh shortcuts to the browser', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  const intercepted = await page.evaluate(() =>
+    [{ ctrlKey: true }, { metaKey: true }].flatMap(modifier =>
+      [false, true].map(shiftKey => !document.body.dispatchEvent(new KeyboardEvent('keydown', {
+        ...modifier, shiftKey, key: shiftKey ? 'R' : 'r', bubbles: true, cancelable: true,
+      }))),
+    ),
+  );
+  expect(intercepted).toEqual([false, false, false, false]);
+});
+
 test('drawing is blocked during reload and after a failed reload', async ({ page, request }) => {
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();

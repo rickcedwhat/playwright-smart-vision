@@ -2923,11 +2923,13 @@ document.getElementById('copyPrompt').onclick = async () => {
   } catch (err) { setStatus(err.message, true); }
 };
 document.getElementById('reloadScreen').onclick = async () => {
-  try {
-    const name = currentScreen();
-    if (!name) throw new Error('select a screen first');
-    await loadScreen(name);
-  } catch (err) { setStatus(err.message, true); }
+  const name = currentScreen();
+  const screen = name ? loadScreen(name) : undefined;
+  const generation = screenLoadGeneration;
+  const results = await Promise.allSettled([screen, refreshLibrary()]);
+  if (generation !== screenLoadGeneration) return;
+  const failure = results.find(result => result.status === 'rejected');
+  if (failure) setStatus(failure.reason.message, true);
 };
 document.getElementById('applyScreenChanges').onclick = async event => {
   const name = currentScreen();
@@ -3142,7 +3144,6 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'b') { e.preventDefault(); document.getElementById('toolDraw').click(); }
   if ((e.metaKey || e.ctrlKey) && e.key === 'e') { e.preventDefault(); document.getElementById('toolErase').click(); }
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'C') { e.preventDefault(); document.getElementById('copyPrompt').click(); }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'r') { e.preventDefault(); document.getElementById('reloadScreen').click(); }
 }, true);
 
 // ── Configure modal ────────────────────────────────────────────────────────────
