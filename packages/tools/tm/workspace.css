@@ -29,3 +29,8 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 .property-help { font-size:12px; line-height:1.5; color:#98aab7; margin:4px 0 12px; }
 #pop #ocrCorrections { padding:8px 0; }
 #popSaveOpts { width:100%; margin:4px 0 12px; }
+
+#captureControls { padding:0 18px 10px; color:#acbac5; font-size:12px; }
+#captureControls label { margin-right:6px; }
+#captureControls select, #captureControls button { font-size:12px; }
+#elementList .library-row small { flex:none; }

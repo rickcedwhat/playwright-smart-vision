@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
+import { captureDirectory, saveScreenCapture, applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
 import { VisionUtil, ensureCvReady, getCv } from '@rickcedwhat/playwright-smart-vision/utils/vision';
 
 export const TM_V2_BASE = '/template-manager';
@@ -202,17 +202,48 @@ function resetScreenDir(name) {
   if (!fs.existsSync(dir)) return false;
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ent.name === 'blank.png') continue;
+    if (ent.name === 'captures' && ent.isDirectory()) {
+      const capturesPath = path.join(dir, ent.name);
+      for (const capture of fs.readdirSync(capturesPath, { withFileTypes: true })) {
+        if (!capture.isDirectory()) continue;
+        for (const file of ['boxes.json', 'boxes-annotated.png']) {
+          fs.rmSync(path.join(capturesPath, capture.name, file), { force: true });
+        }
+      }
+      continue;
+    }
     fs.rmSync(path.join(dir, ent.name), { recursive: true, force: true });
   }
   return true;
 }
 
-function hasNewerFirstPass(name) {
+function hasNewerAuthoring(name) {
   const dir = screenDir(name);
   const firstPassPath = path.join(dir, 'first-pass.json');
   const indexPath = path.join(dir, 'index.json');
-  return fs.existsSync(firstPassPath) && (!fs.existsSync(indexPath)
-    || fs.statSync(firstPassPath).mtimeMs > fs.statSync(indexPath).mtimeMs);
+  if (!fs.existsSync(firstPassPath)) return false;
+  if (!fs.existsSync(indexPath)) return true;
+  const appliedAt = fs.statSync(indexPath).mtimeMs;
+  if (fs.statSync(firstPassPath).mtimeMs > appliedAt) return true;
+  // The caller has validated first-pass and all referenced capture files.
+  const firstPass = JSON.parse(fs.readFileSync(firstPassPath, 'utf8'));
+  const captures = new Set(firstPass.elements.flatMap(element => [
+    ...(element.capture === undefined ? [] : [element.capture]),
+    ...Object.keys(element.captureBoxIds || {}),
+  ]));
+  return [...captures].some(capture => {
+    const source = captureDirectory(dir, capture);
+    return ['blank.png', 'boxes.json'].some(file => fs.statSync(path.join(source, file)).mtimeMs > appliedAt);
+  });
+}
+
+function listCaptures(dir) {
+  const root = path.join(dir, 'captures');
+  if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && /^[a-z0-9][a-z0-9_-]*$/.test(entry.name)
+      && fs.lstatSync(path.join(root, entry.name, 'blank.png'), { throwIfNoEntry: false })?.isFile())
+    .map(entry => entry.name).sort();
 }
 
 function send(res, status, body, type = 'application/json') {
@@ -264,20 +295,21 @@ async function handleInternal(req, res, url, standalone) {
     return;
   }
 
-  if (['/api/import-screen', '/api/element-definition'].includes(url.pathname)) {
+  if (['/api/import-screen', '/api/import-capture', '/api/element-definition', '/api/detect', '/api/boxes'].includes(url.pathname)) {
     if ((req.headers.origin && req.headers.origin !== url.origin) || req.headers['sec-fetch-site'] === 'cross-site') {
       send(res, 403, { error: 'Open this action from the local Template Manager.' });
       return;
     }
   }
 
-  if (req.method === 'POST' && url.pathname === '/api/import-screen') {
+  if (req.method === 'POST' && ['/api/import-screen', '/api/import-capture'].includes(url.pathname)) {
+    const alternate = url.pathname === '/api/import-capture';
     const screen = assertScreenName(name);
     if (!/^[a-zA-Z0-9_-]+$/.test(screen) || !screenCatalogKey(screen)) throw new Error('Use letters, numbers, hyphens or underscores for the screen name.');
     const dir = screenDir(screen);
-    if (fs.existsSync(dir)) { send(res, 409, { error: 'That screen already exists. Choose a new name.' }); return; }
+    if (!alternate && fs.existsSync(dir)) { send(res, 409, { error: 'That screen already exists. Choose a new name.' }); return; }
     const catalogKeyExists = () => fs.existsSync(CACHE_DIR) && fs.readdirSync(CACHE_DIR, { withFileTypes: true }).some(entry => entry.isDirectory() && screenCatalogKey(entry.name) === screenCatalogKey(screen));
-    if (catalogKeyExists()) {
+    if (!alternate && catalogKeyExists()) {
       send(res, 409, { error: 'That screen name would duplicate an existing generated catalog key.' }); return;
     }
     const body = JSON.parse(await readBody(req, 15 * 1024 * 1024));
@@ -300,6 +332,13 @@ async function handleInternal(req, res, url, standalone) {
     const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
     if (!width || !height || width * height > 32000000) throw new Error('Screenshot dimensions are too large.');
     if (png[28] !== 0) throw new Error('Use a non-interlaced PNG screenshot. Re-export this image before importing.');
+    if (alternate) {
+      await ensureConfigured();
+      const capture = url.searchParams.get('capture') ?? '';
+      saveScreenCapture(screen, capture, png);
+      send(res, 201, { name: screen, capture, width, height });
+      return;
+    }
     PNG.sync.read(png); // Validate before creating any files.
     // Another upload can finish while this request awaits its body. Check and write atomically.
     if (catalogKeyExists()) { send(res, 409, { error: 'That screen name would duplicate an existing generated catalog key.' }); return; }
@@ -448,11 +487,14 @@ async function handleInternal(req, res, url, standalone) {
     const authoringValidation = fs.existsSync(path.join(dir, 'first-pass.json'))
       ? validateScreenAuthoring(assertScreenName(name))
       : { valid: false, errors: [], warnings: [], elements: [], status: 'not-authored' };
-    const newerFirstPass = authoringValidation.valid && hasNewerFirstPass(name);
+    const newerFirstPass = authoringValidation.valid && hasNewerAuthoring(name);
     const applied = newerFirstPass && !standalone;
     if (applied) applyScreen(name, undefined, { catalogDefaults: readDefaults() });
     const indexPath = path.join(dir, 'index.json');
-    const boxesPath = path.join(dir, 'boxes.json');
+    const capture = url.searchParams.get('capture') ?? undefined;
+    const source = captureDirectory(dir, capture);
+    const captures = listCaptures(dir);
+    const boxesPath = path.join(source, 'boxes.json');
     const firstPassPath = path.join(dir, 'first-pass.json');
     let width = 0;
     let height = 0;
@@ -487,8 +529,9 @@ async function handleInternal(req, res, url, standalone) {
       labels,
       firstPass,
       authoringValidation,
-      hasBlank: fs.existsSync(path.join(dir, 'blank.png')),
-      hasAnnotated: fs.existsSync(path.join(dir, 'boxes-annotated.png')),
+      captures,
+      hasBlank: fs.existsSync(path.join(source, 'blank.png')),
+      hasAnnotated: fs.existsSync(path.join(source, 'boxes-annotated.png')),
       applied,
       pendingApply: standalone && newerFirstPass,
     });
@@ -497,7 +540,7 @@ async function handleInternal(req, res, url, standalone) {
 
   if (req.method === 'POST' && url.pathname === '/api/detect' && name) {
     await ensureConfigured();
-    const result = await detectScreen(assertScreenName(name));
+    const result = await detectScreen(assertScreenName(name), { capture: url.searchParams.get('capture') ?? undefined });
     send(res, 200, {
       name,
       width: result.width,
@@ -511,7 +554,7 @@ async function handleInternal(req, res, url, standalone) {
   if (req.method === 'PUT' && url.pathname === '/api/boxes' && name) {
     await ensureConfigured();
     const body = JSON.parse(await readBody(req) || '{}');
-    const result = await writeBoxes(assertScreenName(name), body.boxes || []);
+    const result = await writeBoxes(assertScreenName(name), body.boxes || [], { capture: url.searchParams.get('capture') ?? undefined });
     send(res, 200, {
       name,
       width: result.width,
@@ -649,11 +692,11 @@ async function handleInternal(req, res, url, standalone) {
     return;
   }
   if (req.method === 'GET' && url.pathname === '/file/blank' && name) {
-    sendFile(res, path.join(screenDir(name), 'blank.png'), 'image/png');
+    sendFile(res, path.join(captureDirectory(screenDir(name), url.searchParams.get('capture') ?? undefined), 'blank.png'), 'image/png');
     return;
   }
   if (req.method === 'GET' && url.pathname === '/file/annotated' && name) {
-    sendFile(res, path.join(screenDir(name), 'boxes-annotated.png'), 'image/png');
+    sendFile(res, path.join(captureDirectory(screenDir(name), url.searchParams.get('capture') ?? undefined), 'boxes-annotated.png'), 'image/png');
     return;
   }
 

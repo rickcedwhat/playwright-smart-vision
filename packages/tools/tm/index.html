@@ -551,6 +551,7 @@
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
 <main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
+<div id="captureControls" hidden><label>Reference capture <select id="referenceCapture"></select></label> <button type="button" id="addCapture">Add capture…</button></div>
 <section id="welcome"><h1>Capture a screen to get started.</h1><p>Open the app you want to test with smart-vision's capture controls. Save a screenshot, then review its targets here.</p><div class="capture-instructions"><div class="hub-only"><b>For this demo</b><code>pnpm capture</code><p>In the Chromium app window, expand the <b>+</b> button at the bottom right. The eye captures a screen; the record button captures state changes.</p></div><p class="standalone-only">Import a PNG from your test app to add it to the screens folder shown in the sidebar.</p><button id="welcomeCapture" type="button">Capture instructions / import image</button></div><p class="muted">Already have screens? Select one from the library. Nothing is selected automatically.</p></section>
 <div id="overlayLegend" hidden><span>Blue · template bounds</span><span>Gold · selection</span><span>Red dot · click point</span><span class="muted">Ctrl + wheel to zoom</span></div>
   <div id="identifyBar" hidden>
@@ -689,6 +690,7 @@
   </div>
 </div>
 </div>
+<dialog id="alternateCaptureDialog"><form method="dialog"><h2>Add reference capture</h2><label>Capture name<input id="alternateCaptureName" placeholder="invalid-password" required></label><label>PNG screenshot<input id="alternateCaptureImage" type="file" accept="image/png" required></label><p id="alternateCaptureStatus" role="status"></p><div class="dialog-actions"><button type="button" class="primary" id="importAlternateCapture">Add capture</button><button value="close">Cancel</button></div></form></dialog>
 <dialog id="captureDialog"><form method="dialog"><h2>Capture a screen</h2><p>The capture button is in the app being tested, separate from this manager.</p><code class="hub-only">pnpm capture</code><p class="hub-only">Expand <b>+</b> in the app's bottom-right corner. Choose the eye to save a screen, or record while a control changes state.</p><p class="standalone-only">Save a PNG of your test app, then import it below.</p><hr><h3>Import an existing screenshot</h3><label>Screen name<input id="importName" type="text" placeholder="customer-form" pattern="[a-zA-Z0-9_-]+"></label><label>PNG screenshot<input id="importImage" type="file" accept="image/png"></label><p id="importStatus" role="status"></p><div class="dialog-actions"><button id="importScreen" type="button" class="primary">Import screen</button><button value="close">Close</button></div></form></dialog>
 <footer><span id="workspaceHint">Capture → detect boxes → copy prompt → reload</span><span id="saveScope">Edits save to this library</span></footer>
 <script>
@@ -968,12 +970,23 @@ function screenRoot(name) {
 
 const firstPassGuidance = 'Follow skills/psv-authoring/SKILL.md in the installed @rickcedwhat/playwright-smart-vision package (under node_modules). In a Smart Vision checkout, use packages/core/skills/psv-authoring/SKILL.md.';
 
+function captureRoot(name) {
+  return screenRoot(name) + (state.capture ? '/captures/' + state.capture : '');
+}
+
+function captureGuidance() {
+  return state.capture
+    ? 'Preserve the existing first-pass elements and readiness. Add new elements with capture: ' + JSON.stringify(state.capture) + ' and IDs from this capture.'
+    : '';
+}
+
 function namingPrompt(name) {
-  const root = screenRoot(name);
+  const root = captureRoot(name);
   return [
     'Name the detected boxes for smart-vision screen "' + name + '".',
     '',
     firstPassGuidance,
+    captureGuidance(),
     '',
     'Read:',
     '- ' + root + '/boxes.json',
@@ -984,7 +997,7 @@ function namingPrompt(name) {
 
 function revisionPrompt(name) {
   const info = inspectInfo(pinnedKey);
-  const root = screenRoot(name);
+  const root = captureRoot(name);
   const selected = info
     ? 'I selected crop "' + info.name + '" (type: ' + (info.type || '—') + ').'
     : 'Revise names I disagree with.';
@@ -994,9 +1007,10 @@ function revisionPrompt(name) {
     selected,
     '',
     firstPassGuidance,
+    captureGuidance(),
     '',
     'Read:',
-    '- ' + root + '/first-pass.json',
+    '- ' + screenRoot(name) + '/first-pass.json',
     '- ' + root + '/boxes.json',
     '- ' + root + '/boxes-annotated.png',
     '- ' + root + '/blank.png',
@@ -1055,9 +1069,9 @@ function partScreenRects(el, parent) {
 }
 
 function namedElementForBox(id) {
-  const fromPass = (state.firstPass && state.firstPass.elements || []).find((el) => (el.boxIds || []).includes(id));
+  const fromPass = (state.firstPass && state.firstPass.elements || []).find((el) => el.capture === state.capture && (el.boxIds || []).includes(id));
   if (fromPass) return fromPass;
-  return (state.elements || []).find((el) => (el.boxIds || []).includes(id));
+  return (state.elements || []).find((el) => el.capture === state.capture && (el.boxIds || []).includes(id));
 }
 
 function catalogSection(el) {
@@ -1484,7 +1498,7 @@ function renderPop() {
   const info = inspectInfo(key);
   const el = catalogElement(key);
   document.getElementById('copyRevise').disabled = !pinnedKey;
-  if (!info || !el) {
+  if (!info || !el || el.capture !== state.capture) {
     hidePop();
     return;
   }
@@ -1648,6 +1662,10 @@ async function copyText(text, ok) {
   setStatus(ok);
 }
 
+function captureQuery(capture = state.capture) {
+  return capture ? '&capture=' + encodeURIComponent(capture) : '';
+}
+
 let screenLoadGeneration = 0;
 let screenStateValid = false;
 async function loadScreen(name, opts = {}) {
@@ -1678,10 +1696,12 @@ async function loadScreen(name, opts = {}) {
     await boxWrite.request.catch(() => {});
     if (generation !== screenLoadGeneration) return;
   }
-  const data = await api('/api/screen?name=' + encodeURIComponent(name));
+  const data = await api('/api/screen?name=' + encodeURIComponent(name) + captureQuery(opts.capture || ''));
   if (generation !== screenLoadGeneration) return;
   state = {
     name,
+    capture: opts.capture || undefined,
+    captures: data.captures || [],
     elements: data.elements || [],
     sections: data.sections || [],
     boxes: data.boxes || [],
@@ -1695,10 +1715,12 @@ async function loadScreen(name, opts = {}) {
   screenStateValid = true;
   document.getElementById('applyScreenChanges').hidden = !data.pendingApply;
   for (const el of state.elements) {
+    if (el.capture !== state.capture) continue;
     for (const id of el.boxIds || []) state.names[id] = el.name;
   }
   if (data.firstPass && data.firstPass.elements) {
     for (const el of data.firstPass.elements) {
+      if (el.capture !== state.capture) continue;
       for (const id of el.boxIds || []) state.names[id] = el.name;
     }
   }
@@ -1817,7 +1839,7 @@ async function renderImage() {
     blank.src = TM_BASE + '/file?path=' + encodeURIComponent(selectedFile) + '&t=' + Date.now();
     return;
   }
-  blank.src = TM_BASE + '/file/blank?name=' + encodeURIComponent(state.name) + '&t=' + Date.now();
+  blank.src = TM_BASE + '/file/blank?name=' + encodeURIComponent(state.name) + captureQuery() + '&t=' + Date.now();
 }
 
 function overlayMode() {
@@ -1876,7 +1898,7 @@ async function persistBoxes(boxes, status, direction = 'edit') {
   if (!name) throw new Error('select a screen first');
   const generation = screenLoadGeneration;
   const previous = state.boxes;
-  const request = api('/api/boxes?name=' + encodeURIComponent(name), {
+  const request = api('/api/boxes?name=' + encodeURIComponent(name) + captureQuery(), {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ boxes }),
@@ -1963,6 +1985,12 @@ function markActive() {
   });
 }
 
+function displayCaptureRect(element) {
+  return state.capture && element.captureRects && Object.hasOwn(element.captureRects, state.capture)
+    ? element.captureRects[state.capture]
+    : undefined;
+}
+
 function paint() {
   if (!state.name) {
     overlays.innerHTML = '';
@@ -1978,12 +2006,15 @@ function paint() {
   let html = '';
   if (overlayMode() === 'crops') {
     for (const sec of state.sections || []) {
-      if (!sec.width) continue;
+      if (state.capture || !sec.width) continue;
       html += '<div class="section-box" style="left:' + (sec.x * scaleX) + 'px;top:' + (sec.y * scaleY) + 'px;width:' + (sec.width * scaleX) + 'px;height:' + (sec.height * scaleY) + 'px"></div>';
     }
-    const crops = [...state.elements].sort((a, b) => a.width * a.height - b.width * b.height);
+    const crops = state.elements.flatMap(el => {
+      const rect = el.capture === state.capture ? el : displayCaptureRect(el);
+      return rect ? [{ ...el, ...rect }] : [];
+    }).sort((a, b) => a.width * a.height - b.width * b.height);
     for (const el of crops) {
-      const target = clickTargetRect(el, selectedPartName);
+      const target = el.capture === state.capture ? clickTargetRect(el, selectedPartName) : null;
       const dotX = target && el.width ? ((target.x - el.x + target.width / 2) / el.width * 100) : 50;
       const dotY = target && el.height ? ((target.y - el.y + target.height / 2) / el.height * 100) : 50;
       html += '<div class="el-box" data-key="crop:' + el.name + '" style="left:' + (el.x * scaleX) + 'px;top:' + (el.y * scaleY) + 'px;width:' + (el.width * scaleX) + 'px;height:' + (el.height * scaleY) + 'px;--dot-x:' + dotX + '%;--dot-y:' + dotY + '%"></div>';
@@ -2046,6 +2077,11 @@ overlays.addEventListener('click', (e) => {
   if (view !== 'catalog') return;
   const hit = e.target.closest('[data-key]');
   if (!hit) return;
+  const element = catalogElement(hit.dataset.key);
+  if (element && element.capture !== state.capture) {
+    activateWorkspaceElement(element.name);
+    return;
+  }
   pinnedKey = hit.dataset.key === pinnedKey ? '' : hit.dataset.key;
   hoverKey = hit.dataset.key;
   renderPop();
@@ -2963,7 +2999,7 @@ document.getElementById('copyPrompt').onclick = async () => {
 };
 document.getElementById('reloadScreen').onclick = async () => {
   const name = currentScreen();
-  const screen = name ? loadScreen(name) : undefined;
+  const screen = name ? loadScreen(name, { capture: state.capture }) : undefined;
   const generation = screenLoadGeneration;
   const [result] = await Promise.allSettled([screen, refreshLibrary()]);
   if (generation === screenLoadGeneration && result.status === 'rejected') {
@@ -2979,7 +3015,7 @@ document.getElementById('applyScreenChanges').onclick = async event => {
   button.disabled = true;
   try {
     await api('/api/apply?name=' + encodeURIComponent(name), { method: 'POST' });
-    if (generation === screenLoadGeneration) await loadScreen(name, { status: name + ' — applied first-pass.json' });
+    if (generation === screenLoadGeneration) await loadScreen(name, { capture: state.capture, status: name + ' — applied first-pass.json' });
   } catch (err) {
     if (generation === screenLoadGeneration) setStatus(err.message, true);
   } finally {
@@ -2999,13 +3035,16 @@ async function runDetect() {
   const name = currentScreen();
   if (!name) throw new Error('select a screen first');
   setStatus('detecting…');
-  const result = await api('/api/detect?name=' + encodeURIComponent(name), { method: 'POST' });
+  const capture = state.capture;
+  const generation = screenLoadGeneration;
+  const result = await api('/api/detect?name=' + encodeURIComponent(name) + captureQuery(), { method: 'POST' });
+  if (generation !== screenLoadGeneration) return;
   const n = (result.boxes || []).length;
   const nLabels = (result.labels || []).length;
   const status = n
     ? 'detected ' + n + ' boxes' + (nLabels ? ', ' + nLabels + ' labels' : '') + ' — Draw to add, Erase to remove'
     : 'no empty fields — drag on the screenshot to add boxes';
-  await loadScreen(name, { view: 'draft', status });
+  await loadScreen(name, { capture, view: 'draft', status });
 }
 document.getElementById('detect').onclick = async () => {
   try { await runDetect(); } catch (err) { setStatus(err.message, true); }
@@ -3030,7 +3069,7 @@ async function resetLocal({ all }) {
   if (boxWrite) throw new Error('Wait for the box edit to finish.');
   const name = currentScreen();
   if (all) {
-    if (!confirm('Reset all local screens? Keeps only blank.png in each folder.')) return;
+    if (!confirm('Reset all local screens? Keeps the default and alternate screenshots.')) return;
     const out = await api('/api/reset', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -3039,7 +3078,7 @@ async function resetLocal({ all }) {
     setStatus('reset ' + (out.reset || []).length + ' screens');
   } else {
     if (!name) throw new Error('select a screen first');
-    if (!confirm('Reset ' + name + '? Keeps only blank.png.')) return;
+    if (!confirm('Reset ' + name + '? Keeps the default and alternate screenshots.')) return;
     await api('/api/reset', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

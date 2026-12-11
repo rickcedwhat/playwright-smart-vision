@@ -919,3 +919,51 @@ test('keeps the deep-linked inspector open when settings load late', async ({ pa
   await expect(page.locator('#elementNameInput')).toHaveValue('save');
   await expect(page.locator('#viewButtons [data-view="catalog"]')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('reviews a banner on its source capture without adding a second screen', async ({ page, request }) => {
+  const name = 'alternate-login';
+  const normal = (await request.get('/template-manager/file/blank?name=customer-information'));
+  expect(normal.ok()).toBe(true);
+  const imported = await request.post('/template-manager/api/import-screen?name=' + name, {
+    data: { image: (await normal.body()).toString('base64') },
+  });
+  expect(imported.ok()).toBe(true);
+  const { width, height } = await imported.json();
+  await page.goto('/template-manager');
+  await page.locator(`#screenList [data-screen="${name}"]`).click();
+  await page.getByRole('button', { name: 'Add capture…' }).click();
+  await page.getByLabel('Capture name').fill('invalid-password');
+  await page.getByRole('dialog').getByLabel('PNG screenshot').setInputFiles(screenImage);
+  await page.getByRole('button', { name: 'Add capture', exact: true }).click();
+  await expect(page.getByLabel('Reference capture')).toHaveValue('invalid-password');
+
+  const normalQuery = '?name=' + name;
+  const alternateQuery = normalQuery + '&capture=invalid-password';
+  for (const [query, y] of [[normalQuery, 0.15], [alternateQuery, 0.3]] as const) {
+    const result = await request.put('/template-manager/api/boxes' + query, {
+      data: { boxes: [{ id: 1, x: Math.round(width * 0.2), y: Math.round(height * y), width: 160, height: 24 }] },
+    });
+    expect(result.ok()).toBe(true);
+  }
+  const authored = await request.put('/template-manager/api/first-pass' + normalQuery, { data: {
+    ready: 'loginButton',
+    elements: [
+      { name: 'loginButton', type: 'button', boxIds: [1] },
+      { name: 'invalidPasswordBanner', type: 'message', capture: 'invalid-password', boxIds: [1], ocrSource: 'live' },
+    ],
+  } });
+  expect(authored.ok(), await authored.text()).toBe(true);
+  for (let i = 0; i < 2; i++) expect((await request.post('/template-manager/api/apply' + normalQuery)).ok()).toBe(true);
+  await page.getByLabel('Reference capture').selectOption('');
+  await page.locator('#viewButtons [data-view="catalog"]').click();
+  await expect(page.locator('[data-key="crop:loginButton"]')).toBeVisible();
+  const banner = page.locator('[data-element="invalidPasswordBanner"]');
+  await expect(banner).toContainText('Absent in this capture');
+  await expect(page.locator('[data-key="crop:invalidPasswordBanner"]')).toHaveCount(0);
+  await banner.click();
+  await expect(page.getByLabel('Reference capture')).toHaveValue('invalid-password');
+  await expect(page.locator('[data-key="crop:invalidPasswordBanner"]')).toBeVisible();
+  await expect(page.locator('#elementNameInput')).toHaveValue('invalidPasswordBanner');
+  await expect(page.locator('#popOcrSource')).toHaveValue('live');
+  await expect(page.locator('#popCanvas')).toBeVisible();
+});

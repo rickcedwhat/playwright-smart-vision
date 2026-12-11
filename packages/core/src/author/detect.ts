@@ -1,3 +1,4 @@
+import { captureDirectory, type CaptureOptions } from './captures.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
@@ -323,9 +324,9 @@ function writeDetectFiles(
  * Run OpenCV box detection + OCR labels on `{storage.root}/{name}/blank.png`.
  * Writes `boxes.json` and `boxes-annotated.png` next to the blank.
  */
-export async function detectScreen(name: string): Promise<DetectScreenResult> {
+export async function detectScreen(name: string, { capture }: CaptureOptions = {}): Promise<DetectScreenResult> {
   await ensureCvReady();
-  const dir = screenDir(name);
+  const dir = captureDirectory(screenDir(name), capture);
   const blankPath = path.join(dir, 'blank.png');
   if (!fs.existsSync(blankPath)) {
     throw new Error(`detectScreen('${name}'): no blank.png at ${blankPath} — capture with saveScreen() or the eye FAB first`);
@@ -339,14 +340,19 @@ export async function detectScreen(name: string): Promise<DetectScreenResult> {
     if (val) box.value = val;
   }
   const clusters = groupBoxClusters(boxes);
+  if (capture !== undefined) {
+    // Detection awaits OCR. Recheck the capture before replacing its geometry.
+    captureDirectory(screenDir(name), capture);
+    if (!fs.readFileSync(blankPath).equals(blank)) throw new Error('Capture changed while Detect was running.');
+  }
   const { boxesPath, annotatedPath } = writeDetectFiles(dir, blank, meta, boxes, labels, clusters);
   return { dir, boxesPath, annotatedPath, width: meta.width, height: meta.height, boxes, labels };
 }
 
 /** Persist boxes (including hand-drawn) and rewrite boxes-annotated.png. Keeps existing labels. */
-export async function writeBoxes(name: string, boxes: DetectedBox[]): Promise<DetectScreenResult> {
+export async function writeBoxes(name: string, boxes: DetectedBox[], { capture }: CaptureOptions = {}): Promise<DetectScreenResult> {
   await ensureCvReady();
-  const dir = screenDir(name);
+  const dir = captureDirectory(screenDir(name), capture);
   const blankPath = path.join(dir, 'blank.png');
   if (!fs.existsSync(blankPath)) {
     throw new Error(`writeBoxes('${name}'): no blank.png at ${blankPath}`);

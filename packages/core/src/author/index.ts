@@ -31,3 +31,6 @@ export type { ScreenVisualComparison, ScreenComparisonTarget } from './compare.j
 
 export { validateRead } from './validate-read.js';
 export type { ValidateReadOptions, ReadValidation, FieldReadEvidence } from './validate-read.js';
+
+export { saveScreenCapture, captureDirectory } from './captures.js';
+export type { CaptureOptions } from './captures.js';

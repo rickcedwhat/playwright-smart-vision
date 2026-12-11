@@ -90,3 +90,16 @@ between elements while the library has focus.
 Rerun the affected test after making a change. If the new UI violates the
 expected behavior, keep the assertion and report the mismatch with the
 screenshot and actual value.
+
+### Review an alternate capture
+
+Use **Add capture…** on an existing screen to save another PNG, such as an
+invalid-password state. The **Reference capture** picker switches between
+screenshots for that screen. Detect and Boxes work on the selected capture,
+which has its own set of box IDs.
+
+In the screen's first pass, set `capture` on any new element authored from that
+screenshot, then Apply. On the default reference, the element stays in the
+Elements list and is marked **Absent in this capture**. Selecting it opens the
+source capture with its template and OCR settings. An existing element can
+also declare `captureBoxIds` for its shifted overlay on another capture.

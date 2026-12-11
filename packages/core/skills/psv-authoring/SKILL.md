@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.5.0"
   type: core
-  source_paths: "src/author/detect.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
+  source_paths: "src/author/detect.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
 ---
 
 # Author editable screen assets
@@ -52,6 +52,20 @@ Read [the first-pass schema and refinement rules](references/first-pass.md) when
 Capture stable identity separately from changing values. Detect proposes boxes/labels; inspect its annotated image before assigning names. Missing or merged boxes can be corrected through manual Draw / `writeBoxes()`, using geometry measured from the capture. Manually cropped PNGs alone are not a canonical authoring definition. Do not invent box IDs or emit only runtime rectangles as first-pass input.
 
 Keep templates reusable: stable labels/titles/control structure, semantic names and only the targets needed for the accepted flow plus justified nearby reuse. A filled customer's email/phone is data, not a reusable table target. Window movement does not automatically require a new screen. Distinguish a different screen from loading, focus, hover or open-menu states of the same place.
+
+When an existing screen gains optional content, identify the screen from stable
+targets first. For example, a rejected login usually belongs to the existing
+login form even if the banner shifts the controls. Keep its default capture and
+ready targets. Add a named capture with
+`saveScreenCapture('login-form', 'invalid-password', screenshotBuffer)`, then
+run `detectScreen('login-form', { capture: 'invalid-password' })`. If Detect
+misses the banner, adjust the boxes with `writeBoxes(name, boxes, { capture })`.
+Append an element with `capture: 'invalid-password'` and box IDs from that
+capture to the existing first pass. Use live OCR to read the changing message
+when its appearance provides a stable anchor. Review the actual source crop and
+value region in Template Manager, where the normal capture marks the banner
+absent. See [capture-specific box IDs](references/first-pass.md#alternate-captures)
+for a shared target that shifts between captures.
 
 For a recording, inspect transitions as well as stationary frames. If a brief required state is unclear, inspect nearby frames more closely and report uncertainty; a fixed low sampling rate can miss it. A demonstrated Save cycle does not establish unseen persistence.
 
