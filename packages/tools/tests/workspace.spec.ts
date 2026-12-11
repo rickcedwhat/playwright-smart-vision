@@ -955,10 +955,10 @@ test('reviews a banner on its source capture without adding a second screen', as
   expect(authored.ok(), await authored.text()).toBe(true);
   for (let i = 0; i < 2; i++) expect((await request.post('/template-manager/api/apply' + normalQuery)).ok()).toBe(true);
   await page.getByLabel('Reference capture').selectOption('');
-  await page.locator('#viewButtons [data-view="catalog"]').click();
-  await expect(page.locator('[data-key="crop:loginButton"]')).toBeVisible();
   const banner = page.locator('[data-element="invalidPasswordBanner"]');
   await expect(banner).toContainText('Absent in this capture');
+  await page.locator('#viewButtons [data-view="catalog"]').click();
+  await expect(page.locator('[data-key="crop:loginButton"]')).toBeVisible();
   await expect(page.locator('[data-key="crop:invalidPasswordBanner"]')).toHaveCount(0);
   await banner.click();
   await expect(page.getByLabel('Reference capture')).toHaveValue('invalid-password');
