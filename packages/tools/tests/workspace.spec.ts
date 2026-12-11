@@ -577,6 +577,162 @@ test('revised upload requires explicit layout confirmation', async ({ request })
   expect(after.elements.find(e => e.name === target.name).ocrRect).toEqual(target.ocrRect);
 });
 
+test('Reload discovers externally imported screens and refreshes the selected screen', async ({ page, request }) => {
+  await page.goto('/template-manager');
+  const library = page.locator('#screenList');
+  const reload = page.getByRole('button', { name: 'Reload', exact: true });
+  await expect(library.locator('[data-screen="customer-information"]')).toBeVisible();
+
+  const screenshot = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+  const importScreen = async (name: string) => {
+    const response = await request.post('/template-manager/api/import-screen?name=' + name, {
+      data: { image: screenshot.toString('base64') },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+  };
+
+  await importScreen('external-form');
+  await expect(library.locator('[data-screen="external-form"]')).toHaveCount(0);
+  await reload.click();
+  await expect(library.locator('[data-screen="external-form"]')).toBeVisible();
+  await expect(page.locator('#welcome')).toBeVisible();
+
+  await library.locator('[data-screen="customer-information"]').click();
+  await page.locator('#elementList [data-element="lastName"]').click();
+  await page.locator('#popRead').selectOption('clipboard');
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+  await importScreen('external-error-form');
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await reload.click();
+  await expect(library.locator('[data-screen="external-error-form"]')).toHaveCount(0);
+  await expect(page.locator('#editState')).toHaveText('Unsaved');
+
+  const screenReloaded = page.waitForResponse(response => response.url().includes('/api/screen?name=customer-information'));
+  page.once('dialog', dialog => dialog.accept());
+  await reload.click();
+  expect((await screenReloaded).ok()).toBe(true);
+  await expect(library.locator('[data-screen="external-error-form"]')).toBeVisible();
+  await expect(page.locator('#screenTitle')).toHaveText('customer-information');
+});
+
+test('a slower Library refresh cannot hide a newly discovered screen', async ({ page, request }) => {
+  await page.goto('/template-manager');
+  const library = page.locator('#screenList');
+  await expect(library.locator('[data-screen="customer-information"]')).toBeVisible();
+  const listing = '/template-manager/api/ls?path=screens';
+  const previous = await (await request.get(listing)).json();
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**' + listing, async route => {
+    await gate;
+    await route.fulfill({ json: previous });
+  }, { times: 1 });
+  const requested = page.waitForRequest(request => request.url().endsWith(listing));
+  const earlierRefresh = page.evaluate('refreshLibrary()');
+  try {
+    await requested;
+    const screenshot = await (await request.get('/template-manager/file/blank?name=customer-information')).body();
+    const imported = await request.post('/template-manager/api/import-screen?name=refresh-race-form', {
+      data: { image: screenshot.toString('base64') },
+    });
+    expect(imported.status(), await imported.text()).toBe(201);
+    await page.evaluate('refreshLibrary()');
+  } finally {
+    release();
+    await earlierRefresh;
+  }
+  await expect(library.locator('[data-screen="refresh-race-form"]')).toBeVisible();
+});
+
+test('a failed Library refresh stays visible after selecting a different screen', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.evaluate('workspaceStartup');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await expect(page.locator('#elementList [data-element="save"]')).toBeVisible();
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const listing = '**/api/ls?path=screens';
+  await page.route(listing, async route => {
+    await gate;
+    await route.fulfill({ status: 500, json: { error: 'listing failed' } });
+  }, { times: 1 });
+  const requested = page.waitForRequest(request => request.url().endsWith('/api/ls?path=screens'));
+  await page.getByRole('button', { name: 'Reload', exact: true }).click();
+  try {
+    await requested;
+    await page.locator('#screenList [data-screen="desktop"]').click();
+    await expect(page.locator('#screenTitle')).toHaveText('desktop');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#libraryError')).toHaveText('Library refresh failed: listing failed');
+});
+
+test('a successful welcome-state Reload clears the Library error', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.evaluate('workspaceStartup');
+  await page.route('**/api/ls?path=screens', route =>
+    route.fulfill({ status: 500, json: { error: 'listing failed' } }), { times: 1 });
+  const reload = page.getByRole('button', { name: 'Reload', exact: true });
+  await reload.click();
+  await expect(page.locator('#libraryError')).toContainText('listing failed');
+  await reload.click();
+  await expect(page.locator('#libraryError')).toBeHidden();
+  await expect(page.locator('#welcome')).toBeVisible();
+});
+
+test('a bookmark waits for the latest listing when startup refresh is superseded', async ({ page }) => {
+  // Hold only refreshLibrary's listings, leaving startup tree expansion free to finish.
+  await page.addInitScript(() => {
+    const fetchListing = window.fetch;
+    window.fetch = function (input, init) {
+      if (typeof input === 'string' && input.endsWith('/api/ls?path=screens') &&
+          new Error().stack?.includes('loadLibrary')) {
+        return fetchListing(input + '&testLibraryRefresh=1', init);
+      }
+      return fetchListing(input, init);
+    };
+  });
+  let releaseStartup!: () => void;
+  let releaseReload!: () => void;
+  const startupGate = new Promise<void>(resolve => { releaseStartup = resolve; });
+  const reloadGate = new Promise<void>(resolve => { releaseReload = resolve; });
+  let calls = 0;
+  await page.route('**/api/ls?path=screens&testLibraryRefresh=1', async route => {
+    await (++calls <= 2 ? startupGate : reloadGate);
+    await route.continue();
+  });
+  await page.goto('/template-manager?screen=customer-information&element=save');
+  try {
+    await expect.poll(() => calls).toBe(2);
+    await page.getByRole('button', { name: 'Reload', exact: true }).click();
+    await expect.poll(() => calls).toBe(3);
+    releaseStartup();
+    await page.evaluate('workspaceStartup');
+    await expect(page.locator('#workspaceHeading')).toBeHidden();
+  } finally {
+    releaseStartup();
+    releaseReload();
+  }
+  await expect(page.locator('#elementNameInput')).toHaveValue('save');
+});
+
+test('leaves browser refresh shortcuts to the browser', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  const intercepted = await page.evaluate(() =>
+    [{ ctrlKey: true }, { metaKey: true }].flatMap(modifier =>
+      [false, true].map(shiftKey => !document.body.dispatchEvent(new KeyboardEvent('keydown', {
+        ...modifier, shiftKey, key: shiftKey ? 'R' : 'r', bubbles: true, cancelable: true,
+      }))),
+    ),
+  );
+  expect(intercepted).toEqual([false, false, false, false]);
+});
+
 test('drawing is blocked during reload and after a failed reload', async ({ page, request }) => {
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();

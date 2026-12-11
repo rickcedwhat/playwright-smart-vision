@@ -1,5 +1,7 @@
 /* UI adapter over the existing authoring engine. No mock data or embedded agent workflow. */
 let libraryNames = [];
+let libraryRefreshGeneration = 0;
+let latestLibraryRefresh;
 let workspaceDefaultsOpen = false;
 window.workspaceDefaultsOpen = false;
 let workspaceSelection = '';
@@ -80,10 +82,28 @@ function syncInspectorProperties() {
   $('ocrCorrections').hidden = clipboard;
 }
 
-async function refreshLibrary() {
-  const data = await api('/api/ls?path=screens');
-  libraryNames = (data.local?.dirs || []).sort();
-  syncWorkspace();
+function refreshLibrary() {
+  latestLibraryRefresh = loadLibrary();
+  return latestLibraryRefresh;
+}
+
+async function loadLibrary() {
+  const generation = ++libraryRefreshGeneration;
+  const status = $('libraryError');
+  try {
+    const data = await api('/api/ls?path=screens');
+    if (generation !== libraryRefreshGeneration) return false;
+    libraryNames = (data.local?.dirs || []).sort();
+    syncWorkspace();
+    status.textContent = '';
+    status.hidden = true;
+    return true;
+  } catch (error) {
+    if (generation !== libraryRefreshGeneration) return false;
+    status.textContent = 'Library refresh failed: ' + error.message;
+    status.hidden = false;
+    return false;
+  }
 }
 function syncWorkspace() {
   if (!$('screenList')) return;
@@ -182,12 +202,6 @@ for (const target of [$('stage'), treeEl, $('viewButtons'), $('reloadScreen'), $
     else setWorkspaceDirty(false);
   }, true);
 }
-document.addEventListener('keydown', event => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r' && workspaceDirty) {
-    if (!canLeaveSelection()) { event.preventDefault(); event.stopImmediatePropagation(); }
-    else setWorkspaceDirty(false);
-  }
-}, true);
 $('adjustBoxes').onclick = () => { if (canLeaveSelection()) { setWorkspaceDirty(false); activateDetectTool('select'); setStatus('Adjust source boxes in this view. Copy revision, then Reload after your agent updates the definition.'); } };
 $('renameElement').onclick = async () => {
   if (!canLeaveSelection()) return;
@@ -274,12 +288,18 @@ const statusObserver = new MutationObserver(() => { if ($('status').textContent.
 statusObserver.observe($('status'), {childList:true,subtree:true});
 async function openWorkspace() {
   const generation = screenLoadGeneration;
-  await refreshLibrary();
+  refreshLibrary();
   const params = new URLSearchParams(location.search);
   const screen = params.get('screen');
   if (!screen) return;
   await workspaceStartup;
-  if (generation !== screenLoadGeneration || selectedFile) return;
+  let listing;
+  let loaded;
+  do {
+    listing = latestLibraryRefresh;
+    loaded = await listing;
+  } while (listing !== latestLibraryRefresh);
+  if (!loaded || generation !== screenLoadGeneration || selectedFile) return;
   if (!libraryNames.includes(screen)) {
     toast('Screen not found: ' + screen);
     return;

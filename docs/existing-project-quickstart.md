@@ -78,9 +78,9 @@ running app and should find the installed guidance under
 > plan to use before writing the test. Pause after preparing the screen
 > definition so I can review it in Template Manager. Leave Apply to me.
 
-If the screen was created while Template Manager was open, refresh the browser
-and select it in the library. For a screen already selected, use **Reload**
-after the agent writes the definition. Compare the target names and box IDs
+Choose **Reload** after the agent writes the definition. It refreshes the
+Library and reloads any selected screen. Select the new screen in the Library
+to review it. Compare the target names and box IDs
 in `first-pass.json` with the screenshot in **Boxes**. Ask for changes in the
 chat if a target does not represent what you meant. Choose **Apply screen changes**, then select the generated
 element to inspect its template and read region. Ask the agent to finish
