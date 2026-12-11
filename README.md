@@ -30,6 +30,10 @@ It uses the included CRM demo to capture an empty form, turn one detected field
 into a named template, and verify text entered on the canvas. The walkthrough
 also shows how to inspect a deliberate assertion failure in a Playwright trace.
 
+Already have an app and Playwright project? Follow the
+[existing-project Quick Start](docs/existing-project-quickstart.md) to install
+Smart Vision and review an agent’s first test in Template Manager.
+
 For agent-led authoring, provide screenshots or a recording and point the
 agent to `skills/psv-authoring/SKILL.md` and `skills/psv-test-writing/SKILL.md`
 inside the installed `@rickcedwhat/playwright-smart-vision` package. The agent

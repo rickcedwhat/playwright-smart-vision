@@ -1,0 +1,114 @@
+# Quick Start for an existing project
+
+Use this guide to add one Smart Vision test to a project outside the Smart
+Vision repository. You will give a fresh coding agent one flow, review its
+visual targets in Template Manager, and inspect a passing and a failing run.
+
+## 1. Pick one flow
+
+Start your app as usual and note its URL. Pick a short flow with a visible
+result, such as entering a name and reading it back after saving. For a
+disposable trial, make a branch or worktree of the project you want to test.
+An empty npm project also works if the app is already running elsewhere.
+The [canvas CRM walkthrough](canvas-quickstart.md) has a demo you can run
+separately if you do not have an app to test.
+
+## 2. Install Smart Vision in the test project
+
+These commands use npm. If your project already uses another package
+manager, use its equivalent commands and keep its existing lockfile.
+
+```sh
+npm install -D --save-exact @rickcedwhat/playwright-smart-vision@next
+mkdir -p screens
+```
+
+Keep the existing Playwright Test dependency if it is already installed.
+For a project without Playwright Test, install the version used for this
+walkthrough and its Chromium browser:
+
+```sh
+npm install -D --save-exact @playwright/test@1.65.2
+npx playwright install chromium
+```
+
+The new test should use `createFixture()` and `vision.screen(name)`. A
+`.spec.mjs` file works in a default npm project. In an existing suite, put
+the test inside the directory discovered by that project's Playwright config.
+Set `storageRoot` to the screens directory you intend to review. The
+examples below use `./screens` from the project root.
+
+## 3. Open Template Manager on the same folder
+
+The standalone tools package is currently unpublished. Use a matching
+tarball from a Smart Vision checkout. If you need the checkout, clone it into a
+separate directory:
+
+```sh
+git clone https://github.com/rickcedwhat/playwright-smart-vision.git
+```
+
+Return to your test project, set `PSV_CHECKOUT` to the checkout's absolute
+path, and run:
+
+```sh
+PSV_CHECKOUT=/absolute/path/to/playwright-smart-vision
+CORE_VERSION=$(node -p "require('./node_modules/@rickcedwhat/playwright-smart-vision/package.json').version")
+TOOLS_OUTPUT=$(mktemp -d)
+node "$PSV_CHECKOUT/scripts/prepare-tools-release.mjs" "$CORE_VERSION" "$TOOLS_OUTPUT"
+SMART_VISION_HOME="$PWD/.smart-vision" npm exec --yes --package "$TOOLS_OUTPUT"/*.tgz \
+  -- smart-vision --dir ./screens --port 0
+```
+
+Open the URL printed in the terminal. The startup output shows the resolved
+screens directory. The one-off command keeps the local tools tarball out
+of the project lockfile. Keep Template Manager running while you review.
+
+## 4. Start a fresh chat in the test project
+
+Replace the URL and flow in this prompt. The agent needs access to the
+running app and should find the installed guidance under
+`node_modules/@rickcedwhat/playwright-smart-vision/skills`.
+
+> Add one Playwright Smart Vision test for this flow on `http://localhost:3000`:
+> enter a name and verify the name is visible after saving. Read the installed
+> `psv-authoring` and `psv-test-writing` skills. Use screenshots, Smart Vision
+> templates and OCR for the test. Save the screen library to `./screens`.
+> Capture the initial state and explain the visual targets and assertion you
+> plan to use before writing the test. Pause after preparing the screen
+> definition so I can review it in Template Manager. Leave Apply to me.
+
+If the screen was created while Template Manager was open, refresh the browser
+and select it in the library. For a screen already selected, use **Reload**
+after the agent writes the definition. Compare the target names and box IDs
+in `first-pass.json` with the screenshot in **Boxes**. Ask for changes in the
+chat if a target does not represent what you meant. Choose **Apply screen changes**, then select the generated
+element to inspect its template and read region. Ask the agent to finish
+the test once you are happy with those assets. The
+[Template Manager guide](template-manager.md) covers review and troubleshooting.
+
+## 5. Review the evidence
+
+For this review, ask the agent to temporarily set `preserveOutput: 'always'`
+in your Playwright config and set `use.trace` to
+`{ mode: 'on', screenshots: true, snapshots: true }`. Keep the other config
+options in place. These settings retain the passing trace and give both traces
+a screenshot filmstrip even if the project's defaults omit them.
+
+Have the agent run the new test with `--trace on --output test-results/psv-pass`.
+Confirm it reached the intended visible result. Then ask it to change only
+the expected value and run again with `--trace on --output test-results/psv-fail`.
+Use separate output directories to preserve both traces. Open the failing
+trace at the path the agent gives you:
+
+```sh
+npx playwright show-trace /path/to/trace.zip
+```
+
+Check the failed assertion, its expected and actual values, and the filmstrip
+frame showing the app at the time. To inspect the exact OCR crop, use
+[`validateRead()`](../README.md#inspect-a-saved-fields-ocr-read) with a
+screenshot of the failing state. Have the agent restore the passing assertion
+and the original trace settings. Note any step where you had to ask
+what the agent was matching, what the test asserted, or how to edit the
+result. Those are the places where the workflow can be made clearer.
