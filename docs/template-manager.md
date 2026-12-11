@@ -103,3 +103,20 @@ screenshot, then Apply. On the default reference, the element stays in the
 Elements list and is marked **Absent in this capture**. Selecting it opens the
 source capture with its template and OCR settings. An existing element can
 also declare `captureBoxIds` for its shifted overlay on another capture.
+
+### Consolidate an element into another screen
+
+Select an ungrouped element in the Library, then choose **Move to screen…**.
+Pick the destination and preview the source screenshot, template and read region.
+Confirm to move the element and regenerate both screens. The destination keeps
+its default screenshot and gains the source as a named alternate capture.
+Apply pending edits on both screens before moving. If the destination already
+uses the target name or a template filename, resolve the conflict and preview
+again. Update any tests that reference the element on the original screen.
+
+When the source becomes empty, Template Manager offers to archive it. You can
+also choose **Delete screen…** on a selected screen to review the files that
+will be archived. The archive lives under `<screens>/.trash/`; copy the screen
+folder back to the library to recover it, then Reload and Apply its authoring
+definition if it has one. Move and archive are available in the local manager
+over loopback.

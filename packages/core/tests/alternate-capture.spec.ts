@@ -14,44 +14,7 @@ test('one canvas login screen supports success and a rejected-login banner after
   const banner = { id: 1, x: 88, y: 102, width: 500, height: 40 };
   try {
     await init({ storage: { root }, page, unhoverBeforeCapture: false });
-    await page.setContent(`<style>body {margin: 0}</style><canvas width="640" height="430" tabindex="0"></canvas>
-      <script>
-        const canvas = document.querySelector('canvas');
-        const ctx = canvas.getContext('2d');
-        let value = '', state = 'normal';
-        function draw() {
-          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 640, 430);
-          ctx.fillStyle = '#172444'; ctx.font = 'bold 36px sans-serif';
-          ctx.fillText(state === 'success' ? 'Welcome' : 'Account sign in', 88, 80);
-          if (state === 'success') return;
-          const shift = state === 'error' ? 60 : 0;
-          if (shift) {
-            ctx.fillStyle = '#fee2e2'; ctx.fillRect(88, 102, 500, 40);
-            ctx.fillStyle = '#831d1d'; ctx.font = 'bold 23px sans-serif';
-            ctx.fillText('Invalid password', 100, 130);
-          }
-          ctx.fillStyle = '#172444'; ctx.font = '20px sans-serif';
-          ctx.fillText('Password', 88, 178 + shift);
-          ctx.strokeStyle = '#77859c'; ctx.strokeRect(205, 150 + shift, 180, 40);
-          ctx.fillText('•'.repeat(value.length), 214, 178 + shift);
-          ctx.fillStyle = '#243b9b'; ctx.fillRect(230, 204 + shift, 130, 38);
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 22px sans-serif';
-          ctx.fillText('Log in', 257, 231 + shift);
-        }
-        canvas.addEventListener('click', event => {
-          const y = event.offsetY - (state === 'error' ? 60 : 0);
-          if (event.offsetX >= 230 && event.offsetX <= 360 && y >= 204 && y <= 242) {
-            state = value === 'secret' ? 'success' : 'error';
-            draw();
-          }
-        });
-        canvas.addEventListener('keydown', event => {
-          if (event.key.length === 1) value += event.key;
-          draw();
-        });
-        window.resetLogin = () => { state = 'normal'; value = ''; draw(); canvas.focus(); };
-        window.resetLogin();
-      </script>`);
+    await page.goto('/canvas-login.html');
     await page.setViewportSize({ width: 420, height: 430 });
     const blank = await page.screenshot();
     fs.mkdirSync(dir);

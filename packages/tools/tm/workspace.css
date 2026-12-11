@@ -34,3 +34,10 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 #captureControls label { margin-right:6px; }
 #captureControls select, #captureControls button { font-size:12px; }
 #elementList .library-row small { flex:none; }
+#moveElementPreview figure { margin:12px 0; }
+#moveCapturePreview > div { position:relative; width:fit-content; }
+#moveElementPreview img { display:block; max-width:100%; max-height:240px; object-fit:contain; }
+#moveSourceBounds, #moveReadBounds { position:absolute; border:2px solid #e0c27f; background:#e0c27f22; pointer-events:none; }
+#moveReadBounds { border-color:#8cb9d1; background:#8cb9d122; }
+#moveElementPreview figcaption { font-size:12px; color:#aebcc6; overflow-wrap:anywhere; }
+#deleteScreenFiles { max-height:220px; overflow:auto; font:12px/1.5 ui-monospace,monospace; overflow-wrap:anywhere; }

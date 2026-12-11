@@ -448,8 +448,8 @@ function commitScreen(dir: string, stage: string, index: unknown, firstPass?: Fi
   const backup = path.join(stage, 'previous-templates');
   const files = [path.join(dir, 'index.json'), path.join(dir, 'first-pass.json'), screenCatalogPath()];
   const previous = files.map(file => fs.existsSync(file) ? fs.readFileSync(file) : undefined);
-  fs.writeFileSync(path.join(stage, 'index.json'), JSON.stringify(index, null, 2) + '\n');
   if (firstPass) fs.writeFileSync(path.join(stage, 'first-pass.json'), JSON.stringify(firstPass, null, 2) + '\n');
+  fs.writeFileSync(path.join(stage, 'index.json'), JSON.stringify(index, null, 2) + '\n');
   let movedOld = false, installed = false;
   try {
     if (fs.existsSync(templates)) { fs.renameSync(templates, backup); movedOld = true; }

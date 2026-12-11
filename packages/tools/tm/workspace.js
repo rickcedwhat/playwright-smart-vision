@@ -38,7 +38,7 @@ $('showDefaults').onclick = () => {
 
 function hasUnsavedEdits() { return workspaceDirty; }
 function canLeaveSelection() { return !workspaceDirty || confirm('Discard unsaved element edits?'); }
-function setWorkspaceDirty(value) { workspaceRevision++; workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
+function setWorkspaceDirty(value) { $('moveLibraryElement').disabled = value || Boolean(selectedPartName); workspaceRevision++; workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
 window.addEventListener('beforeunload', event => { if (workspaceDirty) { event.preventDefault(); event.returnValue = ''; } });
 for (const field of ['popType','popRead','popOcrSource','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
   $(field).addEventListener('input', () => setWorkspaceDirty(true));
@@ -127,6 +127,7 @@ function syncWorkspace() {
   $('screenMeta').classList.toggle('error', Boolean(invalidAuthoring));
   $('overlayLegend').hidden = empty || view !== 'catalog' || Boolean(selectedFile);
   $('viewButtons').hidden = empty || Boolean(selectedFile);
+  $('deleteLibraryScreen').hidden = !screenStateValid || !selectedScreen || Boolean(selectedFile);
   $('captureControls').hidden = !screenStateValid || empty || Boolean(selectedFile);
   const captureSelect = $('referenceCapture');
   captureSelect.replaceChildren(new Option('Default', ''));
@@ -157,6 +158,8 @@ function syncWorkspace() {
       $('elementNameInput').value = el?.name || '';
     }
     syncInspectorProperties();
+    $('moveLibraryElement').hidden = !state.firstPass?.elements?.some(element => element.name === el?.name && !element.section) || libraryNames.length < 2;
+    $('moveLibraryElement').disabled = workspaceDirty || Boolean(selectedPartName);
     $('renameElement').disabled = !el || Boolean(selectedPartName) || $('elementNameInput').value === el.name;
     $('elementNameInput').disabled = Boolean(selectedPartName);
     $('targetGeometry').textContent = info ? `${info.rect.width} × ${info.rect.height} px · x ${info.rect.x}, y ${info.rect.y}` : '';
@@ -251,6 +254,154 @@ $('renameElement').onclick = async () => {
 };
 
 const asDataUrl = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Could not read file')); reader.readAsDataURL(file); });
+let proposedMove;
+let moveSelection;
+let pendingDelete;
+
+function libraryAction(action, screen, body) {
+  return api('/api/' + action + '?name=' + encodeURIComponent(screen), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+}
+
+function resetMovePreview() {
+  proposedMove = undefined;
+  $('moveElementPreview').hidden = true;
+  $('moveElementStatus').textContent = '';
+  $('commitMoveElement').disabled = true;
+}
+
+$('moveLibraryElement').onclick = () => {
+  const selected = catalogElement(pinnedKey);
+  if (!selected || workspaceDirty) return;
+  moveSelection = { source: state.name, element: selected.name };
+  resetMovePreview();
+  $('moveElementTitle').textContent = 'Move ' + selected.name;
+  $('moveElementDestination').replaceChildren(...libraryNames.filter(name => name !== state.name).map(name => new Option(name, name)));
+  $('moveElementDialog').showModal();
+};
+$('moveElementDestination').onchange = resetMovePreview;
+
+$('previewMoveElement').onclick = async () => {
+  resetMovePreview();
+  const selection = moveSelection;
+  const destination = $('moveElementDestination').value;
+  const button = $('previewMoveElement');
+  button.disabled = true;
+  try {
+    const move = await libraryAction('move-element', selection.source, { element: selection.element, destination });
+    if (selection !== moveSelection || !$('moveElementDialog').open || destination !== $('moveElementDestination').value) return;
+    const { bounds, ocrRect, ocrSource, read } = move;
+    proposedMove = { ...move, destination };
+    $('moveElementSummary').textContent = 'Save under ' + destination + ' → ' + move.captures.join(', ') + '. The default reference stays as it is. Update any tests that still reference ' + selection.source + '.';
+    const image = $('moveSourceImage');
+    const readOutline = $('moveReadBounds');
+    readOutline.hidden = !ocrRect;
+    image.onload = () => {
+      const place = (outline, rect) => Object.assign(outline.style, {
+        left: rect.x / image.naturalWidth * 100 + '%',
+        top: rect.y / image.naturalHeight * 100 + '%',
+        width: rect.width / image.naturalWidth * 100 + '%',
+        height: rect.height / image.naturalHeight * 100 + '%',
+      });
+      place($('moveSourceBounds'), bounds);
+      if (ocrRect) place(readOutline, { ...ocrRect, x: bounds.x + ocrRect.x, y: bounds.y + ocrRect.y });
+    };
+    image.src = TM_BASE + '/file/blank?name=' + encodeURIComponent(selection.source) + captureQuery(move.sourceCapture || '') + '&t=' + Date.now();
+    $('moveTemplateImage').src = TM_BASE + '/file?path=' + encodeURIComponent('screens/' + selection.source + '/templates/' + move.filename);
+    const readRegion = ocrRect ? ' · read region ' + ocrRect.width + ' × ' + ocrRect.height + ' at (' + ocrRect.x + ', ' + ocrRect.y + ')' : '';
+    $('moveTemplateDetails').textContent = move.filenames.join(', ') + ' · ' + (read === 'clipboard' ? 'Clipboard' : ocrSource === 'live' ? 'Live OCR' : 'Read settings preserved') + readRegion;
+    $('moveElementPreview').hidden = false;
+    $('commitMoveElement').disabled = false;
+  } catch (error) { $('moveElementStatus').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+
+function lockLibraryDialog(id, locked) {
+  const dialog = $(id);
+  dialog.querySelector('button[value="cancel"]').disabled = locked;
+  dialog.oncancel = locked ? event => event.preventDefault() : null;
+}
+
+$('commitMoveElement').onclick = async () => {
+  if (!proposedMove || !moveSelection) return;
+  const { source, element } = moveSelection;
+  const { destination, token } = proposedMove;
+  resetMovePreview();
+  $('previewMoveElement').disabled = true;
+  $('moveElementDestination').disabled = true;
+  lockLibraryDialog('moveElementDialog', true);
+  $('moveElementStatus').textContent = 'Moving ' + element + '…';
+  try {
+    const result = await libraryAction('move-element', source, { element, destination, token });
+    $('moveElementDialog').close();
+    await renderTree();
+    await loadScreen(destination, { capture: result.capture, view: 'catalog' });
+    await activateWorkspaceElement(element);
+    if (result.sourceEmpty) {
+      await previewDeletion(source);
+    } else setStatus('Moved ' + element + ' to ' + destination + '.');
+  } catch (error) { $('moveElementStatus').textContent = error.message; toast(error.message); }
+  finally { $('previewMoveElement').disabled = false; $('moveElementDestination').disabled = false; lockLibraryDialog('moveElementDialog', false); }
+};
+
+async function previewDeletion(name) {
+  pendingDelete = { name };
+  const deletion = pendingDelete;
+  $('deleteScreenTitle').textContent = 'Delete ' + name + '?';
+  $('deleteScreenFiles').replaceChildren();
+  $('deleteScreenStatus').textContent = 'Loading files…';
+  $('commitDeleteScreen').disabled = true;
+  $('deleteScreenDialog').showModal();
+  try {
+    const preview = await libraryAction('delete-screen', name, {});
+    if (pendingDelete !== deletion || !$('deleteScreenDialog').open) return;
+    deletion.token = preview.token;
+    for (const file of preview.files) {
+      const row = document.createElement('li');
+      row.textContent = file;
+      $('deleteScreenFiles').append(row);
+    }
+    $('deleteScreenStatus').textContent = '';
+    $('commitDeleteScreen').disabled = false;
+  } catch (error) { $('deleteScreenStatus').textContent = error.message; }
+}
+
+$('deleteLibraryScreen').onclick = () => {
+  if (canLeaveSelection()) previewDeletion(state.name);
+};
+$('commitDeleteScreen').onclick = async () => {
+  const { name, token } = pendingDelete || {};
+  if (!token) return;
+  $('commitDeleteScreen').disabled = true;
+  lockLibraryDialog('deleteScreenDialog', true);
+  $('deleteScreenStatus').textContent = 'Archiving ' + name + '…';
+  try {
+    const result = await libraryAction('delete-screen', name, { token });
+    $('deleteScreenDialog').close();
+    await renderTree();
+    if (selectedScreen === name) {
+      const next = libraryNames[0];
+      if (next) await loadScreen(next);
+      else {
+        selectedScreen = '';
+        selectedFile = '';
+        treeCursorPath = '';
+        pinnedKey = '';
+        hoverKey = '';
+        screenStateValid = false;
+        state = { name: '', elements: [], sections: [], boxes: [], labels: [], names: {}, firstPass: null };
+        setView('source');
+        renderImage();
+        syncWorkspace();
+      }
+    }
+    setStatus('Archived ' + name + ' in ' + result.archive);
+    toast('Archived ' + name + ' in ' + result.archive);
+  } catch (error) { $('deleteScreenStatus').textContent = error.message; }
+  finally { lockLibraryDialog('deleteScreenDialog', false); }
+};
+
 $('referenceCapture').onchange = async event => {
   const capture = event.target.value;
   if (!canLeaveSelection()) { event.target.value = state.capture || ''; return; }

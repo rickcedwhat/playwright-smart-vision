@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
+import { init, release, screen } from '@rickcedwhat/playwright-smart-vision';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const screenImage = path.resolve(here, '../../demo-tests/screens/customer-information/blank.png');
@@ -1017,5 +1018,125 @@ test('reviews a banner on its source capture without adding a second screen', as
     await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   } finally {
     resume();
+  }
+});
+
+test('moves the rejected-login banner and archives the empty duplicate after confirmation', async ({ page, request, context }) => {
+  const normal = 'login-form';
+  const rejected = 'login-error';
+  const app = await context.newPage();
+  await app.setViewportSize({ width: 640, height: 430 });
+  const fixture = await fs.readFile(path.resolve(here, '../../core/tests/fixtures/canvas-login.html'), 'utf8');
+  await app.setContent(fixture);
+  const blank = await app.screenshot();
+  await app.keyboard.type('wrong');
+  await app.mouse.click(280, 220);
+  const error = await app.screenshot();
+  const dirResponse = await request.get('/template-manager/api/settings');
+  const { cacheDir } = await dirResponse.json();
+
+  const prepare = async (name: string, png: Buffer, target: string, box: { x: number; y: number; width: number; height: number }) => {
+    expect((await request.post('/template-manager/api/import-screen?name=' + name, {
+      data: { image: png.toString('base64') },
+    })).ok()).toBe(true);
+    expect((await request.put('/template-manager/api/boxes?name=' + name, {
+      data: { boxes: [{ id: 1, ...box }] },
+    })).ok()).toBe(true);
+    const result = await request.put('/template-manager/api/first-pass?name=' + name, {
+      data: { ready: target, elements: [{ name: target, boxIds: [1],
+        ...(name === rejected ? { type: 'message', ocrSource: 'live' } : { type: 'button' }),
+      }] },
+    });
+    expect(result.ok(), await result.text()).toBe(true);
+  };
+  await prepare(normal, blank, 'loginButton', { x: 230, y: 204, width: 130, height: 38 });
+  await prepare(rejected, error, 'invalidPasswordBanner', { x: 88, y: 102, width: 500, height: 40 });
+  const firstPass = JSON.parse(await fs.readFile(path.join(cacheDir, rejected, 'first-pass.json'), 'utf8'));
+  firstPass.elements[0].variants = { error: { filename: 'invalid-password-banner.png' } };
+  expect((await request.put('/template-manager/api/first-pass?name=' + rejected, { data: firstPass })).ok()).toBe(true);
+
+  const moveEndpoint = '/template-manager/api/move-element?name=' + rejected;
+  const move = { element: 'invalidPasswordBanner', destination: normal };
+  const priorPreview = await request.post(moveEndpoint, { data: move });
+  expect(priorPreview.ok(), await priorPreview.text()).toBe(true);
+  const { token } = await priorPreview.json();
+  expect((await request.put('/template-manager/api/element-options?name=' + normal, {
+    data: { element: 'loginButton', overflow: 'right' },
+  })).ok()).toBe(true);
+  const stale = await request.post(moveEndpoint, { data: { ...move, token } });
+  expect(stale.ok()).toBe(false);
+  expect(await stale.text()).toContain('Preview the move again');
+
+  const destinationPassPath = path.join(cacheDir, normal, 'first-pass.json');
+  const originalPass = JSON.parse(await fs.readFile(destinationPassPath, 'utf8'));
+  const pendingPass = { ...originalPass, elements: [{ ...originalPass.elements[0], type: 'label' }] };
+  await fs.writeFile(destinationPassPath, JSON.stringify(pendingPass));
+  expect((await request.put('/template-manager/api/element-options?name=' + normal, {
+    data: { element: 'loginButton', overflow: 'right' },
+  })).ok()).toBe(true);
+  const pending = await request.post(moveEndpoint, { data: move });
+  expect(pending.ok()).toBe(false);
+  expect((await pending.json()).error).toContain('Apply pending changes on "login-form"');
+  expect((await request.put('/template-manager/api/first-pass?name=' + normal, { data: originalPass })).ok()).toBe(true);
+
+  const customTemplate = path.join(cacheDir, rejected, 'templates', 'manual-reference.png');
+  await fs.writeFile(customTemplate, error);
+  const destinationConflict = path.join(cacheDir, normal, 'templates', 'invalid-password-banner.png');
+  await fs.writeFile(destinationConflict, blank);
+  const conflicted = await request.post(moveEndpoint, { data: move });
+  expect(conflicted.ok()).toBe(false);
+  expect(await conflicted.text()).toContain('already contains template');
+  expect(await fs.readFile(destinationConflict)).toEqual(blank);
+  await fs.unlink(destinationConflict);
+
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="login-error"]').click();
+  await page.locator('#elementList [data-element="invalidPasswordBanner"]').click();
+  await page.getByRole('button', { name: 'Move to screen…' }).click();
+  await page.getByLabel('Destination screen').selectOption(normal);
+  await page.getByRole('button', { name: 'Preview move' }).click();
+  await expect(page.locator('#moveElementSummary')).toContainText('login-form → login-error');
+  await expect(page.getByAltText('Template being moved')).toBeVisible();
+  await expect(page.locator('#moveTemplateDetails')).toContainText('Live OCR');
+  await expect(page.locator('#moveTemplateDetails')).toContainText('read region');
+  await expect(page.locator('#moveReadBounds')).toBeVisible();
+  await page.getByRole('button', { name: 'Move element', exact: true }).click();
+
+  const deletion = page.locator('#deleteScreenDialog');
+  await expect(deletion.getByRole('heading')).toHaveText('Delete login-error?');
+  await expect(deletion.locator('#deleteScreenFiles')).toContainText('blank.png');
+  await deletion.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#screenList [data-screen="login-error"]')).toBeVisible();
+  await page.locator('#screenList [data-screen="login-error"]').click();
+  const archiveResponse = page.waitForResponse(response =>
+    response.url().endsWith('/api/delete-screen?name=login-error') && Boolean(response.request().postDataJSON()?.token));
+  await page.getByRole('button', { name: 'Delete screen…' }).click();
+  await deletion.getByRole('button', { name: 'Delete screen', exact: true }).click();
+  const archived = await (await archiveResponse).json();
+  expect(await fs.readFile(path.join(cacheDir, archived.archive, 'blank.png'))).toEqual(error);
+  expect(await fs.readFile(path.join(cacheDir, archived.archive, 'templates', 'manual-reference.png'))).toEqual(error);
+  await expect(page.locator('#screenList [data-screen="login-error"]')).toHaveCount(0);
+  await page.locator('#screenList [data-screen="login-form"]').click();
+  await expect(page.locator('#elementList [data-element="invalidPasswordBanner"]')).toContainText('Absent in this capture');
+
+  for (let i = 0; i < 2; i++) expect((await request.post('/template-manager/api/apply?name=login-form')).ok()).toBe(true);
+  expect(await fs.readFile(path.join(cacheDir, normal, 'blank.png'))).toEqual(blank);
+  expect(await fs.readFile(path.join(cacheDir, normal, 'captures', rejected, 'blank.png'))).toEqual(error);
+  const catalog = await fs.readFile(path.join(cacheDir, 'generated.ts'), 'utf8');
+  expect(catalog).toContain('invalidPasswordBanner');
+  expect(catalog).not.toContain('loginError:');
+
+  try {
+    await init({ page: app, storage: { root: cacheDir }, unhoverBeforeCapture: false });
+    const login = screen(normal, { wait: false });
+    await login.waitFor();
+    await login.element('invalidPasswordBanner').toHaveValue('Invalid password');
+    await app.evaluate('window.resetLogin()');
+    await login.waitFor();
+    await app.keyboard.type('secret');
+    await login.element('loginButton').click();
+    await login.toContainText('Welcome');
+  } finally {
+    await release();
   }
 });
