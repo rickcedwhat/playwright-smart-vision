@@ -17,9 +17,9 @@ test('HTML Customer Information — full flow', async ({ page, vision }) => {
   await page.goto('/login.html');
 
   const login = vision.screen(htmlLoginScreen);
-  await login.element('username').fill('qawolf');
+  await login.element('username').fill('tester');
   await login.element('password').fill('secret');
-  await login.element('username').toHaveValue('qawolf');
+  await login.element('username').toHaveValue('tester');
   await login.element('signIn').click();
 
   const nav = vision.screen(htmlNavScreen);
@@ -33,10 +33,10 @@ test('HTML Customer Information — full flow', async ({ page, vision }) => {
   await customer.element('customerNumber').toHaveValue('SEA314535');
   await customer.element('vin').toHaveValue('5NPDH4AE1DH314535');
   await customer.element('address').toHaveValue('123 MAIN ST');
-  await customer.element('email').toHaveValue('QAWCUSTOMER@QAWOLF.NET');
+  await customer.element('email').toHaveValue('CUSTOMER@EXAMPLE.COM');
 
   // Multipart fields
-  await customer.element('name').part('firstName').toHaveValue('QAWCUSTOMR');
+  await customer.element('name').part('firstName').toHaveValue('JAMIE');
   await customer.element('name').part('middleInitial').toBeEmpty();
   await customer.element('name').part('lastName').toHaveValue('SEARCH');
 
