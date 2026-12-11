@@ -580,6 +580,8 @@
     <button type="button" id="toolbarSelect">Select</button>
     <button type="button" id="toolbarDraw">Draw</button>
     <button type="button" id="toolbarErase">Erase</button>
+    <button type="button" id="undoBoxes" disabled>Undo</button>
+    <button type="button" id="redoBoxes" disabled>Redo</button>
   </div>
 </main>
 <div class="sash" id="detailSash" role="separator" aria-orientation="vertical"></div>
@@ -722,7 +724,9 @@ let selectedPartElement = null;
 let stageZoom = 1;
 let stageBaseW = 0; // viewport-fit width; reset on screen navigation
 let draw = null;
-let savingBoxes = false;
+let boxWrite = null;
+const boxUndo = [];
+const boxRedo = [];
 let detectTool = 'draw';
 
 function setStatus(msg, err) {
@@ -1649,8 +1653,11 @@ let screenStateValid = false;
 async function loadScreen(name, opts = {}) {
   if (!name) return;
   const generation = ++screenLoadGeneration;
+  boxUndo.length = 0;
+  boxRedo.length = 0;
   document.getElementById('applyScreenChanges').hidden = true;
   screenStateValid = false;
+  syncBoxHistory();
   draw = null;
   stage.classList.remove('drawing');
   selectedScreen = name;
@@ -1666,6 +1673,11 @@ async function loadScreen(name, opts = {}) {
   state = { name, elements: [], sections: [], boxes: [], labels: [], width: 0, height: 0, names: {}, firstPass: null };
   hidePop(); overlays.replaceChildren();
   if (typeof syncWorkspace === 'function') syncWorkspace();
+  if (boxWrite?.name === name) {
+    // Read the saved document even if the write failed or the user left and came back.
+    await boxWrite.request.catch(() => {});
+    if (generation !== screenLoadGeneration) return;
+  }
   const data = await api('/api/screen?name=' + encodeURIComponent(name));
   if (generation !== screenLoadGeneration) return;
   state = {
@@ -1814,9 +1826,17 @@ function overlayMode() {
   return 'none';
 }
 
+function syncBoxHistory() {
+  const disabled = boxWrite || !screenStateValid;
+  document.getElementById('undoBoxes').disabled = disabled || !boxUndo.length;
+  document.getElementById('redoBoxes').disabled = disabled || !boxRedo.length;
+  document.getElementById('reloadScreen').disabled = Boolean(boxWrite);
+}
+
 function syncDetectTool() {
   const on = view === 'draft';
   document.getElementById('boxesToolbar').hidden = !on;
+  syncBoxHistory();
   document.getElementById('stage').classList.toggle('draw-mode', on && detectTool === 'draw');
   document.getElementById('stage').classList.toggle('erase-mode', on && detectTool === 'erase');
   document.getElementById('toolDraw').classList.toggle('current', detectTool === 'draw');
@@ -1849,39 +1869,65 @@ function nextBoxId() {
   return state.boxes.reduce((max, box) => Math.max(max, Number(box.id) || 0), 0) + 1;
 }
 
-async function persistBoxes(boxes, status) {
+async function persistBoxes(boxes, status, direction = 'edit') {
+  if (boxWrite) return;
   if (!screenStateValid) throw new Error('Wait for the screen to load successfully before editing boxes.');
   const name = currentScreen();
   if (!name) throw new Error('select a screen first');
-  const result = await api('/api/boxes?name=' + encodeURIComponent(name), {
+  const generation = screenLoadGeneration;
+  const previous = state.boxes;
+  const request = api('/api/boxes?name=' + encodeURIComponent(name), {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ boxes }),
   });
-  state.boxes = result.boxes;
-  state.labels = result.labels || state.labels || [];
-  state.width = result.width;
-  state.height = result.height;
-  setStatus(status || (state.boxes.length + ' boxes'));
-  setView(view);
+  boxWrite = { name, request };
+  syncBoxHistory();
+  try {
+    const result = await request;
+    if (generation !== screenLoadGeneration) return;
+    if (direction === 'undo') {
+      boxUndo.pop();
+      boxRedo.push(previous);
+    } else {
+      boxUndo.push(previous);
+      if (direction === 'redo') boxRedo.pop();
+      else boxRedo.length = 0;
+    }
+    state.boxes = result.boxes;
+    state.labels = result.labels || state.labels || [];
+    state.width = result.width;
+    state.height = result.height;
+    pinnedKey = '';
+    hoverKey = '';
+    setStatus(status);
+    setView(view);
+  } catch (error) {
+    if (generation === screenLoadGeneration) throw error;
+  } finally {
+    boxWrite = null;
+    syncBoxHistory();
+  }
 }
 
 async function addManualBox(rect) {
-  if (savingBoxes) return;
-  savingBoxes = true;
+  const box = {
+    id: nextBoxId(),
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  };
+  await persistBoxes([...state.boxes, box], 'added box ' + box.id);
+}
+
+async function restoreBoxes(direction) {
+  const history = direction === 'undo' ? boxUndo : boxRedo;
+  if (view !== 'draft' || !history.length || draw) return;
   try {
-    const box = {
-      id: nextBoxId(),
-      x: Math.round(rect.x),
-      y: Math.round(rect.y),
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
-    };
-    await persistBoxes([...state.boxes, box], 'added box ' + box.id);
-    pinnedKey = '';
-    hoverKey = '';
-  } finally {
-    savingBoxes = false;
+    await persistBoxes(history.at(-1), direction === 'undo' ? 'Box edit undone' : 'Box edit redone', direction);
+  } catch (error) {
+    setStatus(error.message, true);
   }
 }
 
@@ -1896,7 +1942,7 @@ function boxAtPoint(x, y) {
 }
 
 async function eraseBoxes(rect, click) {
-  if (savingBoxes) return;
+  if (boxWrite) return;
   const lasso = rect.width >= 12 && rect.height >= 12;
   const remove = lasso
     ? state.boxes.filter((box) => rectsOverlap(box, rect))
@@ -1906,15 +1952,8 @@ async function eraseBoxes(rect, click) {
     return;
   }
   const ids = new Set(remove.map((box) => box.id));
-  savingBoxes = true;
-  try {
-    if (pinnedKey && pinnedKey.startsWith('box:') && ids.has(Number(pinnedKey.slice(4)))) pinnedKey = '';
-    hoverKey = '';
-    const label = remove.length === 1 ? 'deleted box ' + remove[0].id : 'deleted ' + remove.length + ' boxes';
-    await persistBoxes(state.boxes.filter((box) => !ids.has(box.id)), label);
-  } finally {
-    savingBoxes = false;
-  }
+  const label = remove.length === 1 ? 'deleted box ' + remove[0].id : 'deleted ' + remove.length + ' boxes';
+  await persistBoxes(state.boxes.filter((box) => !ids.has(box.id)), label);
 }
 
 function markActive() {
@@ -2016,7 +2055,7 @@ overlays.addEventListener('click', (e) => {
 const stage = document.getElementById('stage');
 blank.draggable = false;
 stage.addEventListener('pointerdown', (e) => {
-  if (!screenStateValid) return;
+  if (!screenStateValid || boxWrite) return;
   if (view !== 'draft') return;
   if (detectTool === 'select') return;
   if (e.button !== 0) return;
@@ -2932,6 +2971,7 @@ document.getElementById('reloadScreen').onclick = async () => {
   }
 };
 document.getElementById('applyScreenChanges').onclick = async event => {
+  if (boxWrite) { setStatus('Wait for the box edit to finish.', true); return; }
   const name = currentScreen();
   if (!screenStateValid || !name) return;
   const generation = screenLoadGeneration;
@@ -2955,6 +2995,7 @@ document.getElementById('copyRevise').onclick = async () => {
   } catch (err) { setStatus(err.message, true); }
 };
 async function runDetect() {
+  if (boxWrite) throw new Error('Wait for the box edit to finish.');
   const name = currentScreen();
   if (!name) throw new Error('select a screen first');
   setStatus('detecting…');
@@ -2983,7 +3024,10 @@ document.getElementById('toolErase').onclick = () => activateDetectTool('erase')
 document.getElementById('toolbarSelect').onclick = () => activateDetectTool('select');
 document.getElementById('toolbarDraw').onclick = () => activateDetectTool('draw');
 document.getElementById('toolbarErase').onclick = () => activateDetectTool('erase');
+document.getElementById('undoBoxes').onclick = () => restoreBoxes('undo');
+document.getElementById('redoBoxes').onclick = () => restoreBoxes('redo');
 async function resetLocal({ all }) {
+  if (boxWrite) throw new Error('Wait for the box edit to finish.');
   const name = currentScreen();
   if (all) {
     if (!confirm('Reset all local screens? Keeps only blank.png in each folder.')) return;
@@ -3140,6 +3184,12 @@ document.querySelectorAll('.view-menu-opt').forEach(btn => {
 // Keyboard shortcuts
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (view === 'draft' && !e.altKey && !e.target.isContentEditable && e.target.tagName !== 'SELECT' &&
+      (e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'z' || (e.ctrlKey && e.key.toLowerCase() === 'y'))) {
+    e.preventDefault();
+    restoreBoxes(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo');
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key === 'd') { e.preventDefault(); document.getElementById('detect').click(); }
   if ((e.metaKey || e.ctrlKey) && e.key === 'b') { e.preventDefault(); document.getElementById('toolDraw').click(); }
   if ((e.metaKey || e.ctrlKey) && e.key === 'e') { e.preventDefault(); document.getElementById('toolErase').click(); }

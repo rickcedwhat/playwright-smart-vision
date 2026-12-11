@@ -27,7 +27,9 @@ path so you can check which library you are editing.
    For a form, capture a stable state before entering test data.
 2. Choose **Detect boxes** and review the proposed regions. Use **Draw** to
    add missing boxes or **Erase** to remove extras. Detecting again replaces
-   the drawn boxes.
+   the drawn boxes. In **Boxes**, use **Undo** and **Redo**, or
+   Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z, to reverse saved draws and erases.
+   Reload or switch screens to start a new edit history.
 3. Choose **Copy agent prompt** and paste it into your coding-agent chat, or
    write the definition yourself using the [first-pass reference](../packages/core/skills/psv-authoring/references/first-pass.md).
    The installed core package also includes it at
