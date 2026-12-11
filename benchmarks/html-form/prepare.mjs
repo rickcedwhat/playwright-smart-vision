@@ -77,7 +77,7 @@ if (phase === 'creation') {
 
 const brief = phase === 'creation'
   ? 'Author a Smart Vision test for the flow shown in input/flow.mp4 and the accompanying screenshots. Verify the selected country and the visible save confirmation.'
-  : 'Maintain the supplied passing visual test. The Shipping country label and new style are expected. Choosing Canada must still save CA. Inspect the screenshot sequences and explain any app defect. Preserve the assertions while updating reviewable visual assets.';
+  : 'Maintain the supplied passing visual test. The original Country layout and the redesigned Shipping country layout are both supported. The same test and screen library must work on both. Choosing Canada must still save CA. Inspect the screenshot sequences and explain any app defect. Preserve the assertions while updating reviewable visual assets.';
 fs.writeFileSync(path.join(task, 'instruction.md'), `${brief}
 
 Work in /app. Use only input screenshots or video and the installed Smart Vision package and skills. You have no live browser or application source. Use no DOM selectors, page evaluation, or fixed runtime click coordinates. Write submission/contact.spec.mjs with process.env.PSV_APP_URL for navigation, a 1000x620 viewport, and deviceScaleFactor 1. Save the canonical screen library under submission/screens. Keep local test helpers under submission and use the installed package dependencies. Use the normal Detect or measured-box authoring and Apply APIs. In submission/NOTES.md, record asset decisions, assumptions, product questions, and checks you could run. The private evaluator will run your unchanged submission.
