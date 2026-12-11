@@ -114,7 +114,7 @@ function syncWorkspace() {
   $('elementListLabel').textContent = state.name ? `Elements · ${elements.length}` : 'Elements';
   $('elementListLabel').hidden = !state.name;
   $('elementList').innerHTML = elements.filter(el => el.name.toLowerCase().includes(filter)).map(el =>
-    `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" aria-current="${pinnedKey === 'crop:' + el.name ? 'true' : 'false'}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.type || '')}</small></button>`).join('');
+    `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" aria-current="${pinnedKey === 'crop:' + el.name ? 'true' : 'false'}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.capture === state.capture || displayCaptureRect(el) ? el.type || '' : el.capture ? 'Absent in this capture' : 'Default capture')}</small></button>`).join('');
   $('detect').textContent = 'Detect boxes';
   const empty = !selectedScreen && !selectedFile;
   $('welcome').hidden = !empty;
@@ -127,6 +127,11 @@ function syncWorkspace() {
   $('screenMeta').classList.toggle('error', Boolean(invalidAuthoring));
   $('overlayLegend').hidden = empty || view !== 'catalog' || Boolean(selectedFile);
   $('viewButtons').hidden = empty || Boolean(selectedFile);
+  $('captureControls').hidden = !screenStateValid || empty || Boolean(selectedFile);
+  const captureSelect = $('referenceCapture');
+  captureSelect.replaceChildren(new Option('Default', ''));
+  for (const capture of state.captures || []) captureSelect.add(new Option(capture, capture));
+  captureSelect.value = state.capture || '';
   for (const button of $('viewButtons').children) {
     button.classList.toggle('current', button.dataset.view === view);
     button.setAttribute('aria-pressed', String(button.dataset.view === view));
@@ -167,7 +172,15 @@ $('screenList').addEventListener('click', async event => {
   try { workspaceDefaultsOpen = false; window.workspaceDefaultsOpen = false; setWorkspaceDirty(false); await loadScreen(button.dataset.screen); }
   catch (error) { toast(error.message); }
 });
-function activateWorkspaceElement(name, focusList = false) {
+async function activateWorkspaceElement(name, focusList = false) {
+  const element = state.elements.find(el => el.name === name);
+  if (!element) return;
+  if (element.capture !== state.capture) {
+    const generation = screenLoadGeneration + 1;
+    try { await loadScreen(state.name, { capture: element.capture, view: 'catalog' }); }
+    catch (error) { if (generation === screenLoadGeneration) toast(error.message); return; }
+    if (generation !== screenLoadGeneration || !state.elements.some(el => el.name === name && el.capture === state.capture)) return;
+  }
   setWorkspaceDirty(false);
   selectedPartName = null;
   setView('catalog');
@@ -238,6 +251,39 @@ $('renameElement').onclick = async () => {
 };
 
 const asDataUrl = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Could not read file')); reader.readAsDataURL(file); });
+$('referenceCapture').onchange = async event => {
+  const capture = event.target.value;
+  if (!canLeaveSelection()) { event.target.value = state.capture || ''; return; }
+  try { await loadScreen(state.name, { capture, view }); }
+  catch (error) { toast(error.message); }
+};
+$('addCapture').onclick = () => {
+  if (!canLeaveSelection()) return;
+  $('alternateCaptureDialog').querySelector('form').reset();
+  $('alternateCaptureStatus').textContent = '';
+  $('alternateCaptureDialog').showModal();
+};
+$('importAlternateCapture').onclick = async () => {
+  const name = state.name;
+  const capture = $('alternateCaptureName').value.trim();
+  const file = $('alternateCaptureImage').files[0];
+  const status = $('alternateCaptureStatus');
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(capture) || !file) {
+    status.textContent = 'Enter a lowercase capture name and choose a PNG.';
+    return;
+  }
+  const button = $('importAlternateCapture');
+  button.disabled = true;
+  try {
+    await api('/api/import-capture?name=' + encodeURIComponent(name) + captureQuery(capture), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ image: await asDataUrl(file) }),
+    });
+    $('alternateCaptureDialog').close();
+    if (name === state.name && canLeaveSelection()) await loadScreen(name, { capture, view: 'source' });
+  } catch (error) { status.textContent = error.message; toast(error.message); }
+  finally { button.disabled = false; }
+};
 $('importScreen').onclick = async () => {
   const name = $('importName').value.trim();
   const file = $('importImage').files[0];

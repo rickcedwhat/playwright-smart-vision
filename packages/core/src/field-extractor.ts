@@ -154,12 +154,26 @@ export class FieldExtractor {
       throw new Error('Forms not loaded. Call loadForms() first.');
     }
 
+    if (!config.alternateCapturePath) return this.extractAgainst(config, options, this.blankForm);
+    const alternate = await this.loadGrayscaleTemplate(config.alternateCapturePath);
+    try {
+      return await this.extractAgainst(config, options, alternate);
+    } finally {
+      alternate.delete();
+    }
+  }
+
+  private async extractAgainst(
+    config: ElementConfig,
+    options: { ocrThreshold?: number; locateOnly?: boolean; onRead?: (evidence: FieldReadEvidence) => void },
+    blankForm: any,
+  ): Promise<ElementResult> {
     if (!options.locateOnly) for (const entry of [config, ...(config.parts || [])]) {
       if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new ValueReadConfigurationError(`Element "${config.name}": ocrSource must be changes or live.`);
     }
 
     if (config.customMatcher) {
-      return await this.extractWithCustomMatcher(config);
+      return await this.extractWithCustomMatcher(config, blankForm);
     }
 
     let templatePath = config.templatePath;
@@ -176,6 +190,7 @@ export class FieldExtractor {
           const tmpl = await this.loadGrayscaleTemplate(variant.template);
           const needle = this.labelNeedle(tmpl, config);
           try {
+            if (needle.cols > this.filledForm!.cols || needle.rows > this.filledForm!.rows) continue;
             const match = this.visionUtil.matchTemplate(this.filledForm!, needle);
             if (match.confidence > bestConfidence) {
               bestConfidence = match.confidence;
@@ -187,6 +202,7 @@ export class FieldExtractor {
             tmpl.delete();
           }
         }
+        if (!templatePath) templatePath = variantEntries[0]?.[1].template;
       }
     }
 
@@ -196,11 +212,20 @@ export class FieldExtractor {
 
     const template = await this.loadGrayscaleTemplate(templatePath);
 
+    if (template.cols > this.filledForm.cols || template.rows > this.filledForm.rows) {
+      template.delete();
+      return {
+        name: config.name, type: config.type, value: '', isEmpty: false, valueState: 'unavailable',
+        unavailableReason: 'Template is larger than the live screenshot.',
+        confidence: 0, location: { x: 0, y: 0, width: 0, height: 0 },
+      };
+    }
+
     let releaseLocation: (() => void) | undefined;
     let filledROI: any;
     let blankROI: any;
     try {
-      const located = await this.locateOnBoth(template, config);
+      const located = await this.locateOnBoth(template, config, blankForm);
       releaseLocation = located.cleanup;
       const blankRect = located.blankRect;
       const filledRect = located.filledRect;
@@ -241,9 +266,9 @@ export class FieldExtractor {
       }
       const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
         !config.parts?.length && !isCheckbox && source === 'live');
-      const blankReadRect = offsetRect(blankRect, config.ocrRect, this.blankForm.cols, this.blankForm.rows);
+      const blankReadRect = offsetRect(blankRect, config.ocrRect, blankForm.cols, blankForm.rows);
       filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
-      blankROI = source === 'live' && !config.parts?.length ? filledROI.clone() : this.visionUtil.extractROI(this.blankForm, blankReadRect);
+      blankROI = source === 'live' && !config.parts?.length ? filledROI.clone() : this.visionUtil.extractROI(blankForm, blankReadRect);
 
       const threshold = config.animated ? 60 : 80;
       const minDiffPixels = config.animated ? 5 : 10;
@@ -289,8 +314,9 @@ export class FieldExtractor {
         for (const part of config.parts) {
           const relative = { x: part.x, y: part.y, width: part.width, height: part.height };
           const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows, partSource(part) === 'live');
-          const blankPart = offsetRect(blankRect, relative, this.blankForm.cols, this.blankForm.rows);
+          const blankPart = offsetRect(blankRect, relative, blankForm.cols, blankForm.rows);
           const read = await this.readChangedText(
+            blankForm,
             filledPart,
             blankPart,
             part.name,
@@ -319,6 +345,7 @@ export class FieldExtractor {
       } else {
         const ocrThreshold = options.ocrThreshold ?? 50;
         const read = await this.readChangedText(
+          blankForm,
           readRect,
           blankReadRect,
           config.name,
@@ -366,6 +393,7 @@ export class FieldExtractor {
   private async locateOnBoth(
     template: any,
     config: ElementConfig,
+    blankForm: any,
   ): Promise<{
     blankRect: Rect;
     filledRect: Rect;
@@ -373,7 +401,7 @@ export class FieldExtractor {
     filledConfidence: number;
     cleanup: () => void;
   }> {
-    let sourceBlank = this.blankForm!;
+    let sourceBlank = blankForm;
     let sourceFilled = this.filledForm!;
     let blankOrigin: Rect | undefined;
     let filledOrigin: Rect | undefined;
@@ -384,13 +412,13 @@ export class FieldExtractor {
       let blankSection: MatchResult;
       let filledSection: MatchResult;
       try {
-        blankSection = this.visionUtil.matchTemplate(this.blankForm!, sectionTemplate);
+        blankSection = this.visionUtil.matchTemplate(blankForm, sectionTemplate);
         filledSection = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate);
       } finally { sectionTemplate.delete(); }
       // Search the element inside the matched section crop (dropdown+field strip, not full-width-below).
       const blankSectionRect = blankSection.rect;
       const filledSectionRect = filledSection.rect;
-      const sectionBlank = this.visionUtil.extractROI(this.blankForm!, blankSectionRect);
+      const sectionBlank = this.visionUtil.extractROI(blankForm, blankSectionRect);
       const sectionFilled = this.visionUtil.extractROI(this.filledForm!, filledSectionRect);
       if (sectionBlank.rows >= template.rows && sectionBlank.cols >= template.cols
         && sectionFilled.rows >= template.rows && sectionFilled.cols >= template.cols) {
@@ -416,7 +444,7 @@ export class FieldExtractor {
       filledConfidence: filledMatch.confidence,
       cleanup: () => {
         for (const mat of toDelete) mat.delete();
-        if (sourceBlank !== this.blankForm) sourceBlank.delete();
+        if (sourceBlank !== blankForm) sourceBlank.delete();
         if (sourceFilled !== this.filledForm) sourceFilled.delete();
       },
     };
@@ -446,6 +474,7 @@ export class FieldExtractor {
   }
 
   private async readChangedText(
+    blankForm: any,
     filledRect: Rect,
     blankRect: Rect,
     name: string,
@@ -458,7 +487,7 @@ export class FieldExtractor {
     part?: string,
   ): Promise<{ value: string; isEmpty: boolean; traceImage: Buffer; traceName: string }> {
     const filledROI = this.visionUtil.extractROI(this.filledForm!, filledRect);
-    const blankROI = source === 'live' ? undefined : this.visionUtil.extractROI(this.blankForm!, blankRect);
+    const blankROI = source === 'live' ? undefined : this.visionUtil.extractROI(blankForm, blankRect);
     const ocrImage = source === 'live' ? filledROI.clone() : this.visionUtil.isolateChangedForOcr(filledROI, blankROI, ocrThreshold);
     try {
       let value = '';
@@ -522,15 +551,17 @@ export class FieldExtractor {
 
     const needle = this.labelNeedle(template, config);
 
-    let match: MatchResult;
-    try {
-      match = this.visionUtil.matchTemplate(shotGray, needle);
-    } catch {
-      match = {
-        location: { x: 0, y: 0 },
-        confidence: 0,
-        rect: { x: 0, y: 0, width: 0, height: 0 },
-      };
+    let match: MatchResult = {
+      location: { x: 0, y: 0 },
+      confidence: 0,
+      rect: { x: 0, y: 0, width: 0, height: 0 },
+    };
+    if (needle.cols <= shotGray.cols && needle.rows <= shotGray.rows) {
+      try {
+        match = this.visionUtil.matchTemplate(shotGray, needle);
+      } catch {
+        // A transient screenshot can be unusable for matching.
+      }
     }
 
     const location = templateRectAt(match, template, shotGray);
@@ -551,7 +582,7 @@ export class FieldExtractor {
   /**
    * Extract element using custom matcher function
    */
-  private async extractWithCustomMatcher(config: ElementConfig): Promise<ElementResult> {
+  private async extractWithCustomMatcher(config: ElementConfig, blankForm: any): Promise<ElementResult> {
     if (!config.customMatcher) {
       throw new Error('customMatcher is required');
     }
@@ -565,9 +596,9 @@ export class FieldExtractor {
       this.visionUtil.loadImage(templateBuffer)
     );
 
-    const located = await this.locateOnBoth(template, config);
+    const located = await this.locateOnBoth(template, config, blankForm);
     const filledROI = this.visionUtil.extractROI(this.filledForm!, located.filledRect);
-    const blankROI = this.visionUtil.extractROI(this.blankForm!, located.blankRect);
+    const blankROI = this.visionUtil.extractROI(blankForm, located.blankRect);
 
     const context: import('./types.js').CustomMatcherContext = {
       blankROI,

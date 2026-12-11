@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -918,4 +919,103 @@ test('keeps the deep-linked inspector open when settings load late', async ({ pa
   await expect(page.locator('#elementNameInput')).toBeVisible();
   await expect(page.locator('#elementNameInput')).toHaveValue('save');
   await expect(page.locator('#viewButtons [data-view="catalog"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('reviews a banner on its source capture without adding a second screen', async ({ page, request }) => {
+  const name = 'alternate-login';
+  const normal = (await request.get('/template-manager/file/blank?name=customer-information'));
+  expect(normal.ok()).toBe(true);
+  const imported = await request.post('/template-manager/api/import-screen?name=' + name, {
+    data: { image: (await normal.body()).toString('base64') },
+  });
+  expect(imported.ok()).toBe(true);
+  const { width, height } = await imported.json();
+  await page.goto('/template-manager');
+  await page.locator(`#screenList [data-screen="${name}"]`).click();
+  await page.getByRole('button', { name: 'Add capture…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: 'Add capture…' }).click();
+  await page.getByLabel('Capture name').fill('invalid-password');
+  await page.getByRole('dialog').getByLabel('PNG screenshot').setInputFiles(screenImage);
+  await page.getByRole('button', { name: 'Add capture', exact: true }).click();
+  await expect(page.getByLabel('Reference capture')).toHaveValue('invalid-password');
+
+  const normalQuery = '?name=' + name;
+  const alternateQuery = normalQuery + '&capture=invalid-password';
+  for (const [query, y] of [[normalQuery, 0.15], [alternateQuery, 0.3]] as const) {
+    const result = await request.put('/template-manager/api/boxes' + query, {
+      data: { boxes: [{ id: 1, x: Math.round(width * 0.2), y: Math.round(height * y), width: 160, height: 24 }] },
+    });
+    expect(result.ok()).toBe(true);
+  }
+  const authored = await request.put('/template-manager/api/first-pass' + normalQuery, { data: {
+    ready: 'loginButton',
+    elements: [
+      { name: 'loginButton', type: 'button', boxIds: [1] },
+      { name: 'invalidPasswordBanner', type: 'message', capture: 'invalid-password', boxIds: [1], ocrSource: 'live' },
+    ],
+  } });
+  expect(authored.ok(), await authored.text()).toBe(true);
+  for (let i = 0; i < 2; i++) expect((await request.post('/template-manager/api/apply' + normalQuery)).ok()).toBe(true);
+  await page.getByLabel('Reference capture').selectOption('');
+  const banner = page.locator('#elementList [data-element="invalidPasswordBanner"]');
+  await expect(banner).toContainText('Absent in this capture');
+  await page.locator('#viewButtons [data-view="catalog"]').click();
+  await expect(page.locator('[data-key="crop:loginButton"]')).toBeVisible();
+  await expect(page.locator('[data-key="crop:invalidPasswordBanner"]')).toHaveCount(0);
+  await banner.click();
+  await expect(page.getByLabel('Reference capture')).toHaveValue('invalid-password');
+  await expect(page.locator('[data-key="crop:invalidPasswordBanner"]')).toBeVisible();
+  await expect(page.locator('#elementNameInput')).toHaveValue('invalidPasswordBanner');
+  await expect(page.locator('#popOcrSource')).toHaveValue('live');
+  await expect(page.locator('#popCanvas')).toBeVisible();
+
+  const { cacheDir } = await (await request.get('/template-manager/api/settings')).json();
+  const indexPath = path.join(cacheDir, name, 'index.json');
+  for (const [ratio, olderIndex] of [[0.4, false], [0.5, true]] as const) {
+    const newY = Math.round(height * ratio);
+    if (olderIndex) {
+      const index = JSON.parse(await fs.readFile(indexPath, 'utf8'));
+      delete index.appliedAt;
+      await fs.writeFile(indexPath, JSON.stringify(index));
+    }
+    expect((await request.put('/template-manager/api/boxes' + alternateQuery, {
+      data: { boxes: [{ id: 1, x: Math.round(width * 0.2), y: newY, width: 160, height: 24 }] },
+    })).ok()).toBe(true);
+    expect((await request.put('/template-manager/api/element-options' + normalQuery, {
+      data: { element: 'loginButton', overflow: 'right' },
+    })).ok()).toBe(true);
+    const refreshed = await request.get('/template-manager/api/screen' + alternateQuery);
+    expect(refreshed.ok()).toBe(true);
+    const after = await refreshed.json();
+    expect(after.applied).toBe(true);
+    expect(after.elements.find(e => e.name === 'invalidPasswordBanner').y).toBe(newY);
+    const unchanged = await (await request.get('/template-manager/api/screen' + alternateQuery)).json();
+    expect(unchanged.applied).toBe(false);
+  }
+
+  await page.getByLabel('Reference capture').selectOption('');
+  await expect(banner).toContainText('Absent in this capture');
+  let resume!: () => void;
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/api/screen' + alternateQuery, async route => {
+    await held;
+    await route.continue();
+  }, { times: 1 });
+  await banner.click();
+  try {
+    await page.locator(`#screenList [data-screen="${name}"]`).click();
+    await expect(banner).toContainText('Absent in this capture');
+    await banner.click();
+    await expect(page.locator('#popRead')).toBeVisible();
+    await page.locator('#popRead').selectOption('clipboard');
+    const staleResponse = page.waitForResponse(response => response.url().endsWith('/api/screen' + alternateQuery));
+    resume();
+    await (await staleResponse).finished();
+    await expect(page.locator('#popRead')).toHaveValue('clipboard');
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  } finally {
+    resume();
+  }
 });

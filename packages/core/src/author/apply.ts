@@ -1,3 +1,4 @@
+import { captureDirectory } from './captures.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
@@ -57,6 +58,10 @@ export interface FirstPassPart {
 }
 
 export interface FirstPassElement extends AuthoringRefinements {
+  /** Source capture for this element’s box and label IDs. */
+  capture?: string;
+  /** Optional box IDs for displaying this same target on other named captures. */
+  captureBoxIds?: Record<string, number[]>;
   name: string;
   type?: string;
   section?: string | null;
@@ -99,6 +104,8 @@ export interface AppliedSection {
 }
 
 export interface AppliedElement {
+  capture?: string;
+  captureRects?: Record<string, AuthoringRect>;
   name: string;
   filename?: string;
   variants?: AuthoringVariants;
@@ -350,8 +357,7 @@ function validateReadOptions(record: { type?: unknown; charset?: unknown; swaps?
   }
   if (record.swaps !== undefined && (!record.swaps || typeof record.swaps !== 'object' || Array.isArray(record.swaps) || Object.values(record.swaps).some(value => typeof value !== 'string' && (!Array.isArray(value) || value.some(item => typeof item !== 'string'))))) throw new Error(`${label}.swaps must map strings to strings or string arrays.`);
 }
-function validateInputs(pass: FirstPass, file: BoxesFile, width: number, height: number): void {
-  if (!pass || !Array.isArray(pass.elements) || !pass.elements.length) throw new Error('first-pass.json needs a nonempty elements array with boxIds; runtime rectangles alone are not authoring input.');
+function captureGeometry(file: BoxesFile, width: number, height: number) {
   if (!file || !Array.isArray(file.boxes)) throw new Error('boxes.json needs a boxes array from detectScreen() or writeBoxes().');
   const validateBoxes = (boxes: DetectedBox[], label: string) => {
     const ids = new Set<number>();
@@ -366,6 +372,21 @@ function validateInputs(pass: FirstPass, file: BoxesFile, width: number, height:
   const ids = validateBoxes(file.boxes, 'box');
   if (file.labels !== undefined && !Array.isArray(file.labels)) throw new Error('boxes.json labels must be an array.');
   const labels = validateBoxes(file.labels || [], 'label');
+  return { ids, labels };
+}
+
+function readCaptureBoxes(dir: string, { width, height }: { width: number; height: number }) {
+  const file = JSON.parse(fs.readFileSync(path.join(dir, 'boxes.json'), 'utf8')) as BoxesFile;
+  const geometry = captureGeometry(file, width, height);
+  return {
+    boxes: file.boxes, ...geometry,
+    byId: new Map(file.boxes.map(box => [box.id, box])),
+    byLabel: new Map((file.labels || []).map(label => [label.id, label])),
+  };
+}
+
+function validateInputs(pass: FirstPass, getCapture: (capture?: string) => ReturnType<typeof readCaptureBoxes>): void {
+  if (!pass || !Array.isArray(pass.elements) || !pass.elements.length) throw new Error('first-pass.json needs a nonempty elements array with boxIds; runtime rectangles alone are not authoring input.');
   const references = (values: number[], available: Set<number>, label: string, required = false) => {
     if (!Array.isArray(values) || (required && !values.length) || values.some(id => !available.has(id))) throw new Error(`${label}: use existing ${label.includes('label') ? 'label' : 'box'} IDs from boxes.json.`);
   };
@@ -377,7 +398,7 @@ function validateInputs(pass: FirstPass, file: BoxesFile, width: number, height:
   for (const section of pass.sections || []) {
     safeName(section.name, 'section');
     if (sectionNames.has(section.name)) throw new Error(`Duplicate section ${section.name}.`);
-    sectionNames.add(section.name);references(section.boxIds, ids, `${section.name}.boxIds`, true);
+    sectionNames.add(section.name);references(section.boxIds, getCapture().ids, `${section.name}.boxIds`, true);
     if (!pass.elements.some(el => el?.section === section.name) && (section.variants != null || section.ocrRect != null)) throw new Error(`${section.name}: refinements require section member elements.`);
     if (section.variants != null) validateVariantMap(section.variants, section.name);
     if (section.ocrRect != null) validateRect(section.ocrRect, section.name + '.ocrRect');
@@ -391,6 +412,17 @@ function validateInputs(pass: FirstPass, file: BoxesFile, width: number, height:
     if (names.has(key)) throw new Error(`Duplicate element ${el.name}.`);
     names.add(key);
     if (el.section && !sectionNames.has(el.section)) throw new Error(`${el.name}: unknown section ${el.section}.`);
+    if (el.capture !== undefined && el.section) throw new Error(`${el.name}: grouped elements must use the default capture.`);
+    const { ids, labels } = getCapture(el.capture);
+    if (el.captureBoxIds !== undefined) {
+      if (!el.captureBoxIds || typeof el.captureBoxIds !== 'object' || Array.isArray(el.captureBoxIds) || el.section) {
+        throw new Error(`${el.name}: captureBoxIds must map capture names to arrays of box IDs on an ungrouped element.`);
+      }
+      for (const [capture, boxIds] of Object.entries(el.captureBoxIds)) {
+        if (capture === el.capture) throw new Error(`${el.name}: use boxIds for the source capture.`);
+        references(boxIds, getCapture(capture).ids, `${el.name}.captureBoxIds.${capture}`, true);
+      }
+    }
     references(el.boxIds, ids, `${el.name}.boxIds`, true);
     if (el.labelIds !== undefined) references(el.labelIds, labels, `${el.name}.labelIds`);
     if (el.ocrRect != null) validateRect(el.ocrRect, el.name + '.ocrRect');
@@ -445,17 +477,36 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
   if (!fs.existsSync(blankPath)) throw new Error(`applyScreen('${name}'): no blank.png at ${blankPath}`);
   if (!fs.existsSync(boxesPath)) throw new Error(`applyScreen('${name}'): no boxes.json — use detectScreen() or writeBoxes() first`);
   if (!firstPass && !fs.existsSync(firstPassPath)) throw new Error(`applyScreen('${name}'): no first-pass.json — supply box-ID authoring data`);
-  const blank = fs.readFileSync(blankPath);
-  const png = PNG.sync.read(blank);
-  const boxesFile = JSON.parse(fs.readFileSync(boxesPath, 'utf8')) as BoxesFile;
   const pass = firstPass ?? JSON.parse(fs.readFileSync(firstPassPath, 'utf8')) as FirstPass;
-  validateInputs(pass, boxesFile, png.width, png.height);
-  const { boxes } = boxesFile;
-  const labels = boxesFile.labels || [];
+  const captures = new Map<string | undefined, ReturnType<typeof readCaptureBoxes>>();
+  // Cache only geometry across captures. Keep decoded pixels for the default and
+  // the most recently used alternate so many references do not accumulate images.
+  const readSource = (capture?: string) => {
+    const sourceDir = captureDirectory(dir, capture);
+    const blank = fs.readFileSync(path.join(sourceDir, 'blank.png'));
+    return { capture, blank, png: PNG.sync.read(blank), sourceDir };
+  };
+  const defaultSource = readSource();
+  let alternate: ReturnType<typeof readSource> | undefined;
+  const getSource = (capture?: string) => {
+    if (capture === undefined) return defaultSource;
+    if (alternate?.capture !== capture) alternate = readSource(capture);
+    return alternate!;
+  };
+  const getCapture = (capture?: string) => {
+    let geometry = captures.get(capture);
+    if (!geometry) {
+      const { sourceDir, png } = getSource(capture);
+      geometry = readCaptureBoxes(sourceDir, png);
+      captures.set(capture, geometry);
+    }
+    return geometry;
+  };
+  const { blank, png } = defaultSource;
+  const { boxes, byId, byLabel } = getCapture();
+  validateInputs(pass, getCapture);
   const previous = readPreviousIndex(dir);
   const oldIndex = fs.existsSync(path.join(dir, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')) as { ready?: AuthoringReady } : {};
-  const byId = new Map(boxes.map((box) => [box.id, box]));
-  const byLabel = new Map(labels.map((label) => [label.id, label]));
   const originalTemplates = path.join(dir, 'templates');
   const stage = fs.mkdtempSync(path.join(dir, '.apply-'));
   const tmplDir = path.join(stage, 'templates');
@@ -555,6 +606,8 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
   }
   const elements: AppliedElement[] = [];
   for (const el of allElements) {
+    const { blank, png } = getSource(el.capture);
+    const { boxes, byId, byLabel } = getCapture(el.capture);
     const fieldBoxes = (el.boxIds || []).map((id) => byId.get(id)).filter((b): b is DetectedBox => Boolean(b));
     const labelRects = (el.labelIds || []).map((id) => byLabel.get(id)).filter((l): l is DetectedLabel => Boolean(l));
     const extraBoxes = el.section ? (sectionBoxesByName.get(el.section) || []) : [];
@@ -578,13 +631,19 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
       width: shown.width,
       height: shown.height,
     };
+    if (el.capture !== undefined) applied.capture = el.capture;
+    if (el.captureBoxIds) {
+      applied.captureRects = Object.fromEntries(Object.entries(el.captureBoxIds).map(([capture, ids]) =>
+        [capture, unionRects(ids.map(id => getCapture(capture).byId.get(id)!))]));
+    }
     if (el.boxIds?.length) applied.boxIds = el.boxIds;
     if (el.labelIds?.length) applied.labelIds = el.labelIds;
     const charset = pickOption(el.charset, prev?.charset);
     const swaps = pickOption(el.swaps, prev?.swaps);
     const overflow = pickOption(el.overflow, prev?.overflow);
     const read = pickOption(el.read, prev?.read);
-    const ocrSource = pickOption(el.ocrSource, prev?.ocrSource);
+    const defaultOcrSource = el.capture && el.type === 'message' && read !== 'clipboard' ? 'live' : undefined;
+    const ocrSource = pickOption(el.ocrSource, prev?.ocrSource) ?? defaultOcrSource;
     if (charset) applied.charset = charset;
     if (swaps) applied.swaps = swaps;
     if (overflow) applied.overflow = overflow;
@@ -662,9 +721,11 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
 
   const folder = pass.screen?.name || name;
   const indexPath = path.join(dir, 'index.json');
-  const ready = pass.ready !== undefined ? pass.ready ?? undefined : oldIndex.ready;
+  const declaredReady = pass.ready !== undefined ? pass.ready ?? undefined : oldIndex.ready;
+  const ready = declaredReady ?? (elements.some(el => el.capture) ? elements.find(el => !el.capture)?.name : undefined);
+  if (!ready && elements.some(el => el.capture)) throw new Error('An alternate capture needs a default target or explicit ready targets.');
   validateReady(ready, elements.map(el => el.name));
-  const index = toIndex(folder, elements, indexSections, ready);
+  const index = { ...toIndex(folder, elements, indexSections, ready), appliedAt: Date.now() };
   if (!options.dryRun) commitScreen(dir, stage, index, firstPass, options.catalogDefaults);
   return { dir, indexPath, firstPassPath, elements, warnings };
   } finally {

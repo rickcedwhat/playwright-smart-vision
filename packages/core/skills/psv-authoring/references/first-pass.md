@@ -34,3 +34,31 @@ Omitted refinements preserve supported existing runtime edits on an unchanged la
 Do not set `read`, `charset`, `swaps`, `overflow` or `ocrSource` to `null` in `first-pass.json`; validation rejects those values. On an already applied screen, clear these options with `patchElementOptions()` or `patchPartOptions()`, passing `null` for each option to remove (for example, `{ read: null, charset: null }`). These APIs delete the properties from both the canonical first-pass and runtime definitions. Generated authoring metadata records geometry baselines; do not hand-edit it or use a sidecar to restore discarded options after Apply.
 
 Use validateScreenAuthoring() before Apply, then Apply twice and inspect preservation. Relative layout changes with retained refinements can require explicit reviewed confirmation; translation alone is supported. A confirmation does not validate product intent or the correctness of matching state images.
+
+## Alternate captures
+
+`saveScreenCapture(name, capture, screenshotBuffer)` stores a PNG under
+`<screen>/captures/<capture>/blank.png`. Capture names use lowercase letters,
+numbers, hyphens or underscores. Use `detectScreen(name, { capture })` or
+`writeBoxes(name, boxes, { capture })` to create that capture's own box IDs.
+
+Append a state-specific element to the existing first pass. Here ID 7 belongs to
+the rejected-login capture, and the existing `ready` declaration still points
+to the original login button.
+
+```json
+{
+  "name": "invalidPasswordBanner",
+  "type": "message",
+  "capture": "invalid-password",
+  "boxIds": [7],
+  "ocrSource": "live"
+}
+```
+
+`capture` selects the image and the box/label IDs used for the source template
+and value region. Omit it to use the default capture. To show the existing login
+button's shifted bounds on the rejected-login capture, set
+`captureBoxIds: { "invalid-password": [8] }` on the existing button. That
+mapping affects the editor overlay. Runtime locates the button visually with
+its existing template. Grouped section members use the default capture.
