@@ -89,6 +89,12 @@ the test once you are happy with those assets. The
 
 ## 5. Review the evidence
 
+For this review, ask the agent to temporarily set `preserveOutput: 'always'`
+in your Playwright config and set `use.trace` to
+`{ mode: 'on', screenshots: true, snapshots: true }`. Keep the other config
+options in place. These settings retain the passing trace and give both traces
+a screenshot filmstrip even if the project's defaults omit them.
+
 Have the agent run the new test with `--trace on --output test-results/psv-pass`.
 Confirm it reached the intended visible result. Then ask it to change only
 the expected value and run again with `--trace on --output test-results/psv-fail`.
@@ -99,8 +105,10 @@ trace at the path the agent gives you:
 npx playwright show-trace /path/to/trace.zip
 ```
 
-Check the failing action, the expected and actual values, and the screenshot
-of what it read. Have the agent restore the passing assertion and keep the two
-runs separate so you can compare them. Note any step where you had to ask
+Check the failed assertion, its expected and actual values, and the filmstrip
+frame showing the app at the time. To inspect the exact OCR crop, use
+[`validateRead()`](../README.md#inspect-a-saved-fields-ocr-read) with a
+screenshot of the failing state. Have the agent restore the passing assertion
+and the original trace settings. Note any step where you had to ask
 what the agent was matching, what the test asserted, or how to edit the
 result. Those are the places where the workflow can be made clearer.
