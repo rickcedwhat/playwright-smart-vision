@@ -176,9 +176,10 @@ async function activateWorkspaceElement(name, focusList = false) {
   const element = state.elements.find(el => el.name === name);
   if (!element) return;
   if (element.capture !== state.capture) {
+    const generation = screenLoadGeneration + 1;
     try { await loadScreen(state.name, { capture: element.capture, view: 'catalog' }); }
-    catch (error) { toast(error.message); return; }
-    if (!state.elements.some(el => el.name === name && el.capture === state.capture)) return;
+    catch (error) { if (generation === screenLoadGeneration) toast(error.message); return; }
+    if (generation !== screenLoadGeneration || !state.elements.some(el => el.name === name && el.capture === state.capture)) return;
   }
   setWorkspaceDirty(false);
   selectedPartName = null;

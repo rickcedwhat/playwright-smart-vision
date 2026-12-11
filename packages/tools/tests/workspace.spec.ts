@@ -932,6 +932,9 @@ test('reviews a banner on its source capture without adding a second screen', as
   await page.goto('/template-manager');
   await page.locator(`#screenList [data-screen="${name}"]`).click();
   await page.getByRole('button', { name: 'Add capture…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: 'Add capture…' }).click();
   await page.getByLabel('Capture name').fill('invalid-password');
   await page.getByRole('dialog').getByLabel('PNG screenshot').setInputFiles(screenImage);
   await page.getByRole('button', { name: 'Add capture', exact: true }).click();
@@ -955,7 +958,7 @@ test('reviews a banner on its source capture without adding a second screen', as
   expect(authored.ok(), await authored.text()).toBe(true);
   for (let i = 0; i < 2; i++) expect((await request.post('/template-manager/api/apply' + normalQuery)).ok()).toBe(true);
   await page.getByLabel('Reference capture').selectOption('');
-  const banner = page.locator('[data-element="invalidPasswordBanner"]');
+  const banner = page.locator('#elementList [data-element="invalidPasswordBanner"]');
   await expect(banner).toContainText('Absent in this capture');
   await page.locator('#viewButtons [data-view="catalog"]').click();
   await expect(page.locator('[data-key="crop:loginButton"]')).toBeVisible();
@@ -966,4 +969,41 @@ test('reviews a banner on its source capture without adding a second screen', as
   await expect(page.locator('#elementNameInput')).toHaveValue('invalidPasswordBanner');
   await expect(page.locator('#popOcrSource')).toHaveValue('live');
   await expect(page.locator('#popCanvas')).toBeVisible();
+
+  const newY = Math.round(height * 0.4);
+  expect((await request.put('/template-manager/api/boxes' + alternateQuery, {
+    data: { boxes: [{ id: 1, x: Math.round(width * 0.2), y: newY, width: 160, height: 24 }] },
+  })).ok()).toBe(true);
+  expect((await request.put('/template-manager/api/element-options' + normalQuery, {
+    data: { element: 'loginButton', overflow: 'right' },
+  })).ok()).toBe(true);
+  const refreshed = await request.get('/template-manager/api/screen' + alternateQuery);
+  expect(refreshed.ok()).toBe(true);
+  const after = await refreshed.json();
+  expect(after.applied).toBe(true);
+  expect(after.elements.find(e => e.name === 'invalidPasswordBanner').y).toBe(newY);
+
+  await page.getByLabel('Reference capture').selectOption('');
+  await expect(banner).toContainText('Absent in this capture');
+  let resume!: () => void;
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/api/screen' + alternateQuery, async route => {
+    await held;
+    await route.continue();
+  }, { times: 1 });
+  await banner.click();
+  try {
+    await page.locator(`#screenList [data-screen="${name}"]`).click();
+    await expect(banner).toContainText('Absent in this capture');
+    await banner.click();
+    await expect(page.locator('#popRead')).toBeVisible();
+    await page.locator('#popRead').selectOption('clipboard');
+    const staleResponse = page.waitForResponse(response => response.url().endsWith('/api/screen' + alternateQuery));
+    resume();
+    await (await staleResponse).finished();
+    await expect(page.locator('#popRead')).toHaveValue('clipboard');
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  } finally {
+    resume();
+  }
 });

@@ -109,6 +109,9 @@ export interface ElementConfig {
   
   /** Path to the template image for this element (if no variants) */
   templatePath?: string | undefined;
+
+  /** Baseline for an element authored from an alternate screen capture. */
+  alternateCapturePath?: string | undefined;
   
   /** Variants of this element (e.g., enabled/disabled button) */
   variants?: Record<string, ElementVariant> | undefined;

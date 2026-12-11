@@ -223,8 +223,9 @@ function hasNewerAuthoring(name) {
   const indexPath = path.join(dir, 'index.json');
   if (!fs.existsSync(firstPassPath)) return false;
   if (!fs.existsSync(indexPath)) return true;
-  const appliedAt = fs.statSync(indexPath).mtimeMs;
-  if (fs.statSync(firstPassPath).mtimeMs > appliedAt) return true;
+  const indexMtime = fs.statSync(indexPath).mtimeMs;
+  if (fs.statSync(firstPassPath).mtimeMs > indexMtime) return true;
+  const { appliedAt } = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
   // The caller has validated first-pass and all referenced capture files.
   const firstPass = JSON.parse(fs.readFileSync(firstPassPath, 'utf8'));
   const captures = new Set(firstPass.elements.flatMap(element => [
@@ -233,7 +234,7 @@ function hasNewerAuthoring(name) {
   ]));
   return [...captures].some(capture => {
     const source = captureDirectory(dir, capture);
-    return ['blank.png', 'boxes.json'].some(file => fs.statSync(path.join(source, file)).mtimeMs > appliedAt);
+    return ['blank.png', 'boxes.json'].some(file => fs.statSync(path.join(source, file)).mtimeMs > (appliedAt ?? indexMtime));
   });
 }
 

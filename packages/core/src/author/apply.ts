@@ -725,7 +725,7 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
   const ready = declaredReady ?? (elements.some(el => el.capture) ? elements.find(el => !el.capture)?.name : undefined);
   if (!ready && elements.some(el => el.capture)) throw new Error('An alternate capture needs a default target or explicit ready targets.');
   validateReady(ready, elements.map(el => el.name));
-  const index = toIndex(folder, elements, indexSections, ready);
+  const index = { ...toIndex(folder, elements, indexSections, ready), appliedAt: Date.now() };
   if (!options.dryRun) commitScreen(dir, stage, index, firstPass, options.catalogDefaults);
   return { dir, indexPath, firstPassPath, elements, warnings };
   } finally {

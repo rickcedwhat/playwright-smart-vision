@@ -230,7 +230,7 @@ export class ScreenResult {
   }
 
   /**
-   * Wait until this screen is showing, then OCR-extract every field.
+   * Wait until this screen is showing, then extract the matched readiness target for a screen with alternate captures. Legacy screens populate all fields.
    *
    * Behaviour is controlled by screen.ready:
    *   string        — one element must reach the visible threshold
@@ -295,7 +295,7 @@ export class ScreenResult {
             const conf = located.confidence ?? 0;
             if (conf > bestConf) { bestConf = conf; bestName = name; }
             if ((conf >= VISIBLE_CONFIDENCE) === visible) {
-              if (visible) { await this.loadExtracted(shot, frame); }
+              if (visible) { await this.loadExtracted(shot, frame, name); }
               else this.cacheHidden(located, frame.sequence);
               return name;
             }
@@ -318,7 +318,7 @@ export class ScreenResult {
 
   /**
    * Poll the live screenshot until this element's template is visible (or hidden).
-   * On success, OCR-extracts every field on the screen.
+   * On success, extracts the requested target for a screen with alternate captures.
    */
   async waitForElement(name: string, options: WaitForOptions = {}): Promise<void> {
     if (!this.host || !this.page) {
@@ -340,7 +340,7 @@ export class ScreenResult {
           const located = await this.host!.extractor.locateOnScreenshot(shot, config);
           last = located.confidence ?? 0;
           if ((last >= VISIBLE_CONFIDENCE) !== visible) return false;
-          if (visible) { await this.loadExtracted(shot, frame); }
+          if (visible) { await this.loadExtracted(shot, frame, name); }
           else this.cacheHidden(located, frame.sequence);
           return true;
         });
@@ -411,19 +411,23 @@ export class ScreenResult {
     return handled && captureForText ? capture() : deviceScale;
   }
 
-  private async loadExtracted(shot: string, frame: CapturedFrame): Promise<void> {
+  private async loadExtracted(shot: string, frame: CapturedFrame, visibleTarget?: string): Promise<void> {
     if (!this.host) {
       throw new Error('loadExtracted requires ScreenResult.bind(...)');
     }
     const host = this.host;
+    const all = extractionConfigs(host);
+    const configs = visibleTarget && all.some(config => config.alternateCapturePath)
+      ? all.filter(config => config.name === visibleTarget)
+      : all;
     const comparison = await withExtractorFrame(host.extractor, async () => {
       await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-      return extractComparison(host.extractor, extractionConfigs(host));
+      return extractComparison(host.extractor, configs);
     });
     if (frame.sequence >= this.completedFrame) {
       this.comparison = comparison;
       this.completedFrame = frame.sequence;
-      this.dirty = this.revision !== frame.revision;
+      this.dirty = configs.length !== all.length || this.revision !== frame.revision;
       for (const [name, observed] of this.locationOverrides) {
         if (observed.frame <= frame.sequence) this.locationOverrides.delete(name);
       }

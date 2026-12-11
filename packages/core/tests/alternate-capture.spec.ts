@@ -11,7 +11,7 @@ test('one canvas login screen supports success and a rejected-login banner after
   const dir = path.join(root, name);
   const capture = 'invalid-password';
   const button = { id: 1, x: 230, y: 204, width: 130, height: 38 };
-  const banner = { id: 1, x: 88, y: 102, width: 298, height: 40 };
+  const banner = { id: 1, x: 88, y: 102, width: 500, height: 40 };
   try {
     await init({ storage: { root }, page, unhoverBeforeCapture: false });
     await page.setContent(`<style>body {margin: 0}</style><canvas width="640" height="430" tabindex="0"></canvas>
@@ -26,7 +26,7 @@ test('one canvas login screen supports success and a rejected-login banner after
           if (state === 'success') return;
           const shift = state === 'error' ? 60 : 0;
           if (shift) {
-            ctx.fillStyle = '#fee2e2'; ctx.fillRect(88, 102, 298, 40);
+            ctx.fillStyle = '#fee2e2'; ctx.fillRect(88, 102, 500, 40);
             ctx.fillStyle = '#831d1d'; ctx.font = 'bold 23px sans-serif';
             ctx.fillText('Invalid password', 100, 130);
           }
@@ -52,6 +52,7 @@ test('one canvas login screen supports success and a rejected-login banner after
         window.resetLogin = () => { state = 'normal'; value = ''; draw(); canvas.focus(); };
         window.resetLogin();
       </script>`);
+    await page.setViewportSize({ width: 420, height: 430 });
     const blank = await page.screenshot();
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, 'blank.png'), blank);
@@ -72,6 +73,7 @@ test('one canvas login screen supports success and a rejected-login banner after
     await login.waitFor();
     await page.keyboard.type('wrong');
     await login.element('loginButton').click();
+    await page.setViewportSize({ width: 640, height: 430 });
     const rejected = await page.screenshot();
     const rejectedPath = testInfo.outputPath('rejected-login.png');
     fs.writeFileSync(rejectedPath, rejected);
@@ -108,7 +110,9 @@ test('one canvas login screen supports success and a rejected-login banner after
     await revised.element('invalidPasswordBanner').toHaveValue('Invalid password');
 
     await page.evaluate('window.resetLogin()');
-    await revised.waitFor();
+    await page.setViewportSize({ width: 420, height: 430 });
+    await revised.waitFor({ timeout: 3000 });
+    await revised.element('invalidPasswordBanner').toBeHidden({ timeout: 3000 });
     await page.keyboard.type('secret');
     await revised.element('loginButton').click();
     await revised.toContainText('Welcome');

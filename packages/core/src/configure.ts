@@ -1,3 +1,4 @@
+import { captureDirectory } from './author/captures.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Page } from '@playwright/test';
@@ -92,6 +93,7 @@ export function writeScreenBuffer(name: string, buffer: Buffer): string {
 
 export interface StorageElement {
   name: string;
+  capture?: string;
   filename?: string;
   section?: string;
   type?: string;
@@ -155,6 +157,7 @@ export function loadScreen(name: string): ScreenConfig {
 export function storageElementConfig(dir: string, el: StorageElement): ElementConfig {
   const cfg: ElementConfig = { name: el.name };
 
+  if (el.capture !== undefined) cfg.alternateCapturePath = path.join(captureDirectory(dir, el.capture), 'blank.png');
   if (el.type) cfg.type = el.type as ElementConfig['type'];
   if (el.filename) cfg.templatePath = path.join(dir, 'templates', el.filename);
   if (el.section) cfg.sectionTemplatePath = path.join(dir, 'templates', el.section);
