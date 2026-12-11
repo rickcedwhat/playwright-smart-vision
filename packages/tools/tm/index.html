@@ -546,7 +546,7 @@
 <div class="layout" id="layout">
 <aside id="aside">
   <div class="explorer-head">Library</div><input id="librarySearch" type="search" aria-label="Filter library" placeholder="Filter screens and elements…">
-  <div id="libraryScroll"><div class="group-label">Screens</div><div id="screenList"></div><div class="group-label" id="elementListLabel">Elements</div><div id="elementList" tabindex="0" role="group" aria-label="Screen elements"></div><details id="sourceFiles"><summary>Source files & recordings</summary><div id="tree" class="tree" tabindex="0" aria-label="Source files"></div></details></div>
+  <div id="libraryScroll"><div class="group-label">Screens</div><p id="libraryError" class="error" role="status" hidden></p><div id="screenList"></div><div class="group-label" id="elementListLabel">Elements</div><div id="elementList" tabindex="0" role="group" aria-label="Screen elements"></div><details id="sourceFiles"><summary>Source files & recordings</summary><div id="tree" class="tree" tabindex="0" aria-label="Source files"></div></details></div>
   <div id="storagePath" title="Screen library location"></div>
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
@@ -2926,10 +2926,10 @@ document.getElementById('reloadScreen').onclick = async () => {
   const name = currentScreen();
   const screen = name ? loadScreen(name) : undefined;
   const generation = screenLoadGeneration;
-  const results = await Promise.allSettled([screen, refreshLibrary()]);
-  if (generation !== screenLoadGeneration) return;
-  const failure = results.find(result => result.status === 'rejected');
-  if (failure) setStatus(failure.reason.message, true);
+  const [result] = await Promise.allSettled([screen, refreshLibrary()]);
+  if (generation === screenLoadGeneration && result.status === 'rejected') {
+    setStatus(result.reason.message, true);
+  }
 };
 document.getElementById('applyScreenChanges').onclick = async event => {
   const name = currentScreen();

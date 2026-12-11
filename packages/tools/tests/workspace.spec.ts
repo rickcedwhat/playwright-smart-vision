@@ -646,6 +646,80 @@ test('a slower Library refresh cannot hide a newly discovered screen', async ({ 
   await expect(library.locator('[data-screen="refresh-race-form"]')).toBeVisible();
 });
 
+test('a failed Library refresh stays visible after selecting a different screen', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.evaluate('workspaceStartup');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await expect(page.locator('#elementList [data-element="save"]')).toBeVisible();
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const listing = '**/api/ls?path=screens';
+  await page.route(listing, async route => {
+    await gate;
+    await route.fulfill({ status: 500, json: { error: 'listing failed' } });
+  }, { times: 1 });
+  const requested = page.waitForRequest(request => request.url().endsWith('/api/ls?path=screens'));
+  await page.getByRole('button', { name: 'Reload', exact: true }).click();
+  try {
+    await requested;
+    await page.locator('#screenList [data-screen="desktop"]').click();
+    await expect(page.locator('#screenTitle')).toHaveText('desktop');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#libraryError')).toHaveText('Library refresh failed: listing failed');
+});
+
+test('a successful welcome-state Reload clears the Library error', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.evaluate('workspaceStartup');
+  await page.route('**/api/ls?path=screens', route =>
+    route.fulfill({ status: 500, json: { error: 'listing failed' } }), { times: 1 });
+  const reload = page.getByRole('button', { name: 'Reload', exact: true });
+  await reload.click();
+  await expect(page.locator('#libraryError')).toContainText('listing failed');
+  await reload.click();
+  await expect(page.locator('#libraryError')).toBeHidden();
+  await expect(page.locator('#welcome')).toBeVisible();
+});
+
+test('a bookmark waits for the latest listing when startup refresh is superseded', async ({ page }) => {
+  // Hold only refreshLibrary's listings, leaving startup tree expansion free to finish.
+  await page.addInitScript(() => {
+    const fetchListing = window.fetch;
+    window.fetch = function (input, init) {
+      if (typeof input === 'string' && input.endsWith('/api/ls?path=screens') &&
+          new Error().stack?.includes('loadLibrary')) {
+        return fetchListing(input + '&testLibraryRefresh=1', init);
+      }
+      return fetchListing(input, init);
+    };
+  });
+  let releaseStartup!: () => void;
+  let releaseReload!: () => void;
+  const startupGate = new Promise<void>(resolve => { releaseStartup = resolve; });
+  const reloadGate = new Promise<void>(resolve => { releaseReload = resolve; });
+  let calls = 0;
+  await page.route('**/api/ls?path=screens&testLibraryRefresh=1', async route => {
+    await (++calls <= 2 ? startupGate : reloadGate);
+    await route.continue();
+  });
+  await page.goto('/template-manager?screen=customer-information&element=save');
+  try {
+    await expect.poll(() => calls).toBe(2);
+    await page.getByRole('button', { name: 'Reload', exact: true }).click();
+    await expect.poll(() => calls).toBe(3);
+    releaseStartup();
+    await page.evaluate('workspaceStartup');
+    await expect(page.locator('#workspaceHeading')).toBeHidden();
+  } finally {
+    releaseStartup();
+    releaseReload();
+  }
+  await expect(page.locator('#elementNameInput')).toHaveValue('save');
+});
+
 test('leaves browser refresh shortcuts to the browser', async ({ page }) => {
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="customer-information"]').click();
