@@ -31,6 +31,10 @@ slice first, then extend it when another workflow needs the additional behavior.
 Measure captures, OCR, matching time, and memory when a feature adds work to
 each retry.
 
+While the library is on v0, prefer simplifying the public API when that
+requires a breaking change. Update the docs, examples, tests, and installed
+agent guidance together so users can see how to migrate.
+
 ## Separate finding, acting, and checking
 
 A match tells us where something appeared. An input action asks the app to do

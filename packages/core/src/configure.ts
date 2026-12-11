@@ -131,7 +131,7 @@ interface StorageIndex {
 export function loadScreen(name: string): ScreenConfig {
   if (!globalConfig.storage) {
     throw new Error(
-      `ocrScreen('${name}'): call configure({ storage: { root } }) before using string screen names`,
+      `Screen '${name}' needs a storage root. Set storageRoot on the Playwright fixture or call configure({ storage: { root } }).`,
     );
   }
   const dir = path.join(globalConfig.storage.root, name);
@@ -141,7 +141,7 @@ export function loadScreen(name: string): ScreenConfig {
   try {
     raw = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as StorageIndex;
   } catch {
-    throw new Error(`ocrScreen('${name}'): could not read ${indexPath}`);
+    throw new Error(`Screen '${name}': could not read ${indexPath}`);
   }
 
   return {
