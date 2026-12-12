@@ -41,3 +41,6 @@ the toast was missing, its message changed, or the same text appeared
 outside the notification area. All nine failures were at the expected text
 assertion. The wrong-message run reported an empty final read after the toast
 expired. See the [independent replay results](agent.json).
+
+See the [paired follow-up](paired-agents.md) for a fresh recording-only run
+and a matched run with transition crops.

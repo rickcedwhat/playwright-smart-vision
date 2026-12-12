@@ -25,7 +25,7 @@ for (const [mode, trial] of Object.entries({ normal, missing, wrong, duplicate }
   if (mode !== 'normal') {
     assert.equal(provenance.control, mode);
     assert.equal(provenance.normalAppSha256, baseline.appSha256);
-    for (const key of ['videoSha256', 'libraryCommit', 'tarballSha256', 'consumerLockSha256', 'acceptanceContractSha256', 'instructionSha256']) {
+    for (const key of ['videoSha256', 'libraryCommit', 'tarballSha256', 'consumerLockSha256', 'acceptanceContractSha256', 'instructionSha256', 'transitionEvidenceSha256']) {
       assert.equal(provenance[key], baseline[key]);
     }
     assert.equal(provenance.frozenSubmissionSha256, frozen);

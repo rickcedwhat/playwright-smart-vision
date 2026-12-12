@@ -9,7 +9,9 @@ import { includeSubmissionEntry, submissionHash } from '../recording/transition-
 import { notificationControl } from './fixture.mjs';
 
 const [base, output, input, mode] = process.argv.slice(2);
-assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output>\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output> [recording-only]\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+assert(mode === undefined || ['recording-only', 'missing', 'wrong', 'duplicate'].includes(mode), 'Unknown notification trial mode.');
+const control = ['missing', 'wrong', 'duplicate'].includes(mode);
 const root = fs.realpathSync(base);
 const source = fs.realpathSync(input);
 const destination = path.join(fs.realpathSync(path.dirname(output)), path.basename(output));
@@ -23,8 +25,12 @@ const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('
 const provenanceFile = 'environment/payload/provenance.json';
 const provenance = readJson(path.join(root, provenanceFile));
 validatePreparedInputs(root, provenance);
+const preparedEvidence = path.join(root, 'environment/payload/input/transitions');
+const presentEvidence = fs.existsSync(preparedEvidence) ? treeHash(preparedEvidence) : undefined;
+assert.equal(presentEvidence, control ? provenance.transitionEvidenceSha256 : undefined,
+  'Unexpected transition evidence in the input task.');
 
-if (mode) {
+if (control) {
   const collected = readJson(path.join(source, 'artifacts/provenance.json'));
   assert.deepEqual(collected, provenance, 'Collected trial must match the prepared task.');
 }
@@ -35,7 +41,7 @@ const tests = path.join(destination, 'tests');
 const submission = path.join(payload, 'submission');
 const app = path.join(destination, 'environment/demo/index.html');
 
-if (mode) {
+if (control) {
   const frozen = path.join(source, 'artifacts/submission');
   fs.rmSync(submission, { recursive: true });
   fs.cpSync(frozen, submission, { recursive: true, filter: includeSubmissionEntry });
@@ -65,13 +71,17 @@ if (mode) {
   for (const folder of [payload, destination]) {
     fs.copyFileSync(recording, path.join(folder, 'input/demo-flow.mp4'));
   }
-  const evidence = path.join(payload, 'input/transitions');
-  fs.mkdirSync(evidence);
-  for (const image of new Set(timeline.events.flatMap(event => ['before', 'start', 'peak', 'after'].map(role => event[role].image)))) {
-    assert.match(image, /^event-\d+-frame-\d+\.png$/);
-    fs.copyFileSync(path.join(source, image), path.join(evidence, image));
+  let transitionEvidenceSha256;
+  if (mode !== 'recording-only') {
+    const evidence = path.join(payload, 'input/transitions');
+    fs.mkdirSync(evidence);
+    for (const image of new Set(timeline.events.flatMap(event => ['before', 'start', 'peak', 'after'].map(role => event[role].image)))) {
+      assert.match(image, /^event-\d+-frame-\d+\.png$/);
+      fs.copyFileSync(path.join(source, image), path.join(evidence, image));
+    }
+    for (const file of ['transitions.json', 'review.html']) fs.copyFileSync(path.join(source, file), path.join(evidence, file));
+    transitionEvidenceSha256 = treeHash(evidence);
   }
-  for (const file of ['transitions.json', 'review.html']) fs.copyFileSync(path.join(source, file), path.join(evidence, file));
 
   const contract = {
     schemaVersion: 1, id: 'canvas-notification-v1', revision: 1, approval: 'pending reviewer assessment',
@@ -101,7 +111,7 @@ Write tests and screen assets under /app/submission. Run the finished test three
     scenario: 'canvas-notification', interactionMode: 'unassisted-notification',
     instructionSha256: hash(instruction), taskSha256: hash(task), appSha256: hash(app),
     videoSha256: hash(recording), acceptanceContractSha256: hash(path.join(payload, 'acceptance-contract.json')),
-    verifierInputsSha256: treeHash(tests), transitionEvidenceSha256: treeHash(evidence),
+    verifierInputsSha256: treeHash(tests), transitionEvidenceSha256,
   });
 }
 writeJson(path.join(destination, provenanceFile), provenance);

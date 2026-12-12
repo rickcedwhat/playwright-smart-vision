@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "verificationScriptSha256": "d8e23f3d02a1d67002a54f8c2798c2f13681bf88fcf79386377de1ba83bba615",
+  "authoringBudgetSeconds": 900,
+  "observations": {
+    "recording-only": {
+      "observed250MsToast": true,
+      "firstExplicitObservationSeconds": 31.087,
+      "montageFps": 5
+    },
+    "with-crops": {
+      "observed250MsToast": false,
+      "observed250MsPreset": true,
+      "inspectedFrameSeconds": 4.8,
+      "montageFps": 2
+    }
+  },
+  "arms": {
+    "recording-only": {
+      "authorTrialId": "8d931ec2-aecf-4e96-988a-fee115b58307",
+      "authoringSeconds": 224.666,
+      "model": "openai/gpt-6-sol",
+      "cliVersion": "0.174.0",
+      "videoSha256": "e009931927eb3ec6713bef13f39e964ea563c6b3aad37069684ade9170429b4f",
+      "libraryCommit": "ab63948f19eed4091f44434fe5212439b6f7a97f",
+      "tarballSha256": "b69c179d678f07ae19eaaea094c858ffa6ad3a9a3a0d54d08a4aff2a17ea7b6b",
+      "frozenSubmissionSha256": "658344a30e161812d33c30628092945027dac8c0420a9a13fc66399d33983053",
+      "runs": [
+        {
+          "mode": "normal",
+          "trialId": "ae665f17-056f-46bb-bbac-702c08e496bc",
+          "appSha256": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            },
+            {
+              "run": 2,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            },
+            {
+              "run": 3,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            }
+          ]
+        },
+        {
+          "mode": "missing",
+          "trialId": "9d140cd3-b7a6-4882-9add-ce392e3b8811",
+          "appSha256": "1e68abe187db0697de02f22f1c0187091a456d7b3e09338758184cfe7d572183",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "wrong",
+          "trialId": "8be845f7-712f-4cb6-9a28-d323cb211be4",
+          "appSha256": "22640d33e97c45be8cb1c5e45ce52f36e94c4ebb482866b847a14e6706e117ef",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "duplicate",
+          "trialId": "1f0ef69e-6f59-42f8-8ec4-4e2aa84e297d",
+          "appSha256": "8fca36350ca4be1344cf43659e89517b3ab3e1db5406ad75622b36259046a067",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationArea\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "with-crops": {
+      "authorTrialId": "7f96d48e-1d67-4c92-92ef-ff38fa3fb4ca",
+      "authoringSeconds": 527.397,
+      "model": "openai/gpt-6-sol",
+      "cliVersion": "0.174.0",
+      "videoSha256": "e009931927eb3ec6713bef13f39e964ea563c6b3aad37069684ade9170429b4f",
+      "transitionEvidenceSha256": "abbf657d172e72860de22e9af82c7acd97a5d459a94ded863f2acdac117cbef2",
+      "libraryCommit": "ab63948f19eed4091f44434fe5212439b6f7a97f",
+      "tarballSha256": "b69c179d678f07ae19eaaea094c858ffa6ad3a9a3a0d54d08a4aff2a17ea7b6b",
+      "frozenSubmissionSha256": "75267aa754211e832b5f89d12b1fc258da5954f414ef1c02b8dcdb4224c2a5ec",
+      "runs": [
+        {
+          "mode": "normal",
+          "trialId": "8c09766b-d021-4081-8e86-7d8b1892287a",
+          "appSha256": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            },
+            {
+              "run": 2,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            },
+            {
+              "run": 3,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            }
+          ]
+        },
+        {
+          "mode": "missing",
+          "trialId": "a59ef6de-03bb-4d9b-854a-2edd7ade6d6d",
+          "appSha256": "1e68abe187db0697de02f22f1c0187091a456d7b3e09338758184cfe7d572183",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "wrong",
+          "trialId": "220bc7f4-cbb8-4b58-9087-9d6df1cd60be",
+          "appSha256": "22640d33e97c45be8cb1c5e45ce52f36e94c4ebb482866b847a14e6706e117ef",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"Settings saved\"\nReceived: \"Settings failed\"\n\n  37 |   }\n  38 |   expect(read.status).toBe('read');\n> 39 |   expect(read.value).toBe('Settings saved');\n     |                      ^\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n  42 |     await fs.writeFile(`./submission/evidence/${process.env.PSV_RUN_ID}.json`, JSON.stringify({\n    at /app/submission/tests/notification.spec.mjs:39:22"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"Settings saved\"\nReceived: \"Settings failed\"\n\n  37 |   }\n  38 |   expect(read.status).toBe('read');\n> 39 |   expect(read.value).toBe('Settings saved');\n     |                      ^\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n  42 |     await fs.writeFile(`./submission/evidence/${process.env.PSV_RUN_ID}.json`, JSON.stringify({\n    at /app/submission/tests/notification.spec.mjs:39:22"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"Settings saved\"\nReceived: \"Settings failed\"\n\n  37 |   }\n  38 |   expect(read.status).toBe('read');\n> 39 |   expect(read.value).toBe('Settings saved');\n     |                      ^\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n  42 |     await fs.writeFile(`./submission/evidence/${process.env.PSV_RUN_ID}.json`, JSON.stringify({\n    at /app/submission/tests/notification.spec.mjs:39:22"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "duplicate",
+          "trialId": "2b20f5a0-f418-4e37-a98b-869d3c4d2490",
+          "appSha256": "8fca36350ca4be1344cf43659e89517b3ab3e1db5406ad75622b36259046a067",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default save shows its exact message in the notification area",
+                  "status": "failed",
+                  "messages": [
+                    "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

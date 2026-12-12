@@ -202,23 +202,30 @@ OCR. It records paint timing and whether each captured frame contains the
 toast. It also exposes the false-positive risk of visually similar templates
 and of identical text outside the notification area.
 
-For the fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`
+For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`
 into a fresh directory (or recreate it with `notifications/record.mjs`).
-Generate transition crops in a sibling directory and prepare a task with
-the plain task produced by `prepare-guidance.mjs`:
+Generate transition crops next to that recording, then prepare both variants
+from the same plain task produced by `prepare-guidance.mjs`:
 
 ```sh
 python3 benchmarks/recording/transitions.py /tmp/toast-trial/toast-flow.mp4 /tmp/toast-trial/transitions
-node benchmarks/notifications/prepare.mjs <plain-task> /tmp/toast-trial/task /tmp/toast-trial/transitions
-# Run the prepared task with the usual Harbor Codex command.
-node benchmarks/notifications/prepare.mjs /tmp/toast-trial/task <control-task> <collected-trial> <missing|wrong|duplicate>
+node benchmarks/notifications/prepare.mjs <plain-task> /tmp/toast-trial/recording-only /tmp/toast-trial/transitions recording-only
+node benchmarks/notifications/prepare.mjs <plain-task> /tmp/toast-trial/with-crops /tmp/toast-trial/transitions
+```
+
+Run one new Harbor Codex trial for each variant with the same model, CLI,
+and timeout. Only the second task includes scanner evidence. For each
+submission, freeze it and prepare the three negative controls:
+
+```sh
+node benchmarks/notifications/prepare.mjs <arm-task> <new-control-task> <collected-arm-trial> <missing|wrong|duplicate>
 # Run each control in Harbor with the nop agent.
 node benchmarks/notifications/grade.mjs <normal-trial> <missing-trial> <wrong-trial> <duplicate-trial>
 ```
 
-Each control validates the frozen test and assets before running Playwright.
-See the [notification benchmark results](results/notification-toast/README.md)
-for the measured fixture and reviewed agent outcome.
+Each control verifies the submitted test and screen assets before executing
+Playwright. See the [notification benchmark results](results/notification-toast/README.md)
+for the measured fixture and the [paired agent comparison](results/notification-toast/paired-agents.md).
 
 ## CRM maintenance exercise (#147)
 
