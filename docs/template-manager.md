@@ -104,10 +104,13 @@ Elements list and is marked **Absent in this capture**. Selecting it opens the
 source capture with its template and OCR settings. An existing element can
 also declare `captureBoxIds` for its shifted overlay on another capture.
 
-### Consolidate an element into another screen
+### Consolidate elements into another screen
 
-Select an ungrouped element in the Library, then choose **Move to screen…**.
-Pick the destination and preview the source screenshot, template and read region.
+Select an ungrouped element in the Library and choose **Move to screen…**,
+or check several elements and choose **Move selected…**. Pick the destination
+and review each element’s source screenshot, template, and read region. Elements
+from the same source capture share one alternate capture in the destination.
+If one element conflicts, the move leaves both screens intact.
 Confirm to move the element and regenerate both screens. The destination keeps
 its default screenshot and gains the source as a named alternate capture.
 Apply pending edits on both screens before moving. If the destination already
