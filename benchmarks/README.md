@@ -214,8 +214,14 @@ node benchmarks/notifications/prepare.mjs <plain-task> /tmp/toast-trial/with-cro
 ```
 
 Run one new Harbor Codex trial for each variant with the same model, CLI,
-and timeout. Only the second task includes scanner evidence. For each
-submission, freeze it and prepare the three negative controls:
+and timeout. Only the second task includes scanner evidence.
+
+To repeat the assisted arm with an explicit crop review, add
+`guided-crops` as the final argument to the second prepare command and use a
+new task directory. This adds instructions to inspect the actual PNGs and
+cite what they show. The scanner and the evidence files stay the same.
+
+Freeze each submission and prepare the three negative controls:
 
 ```sh
 node benchmarks/notifications/prepare.mjs <arm-task> <new-control-task> <collected-arm-trial> <missing|wrong|duplicate>

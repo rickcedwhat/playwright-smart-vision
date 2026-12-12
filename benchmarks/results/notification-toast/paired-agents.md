@@ -72,3 +72,20 @@ The first verifier pass treated Apply’s changing timestamp as an asset
 difference. The corrected verifier regraded the same frozen submissions and
 controls, ignoring only that metadata in the generated index. All authored
 screens passed the round-trip checks. [Trial IDs and assertion results](paired-agents.json)
+
+## Follow-up with explicit crop review
+
+The original pair used the same prompt for both agents. In a separate
+fresh assisted run, the task asked the agent to open the flagged before,
+peak, and after PNGs and cite the files and timestamps in its report. It
+received the same recording, crops, library, app, model, and time budget.
+
+The tool trace shows the agent opened **all 14 PNGs across seven
+candidates** before authoring. It identified **Settings saved** in the
+250 ms flow at **4.48 s** and saw the empty area in the **4.72 s** crop.
+
+The frozen test passed **3/3** on the default 1,000 ms preset. It
+rejected each control **3/3** at the notification message assertion.
+Together with the viewed images, this verifies the crop handoff for
+this rerun. The 250 ms result is still a recording observation.
+[Guided trial and control results](paired-agents.json)

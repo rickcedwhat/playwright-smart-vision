@@ -9,8 +9,8 @@ import { includeSubmissionEntry, submissionHash } from '../recording/transition-
 import { notificationControl } from './fixture.mjs';
 
 const [base, output, input, mode] = process.argv.slice(2);
-assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output> [recording-only]\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
-assert(mode === undefined || ['recording-only', 'missing', 'wrong', 'duplicate'].includes(mode), 'Unknown notification trial mode.');
+assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output> [recording-only|guided-crops]\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+assert(mode === undefined || ['recording-only', 'guided-crops', 'missing', 'wrong', 'duplicate'].includes(mode), 'Unknown notification trial mode.');
 const control = ['missing', 'wrong', 'duplicate'].includes(mode);
 const root = fs.realpathSync(base);
 const source = fs.realpathSync(input);
@@ -102,6 +102,20 @@ Use ordinary visual actions, actual live screenshots, and canonical Detect or re
 
 Write tests and screen assets under /app/submission. Run the finished test three times independently. Save AUTHORING-REPORT.md and coverage.json. The manifest uses schemaVersion 1, the supplied contractId and revision, and one requirements entry per required ID with status claimed, unmet, or unresolved, and evidence references (file, positive source line, note).
 `);
+  if (mode === 'guided-crops') {
+    fs.appendFileSync(instruction, `
+Before authoring, use /app/input/transitions/transitions.json as an index to the
+flagged PNGs. Open and visually inspect the actual before, peak, and after
+crops for each candidate. A contact sheet is fine if the crops stay legible.
+Reading the timeline or sampling the video alone does not complete this
+review. Use the images to decide which candidates matter for this flow.
+
+In AUTHORING-REPORT.md, list the candidate images you inspected and cite the
+filenames and timestamps that support your observations. Distinguish what the
+recording showed from what you verified in the live app. Leave unreadable or
+ambiguous observations unresolved.
+`);
+  }
   fs.copyFileSync(fileURLToPath(new URL('../../packages/demo-app/index.html', import.meta.url)), app);
   const task = path.join(destination, 'task.toml');
   fs.writeFileSync(task, fs.readFileSync(task, 'utf8')

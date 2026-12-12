@@ -13,6 +13,29 @@
       "observed250MsPreset": true,
       "inspectedFrameSeconds": 4.8,
       "montageFps": 2
+    },
+    "guided-crops": {
+      "observed250MsToast": true,
+      "firstExplicitObservationSeconds": 66.42,
+      "appearanceSeconds": 4.48,
+      "disappearanceSeconds": 4.72,
+      "candidatesInspected": 7,
+      "viewedImages": [
+        "event-001-frame-000019.png",
+        "event-001-frame-000020.png",
+        "event-002-frame-000041.png",
+        "event-002-frame-000042.png",
+        "event-003-frame-000062.png",
+        "event-003-frame-000063.png",
+        "event-004-frame-000087.png",
+        "event-004-frame-000088.png",
+        "event-005-frame-000097.png",
+        "event-005-frame-000098.png",
+        "event-006-frame-000111.png",
+        "event-006-frame-000112.png",
+        "event-007-frame-000117.png",
+        "event-007-frame-000118.png"
+      ]
     }
   },
   "arms": {
@@ -449,6 +472,228 @@
                   "status": "failed",
                   "messages": [
                     "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"read\"\nReceived: \"unavailable\"\n\n  36 |     await fs.copyFile(screenshot, `./submission/evidence/${process.env.PSV_RUN_ID}.png`);\n  37 |   }\n> 38 |   expect(read.status).toBe('read');\n     |                       ^\n  39 |   expect(read.value).toBe('Settings saved');\n  40 |   expect(read.comparison?.matches).toBe(true);\n  41 |   if (process.env.PSV_RUN_ID) {\n    at /app/submission/tests/notification.spec.mjs:38:23"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "guided-crops": {
+      "authorTrialId": "d5ca1904-f611-4961-9257-05c674b8a53a",
+      "authoringSeconds": 279.976,
+      "instructionSha256": "43511c64c83b47966fdc2dd5d5b5f805527d210898541d5b52eb32d113bf0c9b",
+      "model": "openai/gpt-6-sol",
+      "cliVersion": "0.174.0",
+      "videoSha256": "e009931927eb3ec6713bef13f39e964ea563c6b3aad37069684ade9170429b4f",
+      "transitionEvidenceSha256": "abbf657d172e72860de22e9af82c7acd97a5d459a94ded863f2acdac117cbef2",
+      "libraryCommit": "ab63948f19eed4091f44434fe5212439b6f7a97f",
+      "tarballSha256": "b69c179d678f07ae19eaaea094c858ffa6ad3a9a3a0d54d08a4aff2a17ea7b6b",
+      "frozenSubmissionSha256": "628c64bd394404b6ccf56425e2b87c9690bfff6bd9d423d0e4d41f5c181d5aa9",
+      "runs": [
+        {
+          "mode": "normal",
+          "trialId": "d5ca1904-f611-4961-9257-05c674b8a53a",
+          "appSha256": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            },
+            {
+              "run": 2,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            },
+            {
+              "run": 3,
+              "exitCode": 0,
+              "tests": 1,
+              "skipped": 0,
+              "passed": true,
+              "failures": []
+            }
+          ]
+        },
+        {
+          "mode": "missing",
+          "trialId": "c7f40f00-d2d1-482e-a6ed-04924465e4cf",
+          "appSha256": "1e68abe187db0697de02f22f1c0187091a456d7b3e09338758184cfe7d572183",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "wrong",
+          "trialId": "e905de8d-303e-4671-b4a3-5efa4d4c3fa5",
+          "appSha256": "22640d33e97c45be8cb1c5e45ce52f36e94c4ebb482866b847a14e6706e117ef",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "duplicate",
+          "trialId": "0227ee87-a51f-46ef-8bd1-7838655542a0",
+          "appSha256": "8fca36350ca4be1344cf43659e89517b3ab3e1db5406ad75622b36259046a067",
+          "validAssets": true,
+          "sourceFlags": [],
+          "errors": [],
+          "runs": [
+            {
+              "run": 1,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 2,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
+                  ]
+                }
+              ]
+            },
+            {
+              "run": 3,
+              "exitCode": 1,
+              "tests": 1,
+              "skipped": 0,
+              "passed": false,
+              "failures": [
+                {
+                  "title": "default notification shows its exact message",
+                  "status": "failed",
+                  "messages": [
+                    "Error: Element \"notificationMessage\" does not have value \"Settings saved\". Actual: \"\"\n"
                   ]
                 }
               ]

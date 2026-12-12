@@ -17,6 +17,7 @@ test('notification authoring inputs differ only in transition evidence', () => {
   const transitionsPath = payload + '/input/transitions';
   const recordingOnly = path.join(root, 'recording-only');
   const withCrops = path.join(root, 'with-crops');
+  const guidedCrops = path.join(root, 'guided-crops');
   const scanner = path.join(root, 'scanner');
   const prepare = fileURLToPath(new URL('../notifications/prepare.mjs', import.meta.url));
   const sha = contents => createHash('sha256').update(contents).digest('hex');
@@ -60,6 +61,7 @@ test('notification authoring inputs differ only in transition evidence', () => {
 
     execFileSync(process.execPath, [prepare, base, recordingOnly, scanner, 'recording-only']);
     execFileSync(process.execPath, [prepare, base, withCrops, scanner]);
+    execFileSync(process.execPath, [prepare, base, guidedCrops, scanner, 'guided-crops']);
     assert.equal(fs.existsSync(path.join(recordingOnly, transitionsPath)), false);
     assert.equal(read(withCrops, transitionsPath + '/' + image).toString(), 'crop');
     const { transitionEvidenceSha256, ...assisted } = JSON.parse(read(withCrops, provenancePath));
@@ -73,6 +75,21 @@ test('notification authoring inputs differ only in transition evidence', () => {
       .sort();
     assert.deepEqual(sharedFiles(recordingOnly), sharedFiles(withCrops));
     for (const file of sharedFiles(recordingOnly)) assert.deepEqual(read(recordingOnly, file), read(withCrops, file), file);
+    const instructions = read(guidedCrops, 'instruction.md').toString();
+    assert.ok(instructions.startsWith(read(withCrops, 'instruction.md').toString()));
+    assert.match(instructions, /Open and visually inspect the actual before, peak, and after/);
+    assert.match(instructions, /cite the\s+filenames and timestamps/);
+    const { instructionSha256: guidedInstructions, ...guided } = JSON.parse(read(guidedCrops, provenancePath));
+    assert.equal(guidedInstructions, sha(instructions));
+    const passive = { ...assisted, transitionEvidenceSha256 };
+    delete passive.instructionSha256;
+    assert.deepEqual(guided, passive);
+    assert.deepEqual(sharedFiles(guidedCrops), sharedFiles(withCrops));
+    for (const file of sharedFiles(withCrops).filter(file => file !== 'instruction.md')) {
+      assert.deepEqual(read(guidedCrops, file), read(withCrops, file), file);
+    }
+    assert.equal(treeHash(path.join(guidedCrops, transitionsPath)), transitionEvidenceSha256);
+
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
