@@ -151,6 +151,7 @@ export interface ApplyScreenResult {
   firstPassPath: string;
   elements: AppliedElement[];
   warnings: string[];
+  index: ReturnType<typeof toIndex>;
 }
 
 function cropPng(pngBuffer: Buffer, x: number, y: number, width: number, height: number): Buffer {
@@ -443,11 +444,15 @@ function validateInputs(pass: FirstPass, getCapture: (capture?: string) => Retur
 }
 
 /** Stage fully, then replace; roll back ordinary I/O/catalog failures as a unit. */
-function commitScreen(dir: string, stage: string, index: unknown, firstPass?: FirstPass, catalogDefaults?: Record<string, unknown>): void {
+function commitScreen(dir: string, stage: string, index: unknown, firstPass: FirstPass | undefined, catalogDefaults: Record<string, unknown> | undefined, updateCatalog: boolean): void {
   const templates = path.join(dir, 'templates');
   const backup = path.join(stage, 'previous-templates');
-  const files = [path.join(dir, 'index.json'), path.join(dir, 'first-pass.json'), screenCatalogPath()];
-  const previous = files.map(file => fs.existsSync(file) ? fs.readFileSync(file) : undefined);
+  const files = [path.join(dir, 'index.json'), path.join(dir, 'first-pass.json')];
+  if (updateCatalog) files.push(screenCatalogPath());
+  const previous = files.map(file => {
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    return stat && { bytes: fs.readFileSync(file), accessed: stat.atimeMs / 1000, modified: stat.mtimeMs / 1000 };
+  });
   if (firstPass) fs.writeFileSync(path.join(stage, 'first-pass.json'), JSON.stringify(firstPass, null, 2) + '\n');
   fs.writeFileSync(path.join(stage, 'index.json'), JSON.stringify(index, null, 2) + '\n');
   let movedOld = false, installed = false;
@@ -456,11 +461,17 @@ function commitScreen(dir: string, stage: string, index: unknown, firstPass?: Fi
     fs.renameSync(path.join(stage, 'templates'), templates); installed = true;
     fs.renameSync(path.join(stage, 'index.json'), files[0]!);
     if (firstPass) fs.renameSync(path.join(stage, 'first-pass.json'), files[1]!);
-    writeScreenCatalog(undefined, undefined, catalogDefaults);
+    if (updateCatalog) writeScreenCatalog(undefined, undefined, catalogDefaults);
   } catch (error) {
     if (installed) fs.rmSync(templates, { recursive: true, force: true });
     if (movedOld) fs.renameSync(backup, templates);
-    files.forEach((file, i) => { const bytes = previous[i]; if (bytes) fs.writeFileSync(file, bytes); else fs.rmSync(file, { force: true }); });
+    files.forEach((file, i) => {
+      const original = previous[i];
+      if (original) {
+        fs.writeFileSync(file, original.bytes);
+        fs.utimesSync(file, original.accessed, original.modified);
+      } else fs.rmSync(file, { force: true });
+    });
     throw error;
   }
 }
@@ -470,7 +481,15 @@ function commitScreen(dir: string, stage: string, index: unknown, firstPass?: Fi
  * Pass `firstPass` to write that file first if you're generating it programmatically.
  */
 export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyScreenOptions = {}): ApplyScreenResult {
-  const dir = screenDir(name);
+  return applyScreenDirectory(name, screenDir(name), firstPass, options, true);
+}
+
+/** Regenerate a staged screen directory without publishing it to the library catalog. */
+export function applyStagedScreen(name: string, dir: string, firstPass: FirstPass): ApplyScreenResult {
+  return applyScreenDirectory(name, dir, firstPass, {}, false);
+}
+
+function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | undefined, options: ApplyScreenOptions, updateCatalog: boolean): ApplyScreenResult {
   const firstPassPath = path.join(dir, 'first-pass.json');
   const blankPath = path.join(dir, 'blank.png');
   const boxesPath = path.join(dir, 'boxes.json');
@@ -725,9 +744,9 @@ export function applyScreen(name: string, firstPass?: FirstPass, options: ApplyS
   const ready = declaredReady ?? (elements.some(el => el.capture) ? elements.find(el => !el.capture)?.name : undefined);
   if (!ready && elements.some(el => el.capture)) throw new Error('An alternate capture needs a default target or explicit ready targets.');
   validateReady(ready, elements.map(el => el.name));
-  const index = { ...toIndex(folder, elements, indexSections, ready), appliedAt: Date.now() };
-  if (!options.dryRun) commitScreen(dir, stage, index, firstPass, options.catalogDefaults);
-  return { dir, indexPath, firstPassPath, elements, warnings };
+  const index = toIndex(folder, elements, indexSections, ready);
+  if (!options.dryRun) commitScreen(dir, stage, { ...index, appliedAt: Date.now() }, firstPass, options.catalogDefaults, updateCatalog);
+  return { dir, indexPath, firstPassPath, elements, warnings, index };
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }

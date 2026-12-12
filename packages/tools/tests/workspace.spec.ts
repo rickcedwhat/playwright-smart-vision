@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
+import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
+import { applyScreen } from '@rickcedwhat/playwright-smart-vision/author';
+import { archiveScreen, moveScreenElement, previewElementMove, previewScreenDeletion } from '../tm/screen-library.mjs';
 import path from 'node:path';
 import http from 'node:http';
 import { init, release, screen } from '@rickcedwhat/playwright-smart-vision';
@@ -1069,15 +1074,44 @@ test('moves the rejected-login banner and archives the empty duplicate after con
 
   const destinationPassPath = path.join(cacheDir, normal, 'first-pass.json');
   const originalPass = JSON.parse(await fs.readFile(destinationPassPath, 'utf8'));
-  const pendingPass = { ...originalPass, elements: [{ ...originalPass.elements[0], type: 'label' }] };
-  await fs.writeFile(destinationPassPath, JSON.stringify(pendingPass));
-  expect((await request.put('/template-manager/api/element-options?name=' + normal, {
-    data: { element: 'loginButton', overflow: 'right' },
+  for (const pendingDefinition of [
+    { elements: [{ ...originalPass.elements[0], type: 'label' }] },
+    { ready: { any: ['loginButton'] } },
+    { sections: [{ name: 'details', boxIds: [1] }] },
+  ]) {
+    await fs.writeFile(destinationPassPath, JSON.stringify({ ...originalPass, ...pendingDefinition }));
+    expect((await request.put('/template-manager/api/element-options?name=' + normal, {
+      data: { element: 'loginButton', overflow: 'right' },
+    })).ok()).toBe(true);
+    const pending = await request.post(moveEndpoint, { data: move });
+    expect(pending.ok()).toBe(false);
+    expect((await pending.json()).error).toContain('Apply pending changes on "login-form"');
+    expect((await request.put('/template-manager/api/first-pass?name=' + normal, { data: originalPass })).ok()).toBe(true);
+  }
+
+  const punctuationOnly = '___';
+  await prepare(punctuationOnly, error, 'sectionDetails', { x: 88, y: 102, width: 500, height: 40 });
+  const unusualSource = path.join(cacheDir, punctuationOnly);
+  await fs.copyFile(path.join(unusualSource, 'templates', 'section-details.png'), path.join(unusualSource, 'templates', 'detail-error.png'));
+  const unusualPass = JSON.parse(await fs.readFile(path.join(unusualSource, 'first-pass.json'), 'utf8'));
+  unusualPass.elements[0].variants = { error: { filename: 'detail-error.png' } };
+  expect((await request.put('/template-manager/api/first-pass?name=' + punctuationOnly, { data: unusualPass })).ok()).toBe(true);
+
+  const unusualEndpoint = '/template-manager/api/move-element?name=' + punctuationOnly;
+  const unusualMove = { destination: normal, element: 'sectionDetails' };
+  expect((await request.put('/template-manager/api/first-pass?name=' + normal, {
+    data: { ...originalPass, sections: [{ name: 'details', boxIds: [1] }] },
   })).ok()).toBe(true);
-  const pending = await request.post(moveEndpoint, { data: move });
-  expect(pending.ok()).toBe(false);
-  expect((await pending.json()).error).toContain('Apply pending changes on "login-form"');
+  const reserved = await request.post(unusualEndpoint, { data: unusualMove });
+  expect(reserved.ok()).toBe(false);
+  expect((await reserved.json()).error).toContain('reserves generated template "section-details.png"');
   expect((await request.put('/template-manager/api/first-pass?name=' + normal, { data: originalPass })).ok()).toBe(true);
+  expect((await request.post('/template-manager/api/import-capture?name=login-form&capture=moved-capture', {
+    data: { image: blank.toString('base64') },
+  })).ok()).toBe(true);
+  const fallback = await request.post(unusualEndpoint, { data: unusualMove });
+  expect(fallback.ok(), await fallback.text()).toBe(true);
+  expect((await fallback.json()).capture).toBe('moved-capture-2');
 
   const customTemplate = path.join(cacheDir, rejected, 'templates', 'manual-reference.png');
   await fs.writeFile(customTemplate, error);
@@ -1100,9 +1134,27 @@ test('moves the rejected-login banner and archives the empty duplicate after con
   await expect(page.locator('#moveTemplateDetails')).toContainText('Live OCR');
   await expect(page.locator('#moveTemplateDetails')).toContainText('read region');
   await expect(page.locator('#moveReadBounds')).toBeVisible();
-  await page.getByRole('button', { name: 'Move element', exact: true }).click();
+  let releaseRefresh!: () => void;
+  let refreshRequested!: () => void;
+  const refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });
+  const waitingForRefresh = new Promise<void>(resolve => { refreshRequested = resolve; });
+  await page.route('**/api/ls?path=', async route => {
+    const response = await route.fetch();
+    refreshRequested();
+    await refreshGate;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const moveDialog = page.getByRole('dialog', { name: 'Move invalidPasswordBanner' });
+  try {
+    await moveDialog.getByRole('button', { name: 'Move element', exact: true }).click();
+    await waitingForRefresh;
+    await expect(moveDialog).toBeVisible();
+    await expect(moveDialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  } finally {
+    releaseRefresh();
+  }
 
-  const deletion = page.locator('#deleteScreenDialog');
+  const deletion = page.getByRole('dialog', { name: 'Delete login-error?' });
   await expect(deletion.getByRole('heading')).toHaveText('Delete login-error?');
   await expect(deletion.locator('#deleteScreenFiles')).toContainText('blank.png');
   await deletion.getByRole('button', { name: 'Cancel' }).click();
@@ -1125,6 +1177,9 @@ test('moves the rejected-login banner and archives the empty duplicate after con
   const catalog = await fs.readFile(path.join(cacheDir, 'generated.ts'), 'utf8');
   expect(catalog).toContain('invalidPasswordBanner');
   expect(catalog).not.toContain('loginError:');
+  const finalIndex = JSON.parse(await fs.readFile(path.join(cacheDir, normal, 'index.json'), 'utf8'));
+  expect(finalIndex.elements.find(element => element.name === 'invalidPasswordBanner').variants.error.filename)
+    .toBe('invalid-password-banner.png');
 
   try {
     await init({ page: app, storage: { root: cacheDir }, unhoverBeforeCapture: false });
@@ -1138,5 +1193,69 @@ test('moves the rejected-login banner and archives the empty duplicate after con
     await login.toContainText('Welcome');
   } finally {
     await release();
+  }
+});
+
+test('retains concurrent authoring and reports backup cleanup separately from a committed move', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-staged-move-'));
+  const source = path.join(root, 'source');
+  const destination = path.join(root, 'destination');
+  const destinationPass = path.join(destination, 'first-pass.json');
+  const rename = fsSync.renameSync;
+  const remove = fsSync.rmSync;
+  const firstPass = { elements: [{ name: 'landmark', boxIds: [1] }] };
+  try {
+    await configure({ storage: { root } });
+    for (const folder of [source, destination]) {
+      await fs.mkdir(folder);
+      await fs.copyFile(screenImage, path.join(folder, 'blank.png'));
+      await fs.writeFile(path.join(folder, 'boxes.json'), JSON.stringify({
+        boxes: [{ id: 1, x: 100, y: 100, width: 140, height: 28 }],
+      }));
+    }
+    applyScreen('source', { elements: [{ name: 'donor', boxIds: [1] }] });
+    applyScreen('destination', firstPass);
+    const preview = previewElementMove(source, destination, 'donor');
+    const external = JSON.stringify({ ...firstPass, notes: ['saved during commit'] });
+    fsSync.renameSync = (from, to) => {
+      if (from === destination && String(to).endsWith('/previous-1')) {
+        fsSync.writeFileSync(destinationPass, external);
+      }
+      return rename(from, to);
+    };
+    expect(() => moveScreenElement(source, destination, 'donor', preview.token)).toThrow('screen files changed');
+    fsSync.renameSync = rename;
+    expect(await fs.readFile(destinationPass, 'utf8')).toBe(external);
+    const srcIndex = JSON.parse(await fs.readFile(path.join(source, 'index.json'), 'utf8'));
+    expect(srcIndex.elements.map(el => el.name)).toEqual(['donor']);
+
+    applyScreen('destination', firstPass);
+    const retry = previewElementMove(source, destination, 'donor');
+    fsSync.rmSync = (file, options) => {
+      if (path.dirname(String(file)) === root && path.basename(String(file)).startsWith('.move-')) {
+        throw new Error('simulated backup cleanup failure');
+      }
+      remove(file, options);
+    };
+    const committed = moveScreenElement(source, destination, 'donor', retry.token);
+    expect(committed.backupWarning).toContain('The move succeeded');
+    const moved = JSON.parse(await fs.readFile(destinationPass, 'utf8'));
+    expect(moved.elements.map(el => el.name)).toEqual(['landmark', 'donor']);
+
+    fsSync.rmSync = remove;
+    const deletion = previewScreenDeletion(destination);
+    const lateFile = path.join(destination, 'late.txt');
+    fsSync.renameSync = (from, to) => {
+      if (from === destination && String(to).includes('/.trash/')) fsSync.writeFileSync(lateFile, 'added during archive');
+      return rename(from, to);
+    };
+    expect(() => archiveScreen(destination, deletion.token)).toThrow('screen files changed during archive');
+    expect(await fs.readFile(lateFile, 'utf8')).toBe('added during archive');
+    expect(await fs.readFile(destinationPass, 'utf8')).toContain('donor');
+  } finally {
+    fsSync.renameSync = rename;
+    fsSync.rmSync = remove;
+    await release();
+    await fs.rm(root, { recursive: true, force: true });
   }
 });

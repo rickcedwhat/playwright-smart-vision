@@ -332,16 +332,24 @@ $('commitMoveElement').onclick = async () => {
   $('moveElementDestination').disabled = true;
   lockLibraryDialog('moveElementDialog', true);
   $('moveElementStatus').textContent = 'Moving ' + element + '…';
+  let result;
   try {
-    const result = await libraryAction('move-element', source, { element, destination, token });
-    $('moveElementDialog').close();
+    result = await libraryAction('move-element', source, { element, destination, token });
     await renderTree();
     await loadScreen(destination, { capture: result.capture, view: 'catalog' });
     await activateWorkspaceElement(element);
+    $('moveElementDialog').close();
+    if (result.backupWarning) toast(result.backupWarning);
     if (result.sourceEmpty) {
       await previewDeletion(source);
     } else setStatus('Moved ' + element + ' to ' + destination + '.');
-  } catch (error) { $('moveElementStatus').textContent = error.message; toast(error.message); }
+  } catch (error) {
+    if (result) {
+      $('moveElementDialog').close();
+      toast('Moved ' + element + ' to ' + destination + '. Reload the Library to refresh the view.');
+      if (result.backupWarning) toast(result.backupWarning);
+    } else $('moveElementStatus').textContent = error.message;
+  }
   finally { $('previewMoveElement').disabled = false; $('moveElementDestination').disabled = false; lockLibraryDialog('moveElementDialog', false); }
 };
 
@@ -378,7 +386,6 @@ $('commitDeleteScreen').onclick = async () => {
   $('deleteScreenStatus').textContent = 'Archiving ' + name + '…';
   try {
     const result = await libraryAction('delete-screen', name, { token });
-    $('deleteScreenDialog').close();
     await renderTree();
     if (selectedScreen === name) {
       const next = libraryNames[0];
@@ -396,6 +403,7 @@ $('commitDeleteScreen').onclick = async () => {
         syncWorkspace();
       }
     }
+    $('deleteScreenDialog').close();
     setStatus('Archived ' + name + ' in ' + result.archive);
     toast('Archived ' + name + ' in ' + result.archive);
   } catch (error) { $('deleteScreenStatus').textContent = error.message; }

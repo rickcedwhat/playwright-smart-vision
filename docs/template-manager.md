@@ -117,6 +117,7 @@ again. Update any tests that reference the element on the original screen.
 When the source becomes empty, Template Manager offers to archive it. You can
 also choose **Delete screen…** on a selected screen to review the files that
 will be archived. The archive lives under `<screens>/.trash/`; copy the screen
-folder back to the library to recover it, then Reload and Apply its authoring
-definition if it has one. Move and archive are available in the local manager
-over loopback.
+folder back to the library to recover it. If it has a first-pass definition,
+Reload and Apply to regenerate its templates and catalog entry. If it has
+only an `index.json`, restart Template Manager to regenerate the catalog. Move and archive are
+available in the local manager over loopback.
