@@ -1,3 +1,4 @@
+import { archiveScreen, moveScreenElement, previewElementMove, previewScreenDeletion } from './screen-library.mjs';
 /**
  * Template Manager — Local screen authoring and management.
  * Mounted under /template-manager on the main tools server (port 2020).
@@ -297,11 +298,40 @@ async function handleInternal(req, res, url, standalone) {
     return;
   }
 
-  if (['/api/import-screen', '/api/import-capture', '/api/element-definition', '/api/detect', '/api/boxes'].includes(url.pathname)) {
+  if (['/api/import-screen', '/api/import-capture', '/api/move-element', '/api/delete-screen', '/api/element-definition', '/api/detect', '/api/boxes'].includes(url.pathname)) {
     if ((req.headers.origin && req.headers.origin !== url.origin) || req.headers['sec-fetch-site'] === 'cross-site') {
       send(res, 403, { error: 'Open this action from the local Template Manager.' });
       return;
     }
+  }
+
+  if (req.method === 'POST' && ['/api/move-element', '/api/delete-screen'].includes(url.pathname)) {
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    if (!loopback) {
+      send(res, 403, { error: 'Open Library editing on this machine using localhost.' });
+      return;
+    }
+    await ensureConfigured();
+    const body = JSON.parse(await readBody(req, 64 * 1024));
+    const existingScreen = screen => {
+      if (typeof screen !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(screen) || !listLocalScreens().includes(screen)) {
+        throw new Error('Choose an existing screen in the library.');
+      }
+      return screenDir(screen);
+    };
+    const source = existingScreen(name);
+    if (url.pathname === '/api/delete-screen') {
+      const result = body.token ? { archive: archiveScreen(source, body.token, readDefaults()) } : previewScreenDeletion(source);
+      send(res, 200, result);
+      return;
+    }
+    const destination = existingScreen(body.destination);
+    const result = body.token
+      ? moveScreenElement(source, destination, body.element, body.token, readDefaults())
+      : previewElementMove(source, destination, body.element);
+    send(res, 200, result);
+    return;
   }
 
   if (req.method === 'POST' && ['/api/import-screen', '/api/import-capture'].includes(url.pathname)) {

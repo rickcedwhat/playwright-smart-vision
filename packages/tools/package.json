@@ -10,6 +10,7 @@
     "cli.mjs",
     "template-manager-server.mjs",
     "tm/handler.mjs",
+    "tm/screen-library.mjs",
     "tm/index.html",
     "tm/workspace.css",
     "tm/workspace.js"

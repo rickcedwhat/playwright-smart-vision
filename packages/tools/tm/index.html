@@ -550,7 +550,7 @@
   <div id="storagePath" title="Screen library location"></div>
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
-<main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
+<main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><button type="button" id="deleteLibraryScreen" hidden>Delete screen…</button><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
 <div id="captureControls" hidden><label>Reference capture <select id="referenceCapture"></select></label> <button type="button" id="addCapture">Add capture…</button></div>
 <section id="welcome"><h1>Capture a screen to get started.</h1><p>Open the app you want to test with smart-vision's capture controls. Save a screenshot, then review its targets here.</p><div class="capture-instructions"><div class="hub-only"><b>For this demo</b><code>pnpm capture</code><p>In the Chromium app window, expand the <b>+</b> button at the bottom right. The eye captures a screen; the record button captures state changes.</p></div><p class="standalone-only">Import a PNG from your test app to add it to the screens folder shown in the sidebar.</p><button id="welcomeCapture" type="button">Capture instructions / import image</button></div><p class="muted">Already have screens? Select one from the library. Nothing is selected automatically.</p></section>
 <div id="overlayLegend" hidden><span>Blue · template bounds</span><span>Gold · selection</span><span>Red dot · click point</span><span class="muted">Ctrl + wheel to zoom</span></div>
@@ -618,6 +618,7 @@
   </div>
   <div id="pop" hidden>
     <label class="field-label" for="elementNameInput">Name used in tests</label><div class="inline-edit"><input type="text" id="elementNameInput" spellcheck="false"><button id="renameElement" type="button">Rename</button></div>
+    <button id="moveLibraryElement" type="button">Move to screen…</button>
     <label class="field-label" for="popType">Control type</label><select id="popType"><option>field</option><option>button</option><option>checkbox</option><option>radio</option><option>dropdown</option><option>tab</option><option>label</option><option>icon</option><option>message</option><option>other</option><option>link</option><option>toggle</option></select>
     <p id="controlHelp" class="property-help"></p>
     <h2 class="section-label">Template & click point</h2><canvas id="popCanvas" aria-label="Selected template preview"></canvas><div id="targetGeometry" class="muted"></div><button id="adjustBoxes" type="button">Adjust source boxes</button>
@@ -690,6 +691,28 @@
   </div>
 </div>
 </div>
+<dialog id="moveElementDialog" aria-labelledby="moveElementTitle">
+  <form method="dialog">
+    <h2 id="moveElementTitle">Move element</h2>
+    <label>Destination screen <select id="moveElementDestination"></select></label>
+    <section id="moveElementPreview" hidden>
+      <p id="moveElementSummary"></p>
+      <figure id="moveCapturePreview"><div><img id="moveSourceImage" alt="Source capture"><span id="moveSourceBounds"></span><span id="moveReadBounds" hidden></span></div><figcaption>Source capture · gold template bounds · blue read region</figcaption></figure>
+      <figure><img id="moveTemplateImage" alt="Template being moved"><figcaption id="moveTemplateDetails"></figcaption></figure>
+    </section>
+    <p id="moveElementStatus" role="status"></p>
+    <div class="dialog-actions"><button type="button" id="previewMoveElement">Preview move</button><button type="button" id="commitMoveElement" class="primary" disabled>Move element</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="deleteScreenDialog" aria-labelledby="deleteScreenTitle">
+  <form method="dialog">
+    <h2 id="deleteScreenTitle">Delete screen</h2>
+    <p>The screen and its files will move to a recoverable archive in your screen library.</p>
+    <ul id="deleteScreenFiles"></ul>
+    <p id="deleteScreenStatus" role="status"></p>
+    <div class="dialog-actions"><button type="button" class="primary" id="commitDeleteScreen" disabled>Delete screen</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="alternateCaptureDialog"><form method="dialog"><h2>Add reference capture</h2><label>Capture name<input id="alternateCaptureName" placeholder="invalid-password" required></label><label>PNG screenshot<input id="alternateCaptureImage" type="file" accept="image/png" required></label><p id="alternateCaptureStatus" role="status"></p><div class="dialog-actions"><button type="button" class="primary" id="importAlternateCapture">Add capture</button><button value="close" formnovalidate>Cancel</button></div></form></dialog>
 <dialog id="captureDialog"><form method="dialog"><h2>Capture a screen</h2><p>The capture button is in the app being tested, separate from this manager.</p><code class="hub-only">pnpm capture</code><p class="hub-only">Expand <b>+</b> in the app's bottom-right corner. Choose the eye to save a screen, or record while a control changes state.</p><p class="standalone-only">Save a PNG of your test app, then import it below.</p><hr><h3>Import an existing screenshot</h3><label>Screen name<input id="importName" type="text" placeholder="customer-form" pattern="[a-zA-Z0-9_-]+"></label><label>PNG screenshot<input id="importImage" type="file" accept="image/png"></label><p id="importStatus" role="status"></p><div class="dialog-actions"><button id="importScreen" type="button" class="primary">Import screen</button><button value="close">Close</button></div></form></dialog>
 <footer><span id="workspaceHint">Capture → detect boxes → copy prompt → reload</span><span id="saveScope">Edits save to this library</span></footer>

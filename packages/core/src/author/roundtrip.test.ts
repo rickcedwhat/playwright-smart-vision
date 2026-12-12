@@ -131,11 +131,24 @@ describe('safe authoring round trips', () => {
     expect(fs.readFileSync(path.join(root, 'generated.ts'), 'utf8')).toContain('clipboard');
   });
   it('rolls back templates, index, first-pass and catalog on a commit failure', () => {
-    applyScreen('form', pass());const before = snapshot();
+    applyScreen('form', pass());
+    const indexPath = path.join(root, 'form', 'index.json');
+    const firstPassPath = path.join(root, 'form', 'first-pass.json');
+    fs.utimesSync(indexPath, 1700000000, 1700000000);
+    fs.utimesSync(firstPassPath, 1700000001, 1700000001);
+    const before = snapshot();
     const spy = vi.spyOn(catalog, 'writeScreenCatalog').mockImplementationOnce(() => { throw new Error('catalog write failed'); });
-    const changed = pass();changed.elements[0]!.name = 'accept';changed.ready = 'accept';
-    try { expect(() => applyScreen('form', changed)).toThrow('catalog write failed');expect(snapshot()).toEqual(before); }
-    finally { spy.mockRestore(); }
+    const changed = pass();
+    changed.elements[0]!.name = 'accept';
+    changed.ready = 'accept';
+    try {
+      expect(() => applyScreen('form', changed)).toThrow('catalog write failed');
+      expect(snapshot()).toEqual(before);
+      expect(fs.statSync(indexPath).mtimeMs).toBe(1700000000000);
+      expect(fs.statSync(firstPassPath).mtimeMs).toBe(1700000001000);
+    } finally {
+      spy.mockRestore();
+    }
   });
   it('rejects generated section/element filename collisions', () => {
     const input = pass();input.sections = [{ name: 'header', boxIds: [1] }];input.elements[0]!.name = 'sectionHeader';input.ready = 'sectionHeader';

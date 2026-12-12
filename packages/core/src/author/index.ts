@@ -1,7 +1,7 @@
 export { detectScreen, detectBoxes, annotateBoxes, writeBoxes, groupBoxClusters } from './detect.js';
 export type { DetectScreenResult, BoxesFile } from './detect.js';
 
-export { applyScreen, validateScreenAuthoring } from './apply.js';
+export { applyScreen, applyStagedScreen, validateScreenAuthoring } from './apply.js';
 export type { FirstPass, FirstPassElement, FirstPassPart, FirstPassSection, ApplyScreenResult, AppliedElement, AppliedSection, ApplyScreenOptions, AuthoringRect, AuthoringVariants, AuthoringReady } from './apply.js';
 
 export { patchElementOptions, patchPartOptions } from './options.js';
