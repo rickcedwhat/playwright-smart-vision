@@ -10,7 +10,16 @@ const screens = '/app/submission/screens';
 const result = { schemaVersion: 1, interactionMode: process.env.PSV_INTERACTION_MODE || 'unassisted', coverageReview: 'pending-human-review', screens: [], errors: [], sourceFlags: [], executions: [] };
 const walk = dir => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]) : [];
 const canonical = value => JSON.stringify(value, (_, v) => v && !Array.isArray(v) && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
-const snapshot = dir => Object.fromEntries(walk(dir).sort().filter(f => /\.(png|json)$/.test(f)).map(f => [path.relative(dir, f), fs.readFileSync(f).toString('base64')]));
+const snapshot = dir => Object.fromEntries(walk(dir).sort().filter(f => /\.(png|json)$/.test(f)).map(file => {
+  const relative = path.relative(dir, file);
+  if (relative === 'index.json') {
+    const index = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // Apply timestamps track freshness and are expected to change with each regeneration.
+    delete index.appliedAt;
+    return [relative, canonical(index)];
+  }
+  return [relative, fs.readFileSync(file).toString('base64')];
+}));
 try {
   await configure({ storage: { root: screens } });
   const names = fs.readdirSync(screens, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);

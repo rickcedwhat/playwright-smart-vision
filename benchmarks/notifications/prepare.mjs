@@ -9,7 +9,9 @@ import { includeSubmissionEntry, submissionHash } from '../recording/transition-
 import { notificationControl } from './fixture.mjs';
 
 const [base, output, input, mode] = process.argv.slice(2);
-assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output>\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output> [recording-only|guided-crops]\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+assert(mode === undefined || ['recording-only', 'guided-crops', 'missing', 'wrong', 'duplicate'].includes(mode), 'Unknown notification trial mode.');
+const control = ['missing', 'wrong', 'duplicate'].includes(mode);
 const root = fs.realpathSync(base);
 const source = fs.realpathSync(input);
 const destination = path.join(fs.realpathSync(path.dirname(output)), path.basename(output));
@@ -23,8 +25,12 @@ const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('
 const provenanceFile = 'environment/payload/provenance.json';
 const provenance = readJson(path.join(root, provenanceFile));
 validatePreparedInputs(root, provenance);
+const preparedEvidence = path.join(root, 'environment/payload/input/transitions');
+const presentEvidence = fs.existsSync(preparedEvidence) ? treeHash(preparedEvidence) : undefined;
+assert.equal(presentEvidence, control ? provenance.transitionEvidenceSha256 : undefined,
+  'Unexpected transition evidence in the input task.');
 
-if (mode) {
+if (control) {
   const collected = readJson(path.join(source, 'artifacts/provenance.json'));
   assert.deepEqual(collected, provenance, 'Collected trial must match the prepared task.');
 }
@@ -35,7 +41,7 @@ const tests = path.join(destination, 'tests');
 const submission = path.join(payload, 'submission');
 const app = path.join(destination, 'environment/demo/index.html');
 
-if (mode) {
+if (control) {
   const frozen = path.join(source, 'artifacts/submission');
   fs.rmSync(submission, { recursive: true });
   fs.cpSync(frozen, submission, { recursive: true, filter: includeSubmissionEntry });
@@ -65,13 +71,17 @@ if (mode) {
   for (const folder of [payload, destination]) {
     fs.copyFileSync(recording, path.join(folder, 'input/demo-flow.mp4'));
   }
-  const evidence = path.join(payload, 'input/transitions');
-  fs.mkdirSync(evidence);
-  for (const image of new Set(timeline.events.flatMap(event => ['before', 'start', 'peak', 'after'].map(role => event[role].image)))) {
-    assert.match(image, /^event-\d+-frame-\d+\.png$/);
-    fs.copyFileSync(path.join(source, image), path.join(evidence, image));
+  let transitionEvidenceSha256;
+  if (mode !== 'recording-only') {
+    const evidence = path.join(payload, 'input/transitions');
+    fs.mkdirSync(evidence);
+    for (const image of new Set(timeline.events.flatMap(event => ['before', 'start', 'peak', 'after'].map(role => event[role].image)))) {
+      assert.match(image, /^event-\d+-frame-\d+\.png$/);
+      fs.copyFileSync(path.join(source, image), path.join(evidence, image));
+    }
+    for (const file of ['transitions.json', 'review.html']) fs.copyFileSync(path.join(source, file), path.join(evidence, file));
+    transitionEvidenceSha256 = treeHash(evidence);
   }
-  for (const file of ['transitions.json', 'review.html']) fs.copyFileSync(path.join(source, file), path.join(evidence, file));
 
   const contract = {
     schemaVersion: 1, id: 'canvas-notification-v1', revision: 1, approval: 'pending reviewer assessment',
@@ -92,6 +102,20 @@ Use ordinary visual actions, actual live screenshots, and canonical Detect or re
 
 Write tests and screen assets under /app/submission. Run the finished test three times independently. Save AUTHORING-REPORT.md and coverage.json. The manifest uses schemaVersion 1, the supplied contractId and revision, and one requirements entry per required ID with status claimed, unmet, or unresolved, and evidence references (file, positive source line, note).
 `);
+  if (mode === 'guided-crops') {
+    fs.appendFileSync(instruction, `
+Before authoring, use /app/input/transitions/transitions.json as an index to the
+flagged PNGs. Open and visually inspect the actual before, peak, and after
+crops for each candidate. A contact sheet is fine if the crops stay legible.
+Reading the timeline or sampling the video alone does not complete this
+review. Use the images to decide which candidates matter for this flow.
+
+In AUTHORING-REPORT.md, list the candidate images you inspected and cite the
+filenames and timestamps that support your observations. Distinguish what the
+recording showed from what you verified in the live app. Leave unreadable or
+ambiguous observations unresolved.
+`);
+  }
   fs.copyFileSync(fileURLToPath(new URL('../../packages/demo-app/index.html', import.meta.url)), app);
   const task = path.join(destination, 'task.toml');
   fs.writeFileSync(task, fs.readFileSync(task, 'utf8')
@@ -101,7 +125,7 @@ Write tests and screen assets under /app/submission. Run the finished test three
     scenario: 'canvas-notification', interactionMode: 'unassisted-notification',
     instructionSha256: hash(instruction), taskSha256: hash(task), appSha256: hash(app),
     videoSha256: hash(recording), acceptanceContractSha256: hash(path.join(payload, 'acceptance-contract.json')),
-    verifierInputsSha256: treeHash(tests), transitionEvidenceSha256: treeHash(evidence),
+    verifierInputsSha256: treeHash(tests), transitionEvidenceSha256,
   });
 }
 writeJson(path.join(destination, provenanceFile), provenance);
