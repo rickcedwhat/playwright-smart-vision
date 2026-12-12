@@ -38,6 +38,32 @@ the test inside the directory discovered by that project's Playwright config.
 Set `storageRoot` to the screens directory you intend to review. The
 examples below use `./screens` from the project root.
 
+For example, once Template Manager has applied the `appointment-form`
+screen and its two targets, the test could look like this:
+
+```js
+import { createFixture } from '@rickcedwhat/playwright-smart-vision';
+
+const test = createFixture();
+test.use({ storageRoot: './screens' });
+
+test('shows the appointment form', async ({ page, vision }) => {
+  await page.goto('http://localhost:3000/appointment');
+  const appointment = vision.screen('appointment-form');
+  await appointment.waitFor();
+  await appointment.element('makeAppointmentHeading').toHaveText('Make Appointment');
+  await appointment.element('bookAppointmentButton').toBeVisible();
+});
+```
+
+Await Smart Vision assertions directly on the element. `toHaveText()`,
+`toHaveValue()`, and `toBeVisible()` already perform the assertion, so they
+do not need a Playwright `expect()` wrapper. In a hybrid test, use Playwright
+`expect()` for standard Playwright locators and page checks. Use Smart Vision
+assertions for the canvas or screenshot-only portion of the flow. For the
+heading example, author a bounded live OCR read region covering the heading
+text so it can be read when it matches the reference screenshot.
+
 ## 3. Open Template Manager on the same folder
 
 The standalone tools package is currently unpublished. Use a matching

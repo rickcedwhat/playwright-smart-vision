@@ -97,22 +97,14 @@ export function screenCatalogSource(
 ): string {
   const screens = listScreens(storageRoot());
   const resolvedCharsets = charsets ?? readCharsets();
-  const charsetEntries = Object.entries(resolvedCharsets);
-  const ocrEntries = ocr ? Object.entries(ocr).filter(([, v]) => v != null && v !== '') : [];
-
-  const parts: string[] = [];
-  if (charsetEntries.length) {
-    parts.push(
-      `  charsets: {\n${charsetEntries
-        .map(([name, cs]) => `    ${JSON.stringify(name)}: ${JSON.stringify(cs)},`)
-        .join('\n')}\n  },`,
-    );
-  }
-  if (ocrEntries.length) {
-    const ocrObj = Object.fromEntries(ocrEntries);
-    parts.push(`  ocr: ${JSON.stringify(ocrObj, null, 2).replace(/\n/g, '\n  ')},`);
-  }
-  const strategiesBody = parts.length ? `{\n${parts.join('\n')}\n}` : '{}';
+  const { charset, ...ocrDefaults } = Object.fromEntries(
+    Object.entries(ocr ?? {}).filter(([, value]) => value != null && value !== ''),
+  );
+  // Older settings may store the project default under the element-level key.
+  if (charset !== undefined && ocrDefaults.defaultCharset === undefined) ocrDefaults.defaultCharset = charset;
+  if (Object.keys(resolvedCharsets).length) ocrDefaults.charsets = resolvedCharsets;
+  const strategies = Object.keys(ocrDefaults).length ? { ocr: ocrDefaults } : {};
+  const strategiesBody = JSON.stringify(strategies, null, 2);
 
   const screensBody = screens
     .map((s) => {
@@ -135,9 +127,9 @@ export function screenCatalogSource(
   const ts = new Date().toISOString();
   return `// Generated ${ts} by Template Manager — do not edit, re-generated on every save.
 /** @generated */
-import type { Strategies } from '@rickcedwhat/playwright-smart-vision';
+import type { InitStrategies } from '@rickcedwhat/playwright-smart-vision';
 
-export const strategies = ${strategiesBody} satisfies Strategies;
+export const strategies = ${strategiesBody} satisfies InitStrategies;
 
 export const screens = {
 ${screensBody}
