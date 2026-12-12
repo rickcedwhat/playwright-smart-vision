@@ -20,7 +20,7 @@ function screenManifest(dir) {
       const file = path.join(root, name);
       const rel = path.join(prefix, name);
       const stat = fs.lstatSync(file, { bigint: true });
-      if (stat.isDirectory()) return walk(file, rel);
+      if (stat.isDirectory()) return [{ directory: rel }, ...walk(file, rel)];
       if (!stat.isFile()) throw new Error(`Unsupported file in screen: ${rel}`);
       return [{ file: rel, size: String(stat.size), mtime: String(stat.mtimeNs), ctime: String(stat.ctimeNs) }];
     });
@@ -35,7 +35,7 @@ function tokenFor(...values) {
 
 export function previewScreenDeletion(dir) {
   const manifest = screenManifest(dir);
-  const files = manifest.map(entry => entry.file);
+  const files = manifest.flatMap(entry => entry.file ? [entry.file] : []);
   return { files, token: tokenFor(dir, manifest) };
 }
 
@@ -80,7 +80,7 @@ function ownedTemplates(index) {
 function keepUnrelatedTemplates(backup, dir, index) {
   const owned = ownedTemplates(index);
   for (const entry of screenManifest(backup)) {
-    if (!entry.file.startsWith('templates' + path.sep)) continue;
+    if (!entry.file?.startsWith('templates' + path.sep)) continue;
     const filename = entry.file.slice('templates'.length + 1).split(path.sep).join('/');
     if (owned.has(filename)) continue;
     const target = templatePath(dir, filename);
@@ -90,26 +90,46 @@ function keepUnrelatedTemplates(backup, dir, index) {
   }
 }
 
-function planElementMove(from, to, elementName) {
+function planElementMove(from, to, selection) {
   if (from === to) throw new Error('Choose a different screen.');
+  const names = Array.isArray(selection) ? selection : [selection];
+  const selected = new Set(names);
+  if (!names.length || selected.size !== names.length || names.some(name => typeof name !== 'string' || !name)) {
+    throw new Error('Choose one or more distinct elements to move.');
+  }
+
   const sourceManifest = screenManifest(from);
   const destinationManifest = screenManifest(to);
   const source = readJson(path.join(from, 'first-pass.json'));
   const destination = readJson(path.join(to, 'first-pass.json'));
   const sourceIndex = readJson(path.join(from, 'index.json'));
   const destinationIndex = readJson(path.join(to, 'index.json'));
-  const element = source.elements.find(el => el.name === elementName && !el.section);
-  const applied = sourceIndex.elements.find(el => el.name === elementName);
-  if (!element || !applied || element.capture !== applied.capture) {
-    throw new Error('Apply the source screen first. Grouped elements must be moved through their first-pass definitions.');
-  }
-  if ([...destination.elements, ...destinationIndex.elements].some(el => kebab(el.name) === kebab(elementName))) {
-    throw new Error(`The destination already uses the name or template filename for "${elementName}". Rename one of the elements before moving.`);
-  }
+  const destinationNames = new Set([...destination.elements, ...destinationIndex.elements].map(el => kebab(el.name)));
+  const pairs = names.map(name => {
+    const element = source.elements.find(el => el.name === name && !el.section);
+    const applied = sourceIndex.elements.find(el => el.name === name);
+    if (!element || !applied || element.capture !== applied.capture) {
+      throw new Error(`Cannot move "${name}". Apply the source screen first. Grouped elements must be moved through their first-pass definitions.`);
+    }
+    if (destinationNames.has(kebab(name))) {
+      throw new Error(`The destination already uses the name or template filename for "${name}". Rename one of the elements before moving.`);
+    }
+    return { element, applied };
+  });
+
   assertApplied(from, source, sourceIndex);
   assertApplied(to, destination, destinationIndex);
+  const sourceElements = source.elements.filter(el => el.section || !selected.has(el.name));
+  if (!sourceElements.length && source.sections?.length) throw new Error('Remove or reassign the remaining source sections before moving its last element.');
+  const ready = source.ready ?? sourceIndex.ready ?? sourceIndex.elements[0]?.name;
+  const readyNames = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready?.any || [];
+  if (sourceElements.length && readyNames.some(name => selected.has(name))) {
+    throw new Error('Change the source screen readiness target before moving a selected readiness element.');
+  }
+
   const captureNames = new Map();
-  for (const capture of new Set([element.capture, ...Object.keys(element.captureBoxIds || {})])) {
+  const captures = new Set(pairs.flatMap(({ element }) => [element.capture, ...Object.keys(element.captureBoxIds || {})]));
+  for (const capture of captures) {
     const base = capture ?? (kebab(path.basename(from)) || 'moved-capture');
     let name = base;
     for (let suffix = 2; fs.existsSync(captureDirectory(to, name)) || [...captureNames.values()].includes(name); suffix++) {
@@ -118,55 +138,55 @@ function planElementMove(from, to, elementName) {
     captureNames.set(capture, name);
   }
 
-  const variants = element.variants !== undefined ? element.variants : applied.variants;
-  const filenames = [...new Set([applied.filename, ...Object.values(variants || {}).map(variant => variant.filename)].filter(Boolean))];
-  const generated = kebab(elementName) + '.png';
   const reserved = new Set([
     ...ownedTemplates(destinationIndex),
     ...destinationIndex.elements.map(el => kebab(el.name) + '.png'),
   ].map(filename => filename.toLowerCase()));
-  if (reserved.has(generated) || (!filenames.includes(generated) && fs.existsSync(templatePath(to, generated)))) {
-    throw new Error('The destination reserves generated template "' + generated + '". Rename the conflicting target before moving.');
-  }
-  for (const filename of filenames) {
-    if (!fs.lstatSync(templatePath(from, filename), { throwIfNoEntry: false })?.isFile()) {
-      throw new Error(`The source template "${filename}" is missing. Apply the source screen first.`);
+  const rows = pairs.map(({ element, applied }) => {
+    const { name } = element;
+    const variants = element.variants !== undefined ? element.variants : applied.variants;
+    const filenames = [...new Set([applied.filename, ...Object.values(variants || {}).map(variant => variant.filename)].filter(Boolean))];
+    const generated = kebab(name) + '.png';
+    if (reserved.has(generated) || (!filenames.includes(generated) && fs.existsSync(templatePath(to, generated)))) {
+      throw new Error(`The destination reserves generated template "${generated}" for "${name}". Rename the conflicting target before moving.`);
     }
-    if (reserved.has(filename.toLowerCase()) || fs.existsSync(templatePath(to, filename))) {
-      throw new Error(`The destination already contains template "${filename}". Rename the conflicting template before moving.`);
+    for (const filename of filenames) {
+      if (!fs.lstatSync(templatePath(from, filename), { throwIfNoEntry: false })?.isFile()) {
+        throw new Error(`The source template "${filename}" for "${name}" is missing. Apply the source screen first.`);
+      }
+      if (reserved.has(filename.toLowerCase()) || fs.existsSync(templatePath(to, filename))) {
+        throw new Error(`The destination already contains template "${filename}" for "${name}". Rename the conflicting template before moving.`);
+      }
     }
-  }
-  const sourceElements = source.elements.filter(el => el !== element);
-  if (!sourceElements.length && source.sections?.length) throw new Error('Remove or reassign the remaining source sections before moving its last element.');
-  const ready = source.ready ?? sourceIndex.ready ?? sourceIndex.elements[0]?.name;
-  const readyNames = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready?.any || [];
-  if (sourceElements.length && readyNames.includes(elementName)) {
-    throw new Error('Change the source screen readiness target before moving this element.');
-  }
-  const capture = captureNames.get(element.capture);
+    return {
+      name,
+      capture: captureNames.get(element.capture),
+      sourceCapture: element.capture,
+      filename: filenames[0],
+      filenames,
+      bounds: { x: applied.x, y: applied.y, width: applied.width, height: applied.height },
+      ocrRect: applied.ocrRect,
+      ocrSource: applied.ocrSource,
+      read: applied.read,
+    };
+  });
   const preview = {
-    token: tokenFor(from, to, elementName, sourceManifest, destinationManifest),
-    capture,
+    ...rows[0],
+    token: tokenFor(from, to, names, [...captureNames], sourceManifest, destinationManifest),
+    elements: rows,
     captures: [...captureNames.values()],
-    sourceCapture: element.capture,
-    filename: filenames[0],
-    filenames,
     sourceEmpty: sourceElements.length === 0,
-    bounds: { x: applied.x, y: applied.y, width: applied.width, height: applied.height },
-    ocrRect: applied.ocrRect,
-    ocrSource: applied.ocrSource,
-    read: applied.read,
   };
-  return { preview, source, sourceIndex, destination, destinationIndex, sourceElements, element, applied, captureNames, sourceManifest, destinationManifest };
+  return { preview, source, sourceIndex, destination, destinationIndex, sourceElements, pairs, captureNames, sourceManifest, destinationManifest };
 }
 
-export function previewElementMove(from, to, element) {
-  return planElementMove(from, to, element).preview;
+export function previewElementMove(from, to, selection) {
+  return planElementMove(from, to, selection).preview;
 }
 
-export function moveScreenElement(from, to, elementName, token, catalogDefaults) {
-  const { preview, source, sourceIndex, destination, destinationIndex, sourceElements, element, applied, captureNames, sourceManifest, destinationManifest } =
-    planElementMove(from, to, elementName);
+export function moveScreenElement(from, to, selection, token, catalogDefaults) {
+  const { preview, source, sourceIndex, destination, destinationIndex, sourceElements, pairs, captureNames, sourceManifest, destinationManifest } =
+    planElementMove(from, to, selection);
   if (preview.token !== token) throw new Error('The screen files changed after this preview. Preview the move again.');
   const root = path.dirname(from);
   const catalogPath = path.join(root, 'generated.ts');
@@ -197,25 +217,31 @@ export function moveScreenElement(from, to, elementName, token, catalogDefaults)
         if (fs.existsSync(source)) fs.copyFileSync(source, path.join(target, file), fs.constants.COPYFILE_EXCL);
       }
     }
-    for (const filename of preview.filenames) {
+    for (const filename of new Set(preview.elements.flatMap(element => element.filenames))) {
       const target = templatePath(destinationStage, filename);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.copyFileSync(templatePath(sourceStage, filename), target, fs.constants.COPYFILE_EXCL);
     }
 
-    const moved = { ...element, capture: preview.capture };
-    if (applied.type === 'message' && moved.ocrSource === undefined && applied.ocrSource === undefined) {
-      moved.ocrSource = 'changes';
-    }
-    if (element.captureBoxIds) moved.captureBoxIds = Object.fromEntries(
-      Object.entries(element.captureBoxIds).map(([name, ids]) => [captureNames.get(name), ids])
-    );
-    const updatedIndex = { ...destinationIndex, elements: [...destinationIndex.elements, { ...applied, capture: preview.capture }] };
+    const moved = pairs.map(({ element, applied }) => {
+      const output = { ...element, capture: captureNames.get(element.capture) };
+      if (applied.type === 'message' && output.ocrSource === undefined && applied.ocrSource === undefined) {
+        output.ocrSource = 'changes';
+      }
+      if (element.captureBoxIds) output.captureBoxIds = Object.fromEntries(
+        Object.entries(element.captureBoxIds).map(([name, ids]) => [captureNames.get(name), ids])
+      );
+      return output;
+    });
+    const updatedIndex = { ...destinationIndex, elements: [
+      ...destinationIndex.elements,
+      ...pairs.map(({ applied }, i) => ({ ...applied, capture: moved[i].capture })),
+    ] };
     fs.writeFileSync(path.join(destinationStage, 'index.json'), JSON.stringify(updatedIndex));
 
     // The staged Apply may replace templates. Recover unrelated files from the live
     // originals before checking and swapping them.
-    applyStagedScreen(path.basename(to), destinationStage, { ...destination, elements: [...destination.elements, moved] });
+    applyStagedScreen(path.basename(to), destinationStage, { ...destination, elements: [...destination.elements, ...moved] });
     keepUnrelatedTemplates(to, destinationStage, destinationIndex);
     if (sourceElements.length) {
       applyStagedScreen(path.basename(from), sourceStage, { ...source, elements: sourceElements });

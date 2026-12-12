@@ -8,6 +8,8 @@ let workspaceSelection = '';
 let workspaceDirty = false;
 let workspaceRevision = 0;
 let probeGeneration = 0;
+let selectionScreen = '';
+const selectedElements = new Set();
 const $ = id => document.getElementById(id);
 
 // Put the existing actions in the open; keep their original handlers and shortcuts.
@@ -38,7 +40,7 @@ $('showDefaults').onclick = () => {
 
 function hasUnsavedEdits() { return workspaceDirty; }
 function canLeaveSelection() { return !workspaceDirty || confirm('Discard unsaved element edits?'); }
-function setWorkspaceDirty(value) { $('moveLibraryElement').disabled = value || Boolean(selectedPartName); workspaceRevision++; workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; }
+function setWorkspaceDirty(value) { $('moveLibraryElement').disabled = value || Boolean(selectedPartName); workspaceRevision++; workspaceDirty = value; $('editState').textContent = value ? 'Unsaved' : ''; $('popSaveOpts').disabled = !value; syncElementSelectionActions(); }
 window.addEventListener('beforeunload', event => { if (workspaceDirty) { event.preventDefault(); event.returnValue = ''; } });
 for (const field of ['popType','popRead','popOcrSource','popCharset','popCharsetOnly','popCharsetExclude','popOverflow']) {
   $(field).addEventListener('input', () => setWorkspaceDirty(true));
@@ -105,6 +107,12 @@ async function loadLibrary() {
     return false;
   }
 }
+function syncElementSelectionActions() {
+  $('elementSelectionActions').hidden = !selectedElements.size || Boolean(selectedFile) || !screenStateValid;
+  $('moveSelectedElements').textContent = 'Move selected (' + selectedElements.size + ')…';
+  $('moveSelectedElements').disabled = workspaceDirty || libraryNames.length < 2;
+}
+
 function syncWorkspace() {
   if (!$('screenList')) return;
   const filter = $('librarySearch').value.toLowerCase().trim();
@@ -113,8 +121,24 @@ function syncWorkspace() {
   const elements = state.elements || [];
   $('elementListLabel').textContent = state.name ? `Elements · ${elements.length}` : 'Elements';
   $('elementListLabel').hidden = !state.name;
-  $('elementList').innerHTML = elements.filter(el => el.name.toLowerCase().includes(filter)).map(el =>
-    `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" aria-current="${pinnedKey === 'crop:' + el.name ? 'true' : 'false'}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.capture === state.capture || displayCaptureRect(el) ? el.type || '' : el.capture ? 'Absent in this capture' : 'Default capture')}</small></button>`).join('');
+  if (selectionScreen !== state.name) {
+    selectionScreen = state.name;
+    selectedElements.clear();
+  }
+  const movable = new Set((state.firstPass?.elements || []).filter(element => !element.section).map(element => element.name));
+  if (screenStateValid) {
+    for (const name of selectedElements) {
+      if (!movable.has(name) || !elements.some(element => element.name === name)) selectedElements.delete(name);
+    }
+  }
+  $('elementList').innerHTML = elements.filter(el => el.name.toLowerCase().includes(filter)).map(el => {
+    const checkbox = movable.has(el.name) && libraryNames.length > 1 && !selectedFile
+      ? `<input type="checkbox" class="element-move-check" aria-label="Select ${esc(el.name)} for move" data-move-element="${esc(el.name)}"${selectedElements.has(el.name) ? ' checked' : ''}>`
+      : '';
+    const row = `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" aria-current="${pinnedKey === 'crop:' + el.name ? 'true' : 'false'}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.capture === state.capture || displayCaptureRect(el) ? el.type || '' : el.capture ? 'Absent in this capture' : 'Default capture')}</small></button>`;
+    return checkbox ? '<div class="selectable-element">' + checkbox + row + '</div>' : row;
+  }).join('');
+  syncElementSelectionActions();
   $('detect').textContent = 'Detect boxes';
   const empty = !selectedScreen && !selectedFile;
   $('welcome').hidden = !empty;
@@ -192,6 +216,19 @@ async function activateWorkspaceElement(name, focusList = false) {
   const row = [...$('elementList').querySelectorAll('[data-element]')].find(button => button.dataset.element === name);
   if (row) { row.scrollIntoView({ block: 'nearest' }); if (focusList) row.focus({ preventScroll: true }); }
 }
+$('elementList').addEventListener('change', event => {
+  const checkbox = event.target.closest('[data-move-element]');
+  if (!checkbox || !screenStateValid || selectedFile) return;
+  if (checkbox.checked) selectedElements.add(checkbox.dataset.moveElement);
+  else selectedElements.delete(checkbox.dataset.moveElement);
+  syncElementSelectionActions();
+});
+$('clearSelectedElements').onclick = () => {
+  selectedElements.clear();
+  for (const checkbox of $('elementList').querySelectorAll('[data-move-element]:checked')) checkbox.checked = false;
+  $('elementList').focus();
+  syncElementSelectionActions();
+};
 $('elementList').addEventListener('click', event => {
   const button = event.target.closest('[data-element]');
   if (!button || !canLeaveSelection()) return;
@@ -271,17 +308,58 @@ function resetMovePreview() {
   $('commitMoveElement').disabled = true;
 }
 
-$('moveLibraryElement').onclick = () => {
-  const selected = catalogElement(pinnedKey);
-  if (!selected || workspaceDirty) return;
-  moveSelection = { source: state.name, element: selected.name };
+function openElementMove(elements) {
+  if (!elements.length || workspaceDirty) return;
+  moveSelection = { source: state.name, elements };
   resetMovePreview();
-  $('moveElementTitle').textContent = 'Move ' + selected.name;
+  $('moveElementTitle').textContent = elements.length === 1 ? 'Move ' + elements[0] : 'Move ' + elements.length + ' elements';
+  $('commitMoveElement').textContent = elements.length === 1 ? 'Move element' : 'Move ' + elements.length + ' elements';
   $('moveElementDestination').replaceChildren(...libraryNames.filter(name => name !== state.name).map(name => new Option(name, name)));
   $('moveElementDialog').showModal();
+}
+
+$('moveLibraryElement').onclick = () => {
+  const selected = catalogElement(pinnedKey);
+  if (selected) openElementMove([selected.name]);
 };
+$('moveSelectedElements').onclick = () => openElementMove([...selectedElements]);
 $('moveElementDestination').onchange = resetMovePreview;
 
+function renderMoveTarget() {
+  const row = proposedMove?.elements.find(element => element.name === $('moveReviewElement').value);
+  if (!row) return;
+  const { bounds, ocrRect, ocrSource, read } = row;
+  const source = moveSelection.source;
+  const image = $('moveSourceImage');
+  const sourceOutline = $('moveSourceBounds');
+  const readOutline = $('moveReadBounds');
+  sourceOutline.hidden = true;
+  readOutline.hidden = true;
+  const placeOutlines = () => {
+    if (!image.naturalWidth || !image.naturalHeight) return;
+    const place = (outline, rect) => Object.assign(outline.style, {
+      left: rect.x / image.naturalWidth * 100 + '%',
+      top: rect.y / image.naturalHeight * 100 + '%',
+      width: rect.width / image.naturalWidth * 100 + '%',
+      height: rect.height / image.naturalHeight * 100 + '%',
+    });
+    place(sourceOutline, bounds);
+    sourceOutline.hidden = false;
+    if (ocrRect) {
+      place(readOutline, { ...ocrRect, x: bounds.x + ocrRect.x, y: bounds.y + ocrRect.y });
+      readOutline.hidden = false;
+    }
+  };
+  const version = '&t=' + encodeURIComponent(proposedMove.token);
+  image.onload = placeOutlines;
+  image.src = TM_BASE + '/file/blank?name=' + encodeURIComponent(source) + captureQuery(row.sourceCapture || '') + version;
+  if (image.complete) placeOutlines();
+  $('moveTemplateImage').src = TM_BASE + '/file?path=' + encodeURIComponent('screens/' + source + '/templates/' + row.filename) + version;
+  const readRegion = ocrRect ? ' · read region ' + ocrRect.width + ' × ' + ocrRect.height + ' at (' + ocrRect.x + ', ' + ocrRect.y + ')' : '';
+  $('moveTemplateDetails').textContent = row.filenames.join(', ') + ' · ' + (read === 'clipboard' ? 'Clipboard' : ocrSource === 'live' ? 'Live OCR' : 'Read settings preserved') + readRegion;
+}
+
+$('moveReviewElement').onchange = renderMoveTarget;
 $('previewMoveElement').onclick = async () => {
   resetMovePreview();
   const selection = moveSelection;
@@ -289,32 +367,18 @@ $('previewMoveElement').onclick = async () => {
   const button = $('previewMoveElement');
   button.disabled = true;
   try {
-    const move = await libraryAction('move-element', selection.source, { element: selection.element, destination });
+    const move = await libraryAction('move-element', selection.source, { elements: selection.elements, destination });
     if (selection !== moveSelection || !$('moveElementDialog').open || destination !== $('moveElementDestination').value) return;
-    const { bounds, ocrRect, ocrSource, read } = move;
     proposedMove = { ...move, destination };
     $('moveElementSummary').textContent = 'Save under ' + destination + ' → ' + move.captures.join(', ') + '. The default reference stays as it is. Update any tests that still reference ' + selection.source + '.';
-    const image = $('moveSourceImage');
-    const readOutline = $('moveReadBounds');
-    readOutline.hidden = !ocrRect;
-    image.onload = () => {
-      const place = (outline, rect) => Object.assign(outline.style, {
-        left: rect.x / image.naturalWidth * 100 + '%',
-        top: rect.y / image.naturalHeight * 100 + '%',
-        width: rect.width / image.naturalWidth * 100 + '%',
-        height: rect.height / image.naturalHeight * 100 + '%',
-      });
-      place($('moveSourceBounds'), bounds);
-      if (ocrRect) place(readOutline, { ...ocrRect, x: bounds.x + ocrRect.x, y: bounds.y + ocrRect.y });
-    };
-    image.src = TM_BASE + '/file/blank?name=' + encodeURIComponent(selection.source) + captureQuery(move.sourceCapture || '') + '&t=' + Date.now();
-    $('moveTemplateImage').src = TM_BASE + '/file?path=' + encodeURIComponent('screens/' + selection.source + '/templates/' + move.filename);
-    const readRegion = ocrRect ? ' · read region ' + ocrRect.width + ' × ' + ocrRect.height + ' at (' + ocrRect.x + ', ' + ocrRect.y + ')' : '';
-    $('moveTemplateDetails').textContent = move.filenames.join(', ') + ' · ' + (read === 'clipboard' ? 'Clipboard' : ocrSource === 'live' ? 'Live OCR' : 'Read settings preserved') + readRegion;
+    $('moveReviewPicker').hidden = move.elements.length < 2;
+    $('moveReviewElement').replaceChildren(...move.elements.map(el => new Option(el.name, el.name)));
+    renderMoveTarget();
     $('moveElementPreview').hidden = false;
     $('commitMoveElement').disabled = false;
-  } catch (error) { $('moveElementStatus').textContent = error.message; }
-  finally { button.disabled = false; }
+  } catch (error) {
+    if (selection === moveSelection && $('moveElementDialog').open && destination === $('moveElementDestination').value) $('moveElementStatus').textContent = error.message;
+  } finally { button.disabled = false; }
 };
 
 function lockLibraryDialog(id, locked) {
@@ -325,28 +389,31 @@ function lockLibraryDialog(id, locked) {
 
 $('commitMoveElement').onclick = async () => {
   if (!proposedMove || !moveSelection) return;
-  const { source, element } = moveSelection;
+  const { source, elements } = moveSelection;
+  const movedLabel = elements.length === 1 ? elements[0] : elements.length + ' elements';
   const { destination, token } = proposedMove;
   resetMovePreview();
   $('previewMoveElement').disabled = true;
   $('moveElementDestination').disabled = true;
   lockLibraryDialog('moveElementDialog', true);
-  $('moveElementStatus').textContent = 'Moving ' + element + '…';
+  $('moveElementStatus').textContent = 'Moving ' + movedLabel + '…';
   let result;
   try {
-    result = await libraryAction('move-element', source, { element, destination, token });
+    result = await libraryAction('move-element', source, { elements, destination, token });
+    selectedElements.clear();
     await renderTree();
-    await loadScreen(destination, { capture: result.capture, view: 'catalog' });
-    await activateWorkspaceElement(element);
+    const first = result.elements[0];
+    await loadScreen(destination, { capture: first.capture, view: 'catalog' });
+    await activateWorkspaceElement(first.name);
     $('moveElementDialog').close();
     if (result.backupWarning) toast(result.backupWarning);
     if (result.sourceEmpty) {
       await previewDeletion(source);
-    } else setStatus('Moved ' + element + ' to ' + destination + '.');
+    } else setStatus('Moved ' + movedLabel + ' to ' + destination + '.');
   } catch (error) {
     if (result) {
       $('moveElementDialog').close();
-      toast('Moved ' + element + ' to ' + destination + '. Reload the Library to refresh the view.');
+      toast('Moved ' + movedLabel + ' to ' + destination + '. Reload the Library to refresh the view.');
       if (result.backupWarning) toast(result.backupWarning);
     } else $('moveElementStatus').textContent = error.message;
   }

@@ -1196,6 +1196,108 @@ test('moves the rejected-login banner and archives the empty duplicate after con
   }
 });
 
+test('moves a selection as one operation and shares its source capture', async ({ page, request, context }) => {
+  const normal = 'batch-login-form';
+  const duplicate = 'batch-login-error';
+  const app = await context.newPage();
+  await app.setViewportSize({ width: 640, height: 430 });
+  await app.setContent(await fs.readFile(path.resolve(here, '../../core/tests/fixtures/canvas-login.html'), 'utf8'));
+  const blank = await app.screenshot();
+  await app.keyboard.type('wrong');
+  await app.mouse.click(280, 220);
+  const error = await app.screenshot();
+  const { cacheDir } = await (await request.get('/template-manager/api/settings')).json();
+  const message = (name: string, id: number) => ({ name, type: 'message', boxIds: [id], ocrSource: 'live' });
+  for (const fixture of [
+    {
+      name: normal, png: blank, ready: 'loginButton',
+      elements: [{ name: 'loginButton', type: 'button', boxIds: [1] }],
+      boxes: [{ id: 1, x: 230, y: 204, width: 130, height: 38 }],
+    },
+    {
+      name: duplicate, png: error, ready: 'invalidPasswordBanner',
+      elements: [message('invalidPasswordBanner', 1), message('retryHint', 2)],
+      boxes: [
+        { id: 1, x: 88, y: 102, width: 500, height: 40 },
+        { id: 2, x: 88, y: 320, width: 155, height: 40 },
+      ],
+    },
+  ]) {
+    const query = '?name=' + fixture.name;
+    expect((await request.post('/template-manager/api/import-screen' + query, { data: { image: fixture.png.toString('base64') } })).ok()).toBe(true);
+    expect((await request.put('/template-manager/api/boxes' + query, { data: { boxes: fixture.boxes } })).ok()).toBe(true);
+    const authored = await request.put('/template-manager/api/first-pass' + query, { data: { ready: fixture.ready, elements: fixture.elements } });
+    expect(authored.ok(), await authored.text()).toBe(true);
+  }
+  const paths = [normal, duplicate].map(name => path.join(cacheDir, name, 'first-pass.json'));
+  const previous = await Promise.all(paths.map(file => fs.readFile(file, 'utf8')));
+  const conflict = path.join(cacheDir, normal, 'templates', 'retry-hint.png');
+  await fs.writeFile(conflict, blank);
+
+  await page.goto('/template-manager');
+  await page.getByRole('button', { name: '▸ ' + duplicate }).click();
+  await page.getByRole('checkbox', { name: 'Select invalidPasswordBanner for move' }).check();
+  await page.getByRole('checkbox', { name: 'Select retryHint for move' }).check();
+  await page.getByRole('button', { name: 'Move selected (2)…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move 2 elements' });
+  await dialog.getByLabel('Destination screen').selectOption(normal);
+  await dialog.getByRole('button', { name: 'Preview move' }).click();
+  await expect(dialog.getByRole('status')).toContainText('retry-hint.png');
+  await expect(dialog.getByRole('status')).toContainText('retryHint');
+  await expect(dialog.getByRole('button', { name: 'Move 2 elements' })).toBeDisabled();
+  expect(await Promise.all(paths.map(file => fs.readFile(file, 'utf8')))).toEqual(previous);
+  expect(await fs.readFile(conflict)).toEqual(blank);
+  await fs.unlink(conflict);
+  const endpoint = '/template-manager/api/move-element?name=' + duplicate;
+  const selection = { destination: normal, elements: ['invalidPasswordBanner', 'retryHint'] };
+  const { token } = await (await request.post(endpoint, { data: selection })).json();
+  const occupied = path.join(cacheDir, normal, 'captures', duplicate);
+  await fs.mkdir(occupied, { recursive: true });
+  const stale = await request.post(endpoint, { data: { ...selection, token } });
+  expect(stale.ok()).toBe(false);
+  expect((await stale.json()).error).toContain('Preview the move again');
+  await fs.rmdir(occupied);
+  await dialog.getByRole('button', { name: 'Preview move' }).click();
+  await expect(dialog.getByLabel('Review element')).toHaveValue('invalidPasswordBanner');
+  await dialog.getByLabel('Review element').selectOption('retryHint');
+  await expect(dialog.locator('#moveTemplateDetails')).toContainText('retry-hint.png');
+  await expect(dialog.locator('#moveTemplateDetails')).toContainText('Live OCR');
+  await dialog.getByRole('button', { name: 'Move 2 elements' }).click();
+  const archive = page.getByRole('dialog', { name: 'Delete ' + duplicate + '?' });
+  await archive.getByRole('button', { name: 'Delete screen' }).click();
+  await expect(page.getByRole('button', { name: '▸ ' + duplicate })).toHaveCount(0);
+
+  for (let i = 0; i < 2; i++) {
+    expect((await request.post('/template-manager/api/apply?name=' + normal)).ok()).toBe(true);
+  }
+  const normalDir = path.join(cacheDir, normal);
+  expect(await fs.readFile(path.join(normalDir, 'blank.png'))).toEqual(blank);
+  expect(await fs.readdir(path.join(normalDir, 'captures'))).toEqual([duplicate]);
+  expect(await fs.readFile(path.join(normalDir, 'captures', duplicate, 'blank.png'))).toEqual(error);
+  const output = JSON.parse(await fs.readFile(path.join(normalDir, 'index.json'), 'utf8'));
+  for (const name of ['invalidPasswordBanner', 'retryHint']) {
+    const element = output.elements.find(target => target.name === name);
+    expect(element).toMatchObject({ capture: duplicate, ocrSource: 'live' });
+    expect(element.ocrRect).toBeDefined();
+    expect((await fs.stat(path.join(normalDir, 'templates', element.filename))).size).toBeGreaterThan(0);
+  }
+
+  try {
+    await init({ page: app, storage: { root: cacheDir }, unhoverBeforeCapture: false });
+    const login = screen(normal, { wait: false });
+    await login.waitFor();
+    await login.element('invalidPasswordBanner').toHaveValue('Invalid password');
+    await login.element('retryHint').toHaveValue('Try again');
+    await app.evaluate('window.resetLogin()');
+    await login.waitFor();
+    await app.keyboard.type('secret');
+    await login.element('loginButton').click();
+    await login.toContainText('Welcome');
+  } finally {
+    await release();
+  }
+});
+
 test('retains concurrent authoring and reports backup cleanup separately from a committed move', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-staged-move-'));
   const source = path.join(root, 'source');

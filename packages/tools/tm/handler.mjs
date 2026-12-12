@@ -327,9 +327,11 @@ async function handleInternal(req, res, url, standalone) {
       return;
     }
     const destination = existingScreen(body.destination);
+    if ('elements' in body && !Array.isArray(body.elements)) throw new Error('Provide an array of selected element names.');
+    const selection = body.elements ?? body.element;
     const result = body.token
-      ? moveScreenElement(source, destination, body.element, body.token, readDefaults())
-      : previewElementMove(source, destination, body.element);
+      ? moveScreenElement(source, destination, selection, body.token, readDefaults())
+      : previewElementMove(source, destination, selection);
     send(res, 200, result);
     return;
   }

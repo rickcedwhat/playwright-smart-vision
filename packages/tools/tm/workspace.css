@@ -41,3 +41,9 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 #moveReadBounds { border-color:#8cb9d1; background:#8cb9d122; }
 #moveElementPreview figcaption { font-size:12px; color:#aebcc6; overflow-wrap:anywhere; }
 #deleteScreenFiles { max-height:220px; overflow:auto; font:12px/1.5 ui-monospace,monospace; overflow-wrap:anywhere; }
+
+#elementList .selectable-element { display:flex; align-items:center; padding-left:9px; }
+#elementList .selectable-element .library-row { min-width:0; padding-left:4px; }
+.element-move-check { flex:none; accent-color:var(--accent); }
+#elementSelectionActions { padding:6px 9px; }
+#elementSelectionActions button { padding:3px 6px; margin:2px 2px 2px 0; font-size:11px; }
