@@ -196,3 +196,78 @@ for (const deviceScaleFactor of [1, 2]) {
     });
   });
 }
+
+test('above uses the matched top edge to exclude duplicate text below a moved footer', async ({ page }, info) => {
+  await page.setViewportSize({ width: 960, height: 700 });
+  await page.setContent('<canvas width="960" height="700"></canvas><style>body{margin:0}</style>');
+  const draw = (offset: { x: number; y: number }) => page.evaluate(({ x, y }) => {
+    const ctx = document.querySelector('canvas')!.getContext('2d')!;
+    ctx.resetTransform();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 960, 700);
+    ctx.translate(x, y);
+    ctx.fillStyle = '#15283f';
+    ctx.font = 'bold 24px Arial';
+    ctx.fillText('Notification area', 45, 70);
+    ctx.fillText('Settings saved', 45, 135);
+    ctx.fillText('Activity log', 45, 205);
+    ctx.fillText('Settings saved', 45, 270);
+  }, offset);
+
+  await draw({ x: 70, y: 100 });
+  const blank = info.outputPath('notifications.png');
+  const heading = info.outputPath('notification-heading.png');
+  const footer = info.outputPath('activity-log.png');
+  await page.screenshot({ path: blank });
+  await page.screenshot({ path: heading, clip: { x: 107, y: 146, width: 225, height: 33 } });
+  await page.screenshot({ path: footer, clip: { x: 107, y: 281, width: 156, height: 34 } });
+
+  await ensureOcrRuntime();
+  const ocr = await getOCRUtil();
+  const extractor = new FieldExtractor(ocr);
+  try {
+    const notifications = ScreenResult.bind(page, extractor, {
+      name: 'notifications',
+      blankScreenPath: blank,
+      elementConfigs: [
+        { name: 'notificationHeading', templatePath: heading },
+        { name: 'activityLog', templatePath: footer },
+      ],
+    }, info.outputDir);
+    const query = 'Settings saved';
+    const inside = notifications.below('notificationHeading').above('activityLog');
+    const reverse = notifications.above('activityLog').below('notificationHeading');
+    for (const offset of [{ x: 70, y: 100 }, { x: 300, y: 250 }]) {
+      await draw(offset);
+      await page.screenshot({ path: info.outputPath(`notifications-${offset.x}.png`) });
+      expect(await notifications.below('notificationHeading').getAllByText(query)).toHaveLength(2);
+      const matches = await inside.getAllByText(query);
+      expect(matches).toHaveLength(1);
+      expect(matches[0]!.bounds().y).toBeLessThan(offset.y + 181);
+      expect((await reverse.getByText(query, { timeout: 0 })).bounds()).toEqual(matches[0]!.bounds());
+    }
+    const current = info.outputPath('current.png');
+    await page.screenshot({ path: current });
+    const { location: { y: topEdge } } = await extractor.locateOnScreenshot(current, {
+      name: 'activityLog',
+      templatePath: footer,
+    });
+    const extractPageWords = ocr.extractPageWords;
+    try {
+      ocr.extractPageWords = async () => [
+        { text: 'Contained', confidence: 99, x: 400, y: topEdge - 20, width: 80, height: 20 },
+        { text: 'Straddling', confidence: 99, x: 400, y: topEdge - 10, width: 80, height: 20 },
+      ];
+      const above = notifications.above('activityLog');
+      expect(await above.getAllByText('Contained')).toHaveLength(1);
+      expect(await above.getAllByText('Straddling')).toHaveLength(0);
+    } finally {
+      ocr.extractPageWords = extractPageWords;
+    }
+    const empty = notifications.below('activityLog').above('notificationHeading');
+    await expect(empty.getAllByText(query)).rejects.toThrow('Empty text scope');
+  } finally {
+    extractor.cleanup();
+    await cleanupOCR();
+  }
+});

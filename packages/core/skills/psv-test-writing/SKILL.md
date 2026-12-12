@@ -75,9 +75,12 @@ export async function clickInventoryRow(inventory: ScreenResult) {
 }
 ```
 
+Use `notifications.below('notificationHeading').above('activityLog')` when
+the same message can appear in both a notification area and the activity log.
+
 Author stable named templates for the landmarks. `below()` uses the bottom
-edge and `leftOf()` uses the left edge. The scope intersects those edges and
-includes only whole OCR words. Each attempt matches all required landmarks
+edge, `above()` uses the top edge, and `leftOf()` uses the left edge. The scope
+intersects those edges and includes only whole OCR words. Each attempt matches all required landmarks
 on one capture. A missing landmark is an error, including for
 `getAllByText()`. Polling lookups share one timeout across the chain.
 Scoped text clicks recheck the matched text and result order on the current

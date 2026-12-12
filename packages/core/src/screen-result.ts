@@ -35,7 +35,7 @@ export type ScreenExtractor = {
 };
 
 type TextMatchOptions = { preservePunctuation?: boolean };
-type TextBoundary = { direction: 'below' | 'leftOf'; anchor: ElementConfig };
+type TextBoundary = { direction: 'below' | 'above' | 'leftOf'; anchor: ElementConfig };
 type TextScope = readonly TextBoundary[];
 
 function textScopeLabel(scope?: TextScope): string {
@@ -50,6 +50,7 @@ export interface ScopedTextLookup {
 
 export interface LandmarkTextLookup extends ScopedTextLookup {
   below(name: string): LandmarkTextLookup;
+  above(name: string): LandmarkTextLookup;
   leftOf(name: string): LandmarkTextLookup;
 }
 
@@ -481,6 +482,11 @@ export class ScreenResult {
     return this.scopeText([], 'below', name);
   }
 
+  /** Search above the top edge of a named visual landmark on each capture. */
+  above(name: string): LandmarkTextLookup {
+    return this.scopeText([], 'above', name);
+  }
+
   /** Search to the left of the left edge of a named visual landmark. */
   leftOf(name: string): LandmarkTextLookup {
     return this.scopeText([], 'leftOf', name);
@@ -494,6 +500,7 @@ export class ScreenResult {
     const scope = [...existing, { direction, anchor }];
     return {
       below: next => this.scopeText(scope, 'below', next),
+      above: next => this.scopeText(scope, 'above', next),
       leftOf: next => this.scopeText(scope, 'leftOf', next),
       getByText: (query, options) => this.findText(query, options, scope),
       getAllByText: (query, options) => this.findAllText(query, options, scope),
@@ -516,6 +523,7 @@ export class ScreenResult {
     return this.withLiveShot(async (shot, { deviceScale }) => {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
+      let bottom = Infinity;
       let right = Infinity;
       for (const { direction, anchor } of scope) {
         let location = locations.get(anchor);
@@ -531,6 +539,7 @@ export class ScreenResult {
           locations.set(anchor, location);
         }
         if (direction === 'below') top = Math.max(top, location.y + location.height);
+        else if (direction === 'above') bottom = Math.min(bottom, location.y);
         else right = Math.min(right, location.x);
       }
       checkBudget();
@@ -538,11 +547,12 @@ export class ScreenResult {
       // Playwright writes PNG screenshots. IHDR stores the device-pixel height
       // as a big-endian uint32 at byte 20, without decoding the pixel buffer.
       const imageHeight = image.readUInt32BE(20);
-      if (right <= 0 || top >= imageHeight) {
-        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, right ${right}).`);
+      bottom = Math.min(bottom, imageHeight);
+      if (right <= 0 || top >= bottom) {
+        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, right ${right}).`);
       }
       checkBudget();
-      const matches = await matchPageText(image, query, options, word => word.y >= top && word.x + word.width <= right, canRead);
+      const matches = await matchPageText(image, query, options, word => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right, canRead);
       return matches.map(match => ({ ...match, deviceScale }));
     }, true);
   }
