@@ -4,7 +4,7 @@ import { ocrStep, expectTimeout } from './ocr-step.js';
 import { getOCRUtil } from './utils/ocr.js';
 import { unhoverBeforeCapture } from './unhover.js';
 import { VISIBLE_CONFIDENCE } from './element.js';
-import { getClickStrategy, type ActionStrategies, type ClickStrategy } from './strategies.js';
+import { cssInputRect, getClickStrategy, type ActionStrategies, type ClickStrategy } from './strategies.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -142,13 +142,13 @@ export async function matchPageText(
   return findAllMatches(automatic.filter(include), query, options);
 }
 
-/** Capture text pixels and their scale as one observation. */
-export async function captureTextScreenshot(page: Page, shotPath: string) {
+/** Capture screenshot pixels and their scale as one observation. */
+export async function captureScaledScreenshot(page: Page, shotPath: string) {
   const getScale = () => page.evaluate(() => window.devicePixelRatio);
   const deviceScale = await getScale();
   const image = await page.screenshot({ path: shotPath, timeout: 2_000 });
   if (deviceScale !== await getScale()) {
-    throw new Error('Device scale changed while capturing text.');
+    throw new Error('Device scale changed while capturing the screen.');
   }
   return { image, deviceScale };
 }
@@ -160,7 +160,7 @@ export async function captureTextMatches(
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
-  const { image, deviceScale } = await captureTextScreenshot(page, shotPath);
+  const { image, deviceScale } = await captureScaledScreenshot(page, shotPath);
   const matches = await matchPageText(image, query, options);
   return matches.map(match => ({ ...match, deviceScale }));
 }
@@ -212,13 +212,8 @@ export class TextElement {
         this.match = current;
       }
       const deviceScale = this.match.deviceScale ?? await this.page.evaluate(() => window.devicePixelRatio);
-      const { x, y, width, height } = this.match.location;
-      const point = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint({
-        x: x / deviceScale,
-        y: y / deviceScale,
-        width: width / deviceScale,
-        height: height / deviceScale,
-      });
+      const rect = cssInputRect(this.match.location, deviceScale);
+      const point = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(rect);
       await this.page.mouse.click(point.x, point.y);
     });
   }

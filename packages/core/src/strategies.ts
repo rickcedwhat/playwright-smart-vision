@@ -5,8 +5,18 @@ export type { OcrStrategy };
 
 // ─── Strategy interfaces ──────────────────────────────────────────────────────
 
+/** Convert a screenshot region once, before passing it to a Playwright input strategy. */
+export function cssInputRect(rect: Rect, deviceScale: number): Rect {
+  return {
+    x: rect.x / deviceScale,
+    y: rect.y / deviceScale,
+    width: rect.width / deviceScale,
+    height: rect.height / deviceScale,
+  };
+}
+
 export interface ClickStrategy {
-  /** Returns the point to click within the element's bounding rect. */
+  /** Returns the point to click in CSS pixels given the live element's CSS rectangle. */
   getPoint(rect: Rect): { x: number; y: number };
 }
 
@@ -27,6 +37,7 @@ export interface DblClickStrategy {
 
 export interface SelectOptionContext {
   page: Page;
+  /** Screenshot pixels for comparison with findText bounds. Use open() to dispatch input. */
   rect: Rect;
   value: string;
   open(): Promise<void>;

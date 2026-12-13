@@ -10,6 +10,19 @@ to author a template and run your first visual test in a clean npm project.
 [Add Smart Vision to an existing project](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/existing-project-quickstart.md)
 to use it with your own app and review the first test in Template Manager.
 
+## Live named actions
+
+A bound element matches its target on a fresh screenshot before sending input,
+even after a previous `waitFor()`. Missing targets retry under the action
+timeout. After the match, the input strategy runs once. Use an assertion to
+verify the resulting application state.
+
+Click, double-click, hover and fill strategies receive rectangles in CSS
+pixels, including when targeting a named part or value region. Custom click
+strategies return CSS points. Template geometry, `location()` and dropdown
+menu search bounds use screenshot pixels. A selection strategy can call
+`open()` for the scale-aware click.
+
 ## Installed-version agent guidance
 
 The package ships ordinary Agent Skills alongside its runtime. Read only the skill relevant to the task:
