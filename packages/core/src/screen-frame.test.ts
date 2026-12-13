@@ -23,9 +23,26 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
     },
     async locateOnScreenshot(_shot,c){return {...element(c.name,''),confidence:hidden?0:1,isEmpty:true};},
   };
-  const page={async screenshot({path:file}:{path:string}){const n=++captures;await fs.promises.writeFile(file,'frame-'+n);}};
+  const clicks: number[][] = [];
+  let interrupted = false;
+  const page = {
+    evaluate: async () => 1,
+    isClosed: () => false,
+    mouse: {
+      click: async (x: number, y: number) => { clicks.push([x, y]); },
+      move: async () => {},
+    },
+    async screenshot({ path: file }: { path: string }) {
+      const n = ++captures;
+      if (interrupted) {
+        interrupted = false;
+        throw new Error('Navigation interrupted screenshot');
+      }
+      await fs.promises.writeFile(file, 'frame-' + n);
+    },
+  };
   const bind=()=>ScreenResult.bind(page as never,extractor,{name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})},root,{unhover:false});
-  return {root,extractor,bind,counts:()=>({captures,maxActive}),setHidden:()=>{hidden=true;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
+  return {root,extractor,bind,clicks,interruptCapture:()=>{interrupted=true;},counts:()=>({captures,maxActive}),setHidden:()=>{hidden=true;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
 }
 
 test('overlapping bindings keep their own screenshot and load/extract transaction',async()=>{
@@ -111,4 +128,69 @@ test('hidden invalidation includes parts supplied only by a custom extractor',as
     const r=f.bind();await r.refresh();const part=r.element('row').part('dynamic');f.setHidden();await part.toBeHidden({timeout:200});
     expect(part.confidence()).toBe(0);expect(part.location().width).toBe(0);
   } finally {f.close();}
+});
+
+test('a fresh action keeps unavailable reads and named part values with the new geometry', async () => {
+  const f = fixture([{ name: 'row' }]);
+  const row: ElementResult = {
+    name: 'row', location: { x: 0, y: 0, width: 100, height: 20 },
+    confidence: 1, value: '', isEmpty: false, valueState: 'unavailable', unavailableReason: 'obscured',
+  };
+  try {
+    f.extractor.extractElements = async (_, options) => {
+      const city = { name: 'city', location: { ...row.location, x: 40 }, confidence: 1, value: 'Boston', isEmpty: false };
+      const other = { ...city, name: 'state', value: 'MA' };
+      const result: ElementResult = options?.locateOnly ? {
+        name: row.name, location: row.location, confidence: 1, value: '', isEmpty: true,
+        parts: [other, city].map(part => ({ ...part, location: { ...part.location, x: 80 }, value: '', isEmpty: true })),
+      } : { ...row, parts: [city, other] };
+      return { elements: [result], totalElements: 1, filledElements: 0, emptyElements: 0 };
+    };
+    const screen = f.bind();
+    await screen.refresh();
+    const target = screen.element('row');
+    await target.hover();
+    expect(() => target.value()).toThrow('obscured');
+    expect(target.part('city').value()).toBe('Boston');
+    expect(target.part('city').location().x).toBe(80);
+    expect(target.part('state').value()).toBe('MA');
+  } finally { f.close(); }
+});
+
+test('no-op check invalidates stale comparisons and custom toggles use the current state', async () => {
+  const f = fixture([{ name: 'toggle', customMatcher: () => ({ value: 'checked', confidence: 1, isEmpty: false }) }]);
+  try {
+    let checked = false;
+    f.extractor.extractElements = async () => ({
+      elements: [{
+        name: 'toggle', value: checked ? 'checked' : 'unchecked', isEmpty: false,
+        confidence: 1, location: { x: 20, y: 30, width: 40, height: 20 },
+      }],
+      totalElements: 1, filledElements: 1, emptyElements: 0,
+    });
+    const screen = f.bind();
+    await screen.refresh();
+    const toggle = screen.element('toggle');
+    checked = true;
+    await toggle.check();
+    expect(f.clicks).toHaveLength(0);
+    await expect(screen.element('toggle').toBeUnchecked({ timeout: 0 })).rejects.toThrow(/not unchecked/);
+    await toggle.uncheck();
+    expect(f.clicks).toEqual([[40, 40]]);
+  } finally { f.close(); }
+});
+
+test('action retries a failed capture once and propagates permanent configuration errors', async () => {
+  const f = fixture([{ name: 'button' }]);
+  try {
+    const target = f.bind().element('button');
+    f.interruptCapture();
+    await target.click({ timeout: 2000 });
+    expect(f.counts().captures).toBe(2);
+    expect(f.clicks).toEqual([[60, 20]]);
+    f.fail();
+    await expect(target.click({ timeout: 2000 })).rejects.toThrow('bad value geometry');
+    expect(f.counts().captures).toBe(3);
+    expect(f.clicks).toHaveLength(1);
+  } finally { f.close(); }
 });

@@ -49,7 +49,7 @@ export type WaitForOptions = {
 };
 
 export type LiveScreen = {
-  locateForAction?(name: string, part: string | undefined, timeout?: number): Promise<{
+  locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
     deviceScale: number;
     locateOnly: boolean;
@@ -65,6 +65,21 @@ export type LiveScreen = {
   paintOverlay(result: ElementResult, label?: string): Promise<void>;
   hideOverlay(): Promise<void>;
 };
+
+/** A location-only observation updates bounds without rereading the field or its parts. */
+function retainRead(current: ElementResult, previous: ElementResult): ElementResult {
+  return {
+    ...current,
+    value: previous.value,
+    isEmpty: previous.isEmpty,
+    ...(previous.valueState && { valueState: previous.valueState }),
+    ...(previous.unavailableReason !== undefined && { unavailableReason: previous.unavailableReason }),
+    parts: current.parts?.map(part => {
+      const prior = previous.parts?.find(item => item.name === part.name);
+      return prior ? retainRead(part, prior) : part;
+    }),
+  };
+}
 
 function formatExpected(expected: string | RegExp): string {
   return expected instanceof RegExp ? String(expected) : `"${expected}"`;
@@ -549,15 +564,14 @@ export class ScreenElement {
   }
 
   private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
-    const rect = await this.actionRect(timeout);
-    if (this.result.value === state) return;
-    await this.withOverlay(async () => {
-      try {
-        await this.clickRect(rect);
-      } finally {
-        this.live?.markDirty();
-      }
-    });
+    const rect = await this.actionRect(timeout, true);
+    try {
+      if (this.value() === state) return;
+      await this.withOverlay(() => this.clickRect(rect));
+    } finally {
+      // Even a no-op may have observed an external change since the last comparison.
+      this.live?.markDirty();
+    }
   }
 
   async selectOption(value: string, options?: { timeout?: number; strategy?: SelectOptionStrategy }): Promise<void> {
@@ -620,17 +634,16 @@ export class ScreenElement {
     });
   }
 
-  private async actionRect(timeout?: number): Promise<Rect> {
+  private async actionRect(timeout?: number, readValue = false): Promise<Rect> {
     if (!this.live?.locateForAction) {
       if (this.live && this.isLocated()) await this.live.ensureFresh();
       await this.ensureLocated(timeout);
       return this.result.ocrLocation ?? this.result.location;
     }
-    const { result, deviceScale, locateOnly } = await this.live.locateForAction(this.rootName, this.partName, timeout);
-    // A geometry-only match has no new OCR value. Preserve the previous read.
-    this.result = locateOnly
-      ? { ...result, value: this.result.value, isEmpty: this.result.isEmpty }
-      : result;
+    const { result, deviceScale, locateOnly } = await this.live.locateForAction(
+      this.rootName, this.partName, timeout, readValue,
+    );
+    this.result = locateOnly ? retainRead(result, this.result) : result;
     return cssInputRect(result.ocrLocation ?? result.location, deviceScale);
   }
 

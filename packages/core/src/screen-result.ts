@@ -320,35 +320,44 @@ export class ScreenResult {
   }
 
   /** Observe only the requested control. Never dispatch input inside the retry loop. */
-  async locateForAction(name: string, part: string | undefined, timeout = 15_000) {
+  async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false) {
     const host = this.host;
     if (!host) throw new Error('Live input requires a bound screen.');
     const config = extractionConfigs(host).find(item => item.name === name);
     if (!config) throw new Error(`Unknown element "${name}" in screen "${host.screen.name}"`);
     const deadline = Date.now() + timeout;
-    const locateOnly = config.type !== 'checkbox' && !config.isCheckbox;
+    const locateOnly = !readValue && !config.customMatcher && config.type !== 'checkbox' && !config.isCheckbox;
     let confidence = 0;
+    let lastError: unknown;
     do {
-      const observation = await this.withLiveShot(async (shot, frame) => {
-        const comparison = await withExtractorFrame(host.extractor, async () => {
-          await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-          return extractComparison(host.extractor, [config], { locateOnly });
-        });
-        const root = comparison.elements.find(item => item.name === name);
-        const result = part ? root?.parts?.find(item => item.name === part) : root;
-        confidence = result?.confidence ?? 0;
-        if (!result || !Number.isFinite(confidence) || confidence < VISIBLE_CONFIDENCE || !result.location.width) return;
-        if (frame.revision !== this.revision || frame.sequence < this.completedFrame) return;
-        if (!part && config.ocrRect && !result.ocrLocation) {
-          throw new ValueReadConfigurationError(`Element "${name}" has an invalid action region.`);
-        }
-        return { result, deviceScale: frame.deviceScale ?? 1, locateOnly };
-      }, true);
-      if (observation && (!timeout || Date.now() <= deadline)) return observation;
+      try {
+        const observation = await this.withLiveShot(async (shot, frame) => {
+          const comparison = await withExtractorFrame(host.extractor, async () => {
+            await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+            return extractComparison(host.extractor, [config], { locateOnly });
+          });
+          const root = comparison.elements.find(item => item.name === name);
+          const result = part ? root?.parts?.find(item => item.name === part) : root;
+          confidence = result?.confidence ?? 0;
+          if (!result || !Number.isFinite(confidence) || confidence < VISIBLE_CONFIDENCE || !result.location.width) return;
+          if (frame.revision !== this.revision || frame.sequence < this.completedFrame) return;
+          if (!part && config.ocrRect && !result.ocrLocation) {
+            throw new ValueReadConfigurationError(`Element "${name}" has an invalid action region.`);
+          }
+          return { result, deviceScale: frame.deviceScale ?? 1, locateOnly };
+        }, true);
+        lastError = undefined;
+        if (observation && (!timeout || Date.now() <= deadline)) return observation;
+      } catch (error) {
+        if (error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
+        lastError = error;
+        // Navigation or a partial frame can interrupt an observation. Input runs outside this loop.
+      }
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       await new Promise(resolve => setTimeout(resolve, Math.min(150, remaining)));
     } while (Date.now() < deadline);
+    if (lastError) throw lastError;
     throw new Error(`Element "${name}" not visible within ${timeout}ms (confidence: ${confidence.toFixed(3)})`);
   }
 
