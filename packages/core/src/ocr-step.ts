@@ -37,3 +37,8 @@ export function expectTimeout(override?: number): number {
   if (!_test) return 0;
   try { _test.info(); return 5_000; } catch { return 0; }
 }
+
+export async function currentTestInfo() {
+  const test = await getTest();
+  try { return test?.info(); } catch { return undefined; }
+}
