@@ -508,7 +508,6 @@
   <span id="status"></span>
 
   <!-- Preserved for JS compatibility -->
-  <button type="button" id="saveSettings" hidden aria-hidden="true"></button>
   <button type="button" id="resetMenuBtn" hidden aria-hidden="true"></button>
   <div id="resetMenu" hidden></div>
 </header>
@@ -3006,13 +3005,6 @@ document.getElementById('fileVideo').addEventListener('loadeddata', () => {
 });
 window.addEventListener('resize', layoutRecRegion);
 
-document.getElementById('saveSettings').onclick = async () => {
-  try {
-    await api('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
-    setStatus('saved settings');
-    await renderTree();
-  } catch (err) { handleApiError(err); }
-};
 document.getElementById('copyPrompt').onclick = async () => {
   try {
     const name = currentScreen();
@@ -3306,12 +3298,11 @@ document.getElementById('configCancel').addEventListener('click', closeConfigure
 document.getElementById('configModal').addEventListener('click', e => {
   if (e.target.id === 'configModal') closeConfigure();
 });
-document.getElementById('configSave').addEventListener('click', async () => {
+document.getElementById('configSave').addEventListener('click', () => {
   const name = document.getElementById('configEnvName').value.trim();
   localStorage.setItem('tm-env-name', name);
   updateEnvDisplay();
   closeConfigure();
-  document.getElementById('saveSettings').click();
 });
 document.getElementById('configEnvName').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('configSave').click();
