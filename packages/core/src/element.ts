@@ -12,7 +12,7 @@ import {
 } from './utils/ocr.js';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrategy } from './strategies.js';
-import { getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
+import { cssInputRect, getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
 export const VISIBLE_CONFIDENCE = 0.7;
 
@@ -49,6 +49,11 @@ export type WaitForOptions = {
 };
 
 export type LiveScreen = {
+  locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
+    result: ElementResult;
+    deviceScale: number;
+    locateOnly: boolean;
+  }>;
   waitForElement(name: string, options?: WaitForOptions): Promise<void>;
   elementResult(name: string, partName?: string): ElementResult | undefined;
   matchOptions(name: string, partName?: string): MatchOptions;
@@ -60,6 +65,21 @@ export type LiveScreen = {
   paintOverlay(result: ElementResult, label?: string): Promise<void>;
   hideOverlay(): Promise<void>;
 };
+
+/** A location-only observation updates bounds without rereading the field or its parts. */
+function retainRead(current: ElementResult, previous: ElementResult): ElementResult {
+  return {
+    ...current,
+    value: previous.value,
+    isEmpty: previous.isEmpty,
+    ...(previous.valueState && { valueState: previous.valueState }),
+    ...(previous.unavailableReason !== undefined && { unavailableReason: previous.unavailableReason }),
+    parts: current.parts?.map(part => {
+      const prior = previous.parts?.find(item => item.name === part.name);
+      return prior ? retainRead(part, prior) : part;
+    }),
+  };
+}
 
 function formatExpected(expected: string | RegExp): string {
   return expected instanceof RegExp ? String(expected) : `"${expected}"`;
@@ -373,8 +393,7 @@ export class ScreenElement {
         ...(options?.caseInsensitive && { caseInsensitive: true }),
       };
       if (match.read === 'clipboard') {
-        await this.ensureLocated(options?.timeout);
-        const actual = await this.copyFromField();
+        const actual = await this.copyFromField(options?.timeout);
         try {
           if (!ocrTextMatches(actual, expected, matchOpts)) {
             throw new Error(`Element "${this.label}" does not have text ${formatExpected(expected)}${formatMatchNote(match)}. Actual: "${actual}"`);
@@ -412,8 +431,7 @@ export class ScreenElement {
         ...(options?.caseInsensitive && { caseInsensitive: true }),
       };
       if (match.read === 'clipboard') {
-        await this.ensureLocated(options?.timeout);
-        const actual = await this.copyFromField();
+        const actual = await this.copyFromField(options?.timeout);
         try {
           if (!ocrTextMatches(actual, expected, matchOpts)) {
             throw new Error(`Element "${this.label}" does not have value "${expected}"${formatMatchNote(match)}. Actual: "${actual}"`);
@@ -514,9 +532,9 @@ export class ScreenElement {
    */
   async click(options?: { timeout?: number; strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').click()`, async () => {
-      await this.ensureLocated(options?.timeout);
+      const rect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        await this.clickRect(this.result.ocrLocation ?? this.result.location, options?.strategy);
+        await this.clickRect(rect, options?.strategy);
         this.live?.markDirty();
       });
     });
@@ -529,9 +547,9 @@ export class ScreenElement {
    */
   async fill(text: string, options?: { timeout?: number; strategy?: FillStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').fill(${JSON.stringify(text)})`, async () => {
-      await this.ensureLocated(options?.timeout);
+      const rect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, this.result.ocrLocation ?? this.result.location, text);
+        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, rect, text);
         this.live?.markDirty();
       });
     });
@@ -546,18 +564,14 @@ export class ScreenElement {
   }
 
   private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
-    // A known location can outlive the state observed there. Refresh dirty
-    // bindings before deciding whether clicking would toggle the checkbox.
-    if (this.live && this.isLocated()) await this.live.ensureFresh();
-    await this.ensureLocated(timeout);
-    if (this.result.value === state) return;
-    await this.withOverlay(async () => {
-      try {
-        await this.clickRect(this.result.ocrLocation ?? this.result.location);
-      } finally {
-        this.live?.markDirty();
-      }
-    });
+    const rect = await this.actionRect(timeout, true);
+    try {
+      if (this.value() === state) return;
+      await this.withOverlay(() => this.clickRect(rect));
+    } finally {
+      // Even a no-op may have observed an external change since the last comparison.
+      this.live?.markDirty();
+    }
   }
 
   async selectOption(value: string, options?: { timeout?: number; strategy?: SelectOptionStrategy }): Promise<void> {
@@ -565,8 +579,7 @@ export class ScreenElement {
       if (!this.page) throw new Error('Page not provided. Cannot select option.');
       const page = this.page;
       const strategy = options?.strategy ?? getSelectOptionStrategy(page, this.live?.actionStrategies?.());
-      await this.ensureLocated(options?.timeout);
-      const rect = this.result.ocrLocation ?? this.result.location;
+      const rect = await this.actionRect(options?.timeout);
       if (strategy) {
         const match = this.resolvedMatch();
         if (match.ocrSource !== 'live' || match.read === 'clipboard' || !this.result.ocrLocation) {
@@ -576,7 +589,7 @@ export class ScreenElement {
       try {
         await (strategy ?? Strategies.SelectOption.keyboard()).select({
           page,
-          rect,
+          rect: this.result.ocrLocation ?? this.result.location,
           value,
           open: async () => { await this.withOverlay(() => this.clickRect(rect)); },
           findText: query => {
@@ -593,9 +606,8 @@ export class ScreenElement {
 
   async dblclick(options?: { timeout?: number }): Promise<void> {
     return ocrStep(`element('${this.label}').dblclick()`, async () => {
-      await this.ensureLocated(options?.timeout);
+      const rect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        const rect = this.result.ocrLocation ?? this.result.location;
         if (!this.page) throw new Error('Page not provided. Cannot double-click element.');
         const strategy = getDblClickStrategy(this.page, this.live?.actionStrategies?.());
         if (strategy) {
@@ -611,8 +623,7 @@ export class ScreenElement {
 
   async hover(options?: { timeout?: number }): Promise<void> {
     return ocrStep(`element('${this.label}').hover()`, async () => {
-      await this.ensureLocated(options?.timeout);
-      const rect = this.result.ocrLocation ?? this.result.location;
+      const rect = await this.actionRect(options?.timeout);
       if (!this.page) throw new Error('Page not provided. Cannot hover element.');
       const strategy = getHoverStrategy(this.page, this.live?.actionStrategies?.());
       if (strategy) {
@@ -621,6 +632,20 @@ export class ScreenElement {
         await this.page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
       }
     });
+  }
+
+  private async actionRect(timeout?: number, readValue = false): Promise<Rect> {
+    if (!this.live?.locateForAction) {
+      if (this.live && this.isLocated()) await this.live.ensureFresh();
+      await this.ensureLocated(timeout);
+      return this.result.ocrLocation ?? this.result.location;
+    }
+    const { result, deviceScale, locateOnly } = await this.live.locateForAction(
+      this.rootName, this.partName, timeout, readValue,
+    );
+    const latest = this.live.elementResult(this.rootName, this.partName) ?? this.result;
+    this.result = locateOnly ? retainRead(result, latest) : result;
+    return cssInputRect(result.ocrLocation ?? result.location, deviceScale);
   }
 
   private async clickRect(rect: Rect, strategy?: ClickStrategy): Promise<void> {
@@ -717,13 +742,14 @@ export class ScreenElement {
     }, check, timeout);
   }
 
-  private async copyFromField(): Promise<string> {
+  private async copyFromField(timeout?: number): Promise<string> {
     if (!this.page) {
       throw new Error(`element('${this.label}') clipboard read requires a page`);
     }
     await this.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const rect = await this.actionRect(timeout);
     await this.highlight();
-    await this.clickRect(this.result.ocrLocation ?? this.result.location);
+    await this.clickRect(rect);
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('ControlOrMeta+C');
     return this.page.evaluate(() => navigator.clipboard.readText());
