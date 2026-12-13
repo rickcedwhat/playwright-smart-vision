@@ -147,8 +147,8 @@ test('a fresh action keeps unavailable reads and named part values with the new 
       return { elements: [result], totalElements: 1, filledElements: 0, emptyElements: 0 };
     };
     const screen = f.bind();
-    await screen.refresh();
     const target = screen.element('row');
+    await screen.refresh();
     await target.hover();
     expect(() => target.value()).toThrow('obscured');
     expect(target.part('city').value()).toBe('Boston');
@@ -192,5 +192,15 @@ test('action retries a failed capture once and propagates permanent configuratio
     await expect(target.click({ timeout: 2000 })).rejects.toThrow('bad value geometry');
     expect(f.counts().captures).toBe(3);
     expect(f.clicks).toHaveLength(1);
+  } finally { f.close(); }
+});
+
+test('a successful observation may finish after the retry deadline', async () => {
+  const f = fixture([{ name: 'button' }]);
+  try {
+    // The fixture spends at least 5ms extracting the frame.
+    await f.bind().element('button').click({ timeout: 1 });
+    expect(f.counts().captures).toBe(1);
+    expect(f.clicks).toEqual([[60, 20]]);
   } finally { f.close(); }
 });

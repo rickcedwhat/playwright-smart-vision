@@ -347,7 +347,8 @@ export class ScreenResult {
           return { result, deviceScale: frame.deviceScale ?? 1, locateOnly };
         }, true);
         lastError = undefined;
-        if (observation && (!timeout || Date.now() <= deadline)) return observation;
+        // The deadline gates new attempts. A completed match is still usable.
+        if (observation) return observation;
       } catch (error) {
         if (error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
         lastError = error;

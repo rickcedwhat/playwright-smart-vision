@@ -643,7 +643,8 @@ export class ScreenElement {
     const { result, deviceScale, locateOnly } = await this.live.locateForAction(
       this.rootName, this.partName, timeout, readValue,
     );
-    this.result = locateOnly ? retainRead(result, this.result) : result;
+    const latest = this.live.elementResult(this.rootName, this.partName) ?? this.result;
+    this.result = locateOnly ? retainRead(result, latest) : result;
     return cssInputRect(result.ocrLocation ?? result.location, deviceScale);
   }
 
