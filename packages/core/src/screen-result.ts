@@ -1,3 +1,4 @@
+import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
 import type { ActionStrategies } from './strategies.js';
 import { ValueReadConfigurationError } from './types.js';
@@ -55,7 +56,7 @@ export interface LandmarkTextLookup extends ScopedTextLookup {
   leftOf(name: string): LandmarkTextLookup;
 }
 
-type CapturedFrame = { sequence: number; revision: number; deviceScale?: number | undefined };
+type CapturedFrame = { image: Buffer; sequence: number; revision: number; deviceScale?: number | undefined };
 
 export type ScreenHost = {
   extractor: ScreenExtractor;
@@ -329,7 +330,9 @@ export class ScreenResult {
     const locateOnly = !readValue && !config.customMatcher && config.type !== 'checkbox' && !config.isCheckbox;
     let confidence = 0;
     let lastError: unknown;
+    let miss: LookupMiss | undefined;
     do {
+      miss = undefined;
       try {
         const observation = await this.withLiveShot(async (shot, frame) => {
           const comparison = await withExtractorFrame(host.extractor, async () => {
@@ -339,6 +342,7 @@ export class ScreenResult {
           const root = comparison.elements.find(item => item.name === name);
           const result = part ? root?.parts?.find(item => item.name === part) : root;
           confidence = result?.confidence ?? 0;
+          miss = { image: frame.image, candidate: root };
           if (!result || !Number.isFinite(confidence) || confidence < VISIBLE_CONFIDENCE || !result.location.width) return;
           if (frame.revision !== this.revision || frame.sequence < this.completedFrame) return;
           if (!part && config.ocrRect && !result.ocrLocation) {
@@ -359,7 +363,8 @@ export class ScreenResult {
       await new Promise(resolve => setTimeout(resolve, Math.min(150, remaining)));
     } while (Date.now() < deadline);
     if (lastError) throw lastError;
-    throw new Error(`Element "${name}" not visible within ${timeout}ms (confidence: ${confidence.toFixed(3)})`);
+    const feedback = await lookupFeedback(this.page!, host.screen.name, config, miss, VISIBLE_CONFIDENCE, true, part);
+    throw new Error(`Element "${name}" not visible within ${timeout}ms (confidence: ${confidence.toFixed(3)})` + feedback);
   }
 
   /**
@@ -379,13 +384,18 @@ export class ScreenResult {
 
     const deadline = Date.now() + timeout;
     let last = 0;
+    let miss: LookupMiss | undefined;
 
     while (Date.now() < deadline) {
+      miss = undefined;
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
           const located = await this.host!.extractor.locateOnScreenshot(shot, config);
           last = located.confidence ?? 0;
-          if ((last >= VISIBLE_CONFIDENCE) !== visible) return false;
+          if ((last >= VISIBLE_CONFIDENCE) !== visible) {
+            miss = { image: frame.image, candidate: located };
+            return false;
+          }
           if (visible) { await this.loadExtracted(shot, frame, name); }
           else this.cacheHidden(located, frame.sequence);
           return true;
@@ -398,8 +408,9 @@ export class ScreenResult {
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
 
+    const feedback = await lookupFeedback(this.page, this.host.screen.name, config, miss, VISIBLE_CONFIDENCE, visible);
     throw new Error(
-      `Element "${name}" not ${visible ? 'visible' : 'hidden'} within ${timeout}ms (confidence: ${last.toFixed(3)})`,
+      `Element "${name}" not ${visible ? 'visible' : 'hidden'} within ${timeout}ms (confidence: ${last.toFixed(3)})` + feedback,
     );
   }
 
@@ -433,28 +444,30 @@ export class ScreenResult {
   private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
-    const frame: CapturedFrame = {sequence:++this.nextFrame, revision:this.revision};
+    const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
     try {
-      frame.deviceScale = await this.captureLive(shot, captureScale);
-      return await read(shot, frame);
+      const capture = await this.captureLive(shot, captureScale);
+      return await read(shot, { ...frame, ...capture });
     } finally {
       if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
       fs.rmSync(shot, {force:true});
     }
   }
 
-  private async captureLive(shot: string, captureScale: boolean): Promise<number | undefined> {
+  private async captureLive(shot: string, captureScale: boolean) {
     const page = this.page!;
     const capture = async () => {
       await unhoverBeforeCapture(page, this.host?.unhover);
-      if (captureScale) return (await captureScaledScreenshot(page, shot)).deviceScale;
-      await page.screenshot({ path: shot, timeout: 2_000 });
+      if (captureScale) return captureScaledScreenshot(page, shot);
+      return { image: await page.screenshot({ path: shot, timeout: 2_000 }) };
     };
-    const deviceScale = await capture();
+    const captured = await capture();
     const handled = this.host && await runHandlers(shot, this.host, this.page!);
-    return handled && captureScale ? capture() : deviceScale;
+    if (!handled) return captured;
+    // Handlers can replace the on-disk frame.
+    return captureScale ? capture() : { image: fs.readFileSync(shot) };
   }
 
   private async loadExtracted(shot: string, frame: CapturedFrame, visibleTarget?: string): Promise<void> {

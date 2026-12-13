@@ -14,6 +14,8 @@ interface StorageConfig {
 interface GlobalConfig {
   storage?: StorageConfig;
   devtools?: boolean;
+  /** Pause for interactive inspection of lookup feedback in headed Playwright. */
+  keepFeedbackOpen?: boolean;
   /** HTTP(S) address of the Template Manager server or workspace. */
   templateManager?: string;
   page?: Page;

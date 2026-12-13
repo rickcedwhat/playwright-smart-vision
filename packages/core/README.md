@@ -10,6 +10,21 @@ to author a template and run your first visual test in a clean npm project.
 [Add Smart Vision to an existing project](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/existing-project-quickstart.md)
 to use it with your own app and review the first test in Template Manager.
 
+## Debug a failed lookup
+
+When a named action or element visibility wait times out with a final match
+observation, open **render feedback** in the Playwright trace. Compare the
+saved images with the best candidate from that frame and its position on the
+screen. **Remove feedback** restores the app. For interactive inspection use
+`await configure({ keepFeedbackOpen: true })` with `--headed` and click Resume
+in Playwright Inspector to continue. The default is off.
+
+The test also attaches a self-contained HTML comparison, a PNG when rendering
+succeeds, JSON lookup details and a repair prompt. The candidate download is
+for manual review. Nothing updates your library. The prompt references files
+in the local test output directory. Treat reports like traces because they
+contain screenshots, saved images and local paths.
+
 ## Live named actions
 
 A bound element matches its target on a fresh screenshot before sending input,
