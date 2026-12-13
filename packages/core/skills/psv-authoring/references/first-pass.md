@@ -35,6 +35,22 @@ Do not set `read`, `charset`, `swaps`, `overflow` or `ocrSource` to `null` in `f
 
 Use validateScreenAuthoring() before Apply, then Apply twice and inspect preservation. Relative layout changes with retained refinements can require explicit reviewed confirmation; translation alone is supported. A confirmation does not validate product intent or the correctness of matching state images.
 
+## Refine fragmented prose
+
+Use the actual screenshot to decide where the copy starts and ends. For
+example, a two-line shipping instruction can be one
+`deliveryInstructions` label while the address field and Continue button
+remain separate. Skip unrelated footer or demo copy unless the
+test needs it or it serves as a stable anchor.
+
+Read the current `boxes.json` and pass the complete revised box list to
+`writeBoxes(name, boxes)`. Keep the boxes used by other targets and remove
+only the fragments covered by the new prose box. Use the IDs returned by
+`writeBoxes()` in `first-pass.json` and check any existing references against
+that list. Run `validateScreenAuthoring(name)` and open the annotated image
+or the Template Manager draft before Apply. Check that the box covers the
+whole sentence and leaves adjacent labels and controls outside.
+
 ## Alternate captures
 
 `saveScreenCapture(name, capture, screenshotBuffer)` stores a PNG under
