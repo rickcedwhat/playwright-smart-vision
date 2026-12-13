@@ -426,7 +426,7 @@ async function handleInternal(req, res, url, standalone) {
 
   if (req.method === 'GET' && url.pathname === '/api/settings') {
     send(res, 200, {
-      ...readSettings(),
+      ...(standalone ? {} : readSettings()),
       cacheDir: CACHE_DIR,
       recordingsDir: RECORDINGS_DIR,
       localScreens: listLocalScreens(),
@@ -434,7 +434,7 @@ async function handleInternal(req, res, url, standalone) {
     return;
   }
 
-  if (req.method === 'PUT' && url.pathname === '/api/settings') {
+  if (!standalone && req.method === 'PUT' && url.pathname === '/api/settings') {
     const body = JSON.parse(await readBody(req));
     const settings = body && typeof body === 'object' ? body : {};
     writeSettings(settings);
@@ -908,11 +908,10 @@ async function handleInternal(req, res, url, standalone) {
   send(res, 404, { error: 'not found' });
 }
 
-/** One-time startup (cache dir, default settings, catalog). */
+/** One-time startup (cache dir, recordings, catalog). */
 export function initTmV2() {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
-  if (!fs.existsSync(SETTINGS_FILE)) writeSettings({});
   return ensureConfigured();
 }
 
@@ -934,6 +933,5 @@ export function tmV2StartupLines(port, host = 'localhost') {
     `Template Manager: http://${host}:${port}${TM_V2_BASE}`,
     `Local screens: ${CACHE_DIR}`,
     `Recordings: ${RECORDINGS_DIR}`,
-    `Settings: ${SETTINGS_FILE}`,
   ];
 }

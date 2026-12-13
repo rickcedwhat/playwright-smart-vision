@@ -90,6 +90,13 @@ Open the URL printed in the terminal. The startup output shows the resolved
 screens directory. The one-off command keeps the local tools tarball out
 of the project lockfile. Keep Template Manager running while you review.
 
+With the command above, project-wide read, charset, and overflow defaults
+are saved in `.smart-vision/defaults.json`. Named charsets and their OCR
+character swaps live in `.smart-vision/charsets.json`. Per-element options
+are stored in the screen's `first-pass.json` and applied `index.json` under
+`./screens`. Standalone Template Manager selects its screen directory
+with `--dir` and no longer creates or uses `.smart-vision/tm.json`.
+
 ## 4. Start a fresh chat in the test project
 
 Replace the URL and flow in this prompt. The agent needs access to the

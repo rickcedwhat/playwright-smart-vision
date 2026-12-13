@@ -123,7 +123,9 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
       await assertCatalog();
       assert.match(output, /Press Ctrl\+C/);
       assert(output.includes('Local screens: ' + selected));
-      assert(output.includes('Settings: ' + path.join(env.SMART_VISION_HOME, 'tm.json')));
+      assert.doesNotMatch(output, /tm\.json/);
+      const settingsFile = path.join(env.SMART_VISION_HOME, 'tm.json');
+      await assert.rejects(fs.access(settingsFile), { code: 'ENOENT' });
       const origin = new URL(url).origin;
       assert.equal((await fetch(origin, { redirect: 'manual' })).headers.get('location'), '/template-manager');
       for (const [suffix, marker] of [['', /data-launch-mode="standalone"/], ['/workspace.js', /function /], ['/workspace.css', /\{/]]) {
@@ -149,6 +151,10 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
         method: 'PUT', headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' }, body: '{}',
       });
       assert.equal(crossOrigin.status, 403);
+      const saveSettings = await fetch(url + '/api/settings', {
+        method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}',
+      });
+      assert.equal(saveSettings.status, 404);
       const foreignTab = { 'Sec-Fetch-Site': 'same-site' };
       assert.equal((await fetch(url + '/api/screen?name=example', { headers: foreignTab })).status, 403);
       const entryPage = await fetch(url + '?screen=example', { headers: foreignTab });
@@ -171,6 +177,11 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
         body: JSON.stringify({ defaults: { charset: 'warehouseSku' } }),
       });
       assert.equal(setDefaults.status, 200);
+      assert.deepEqual(await fetch(url + defaultsPath).then(response => response.json()), {
+        defaults: { charset: 'warehouseSku' },
+      });
+      assert.deepEqual(await fetch(url + '/api/charsets').then(response => response.json()), { charsets: preset });
+      await assert.rejects(fs.access(settingsFile), { code: 'ENOENT' });
       await assertCatalog();
 
       const name = 'customer-information';
