@@ -51,6 +51,13 @@ Read [the first-pass schema and refinement rules](references/first-pass.md) when
 
 Capture stable identity separately from changing values. Detect proposes boxes/labels; inspect its annotated image before assigning names. Missing or merged boxes can be corrected through manual Draw / `writeBoxes()`, using geometry measured from the capture. Manually cropped PNGs alone are not a canonical authoring definition. Do not invent box IDs or emit only runtime rectangles as first-pass input.
 
+Treat contiguous prose as one semantic target when the flow checks it as a
+unit. If Detect splits an instruction, paragraph, or notice into word boxes,
+inspect the screenshot and use `writeBoxes()` to replace the fragments with
+one tight box. Keep nearby fields, buttons, and independently asserted text
+separate. Show the revised annotated capture and first-pass definition before
+Apply when the user is reviewing the proposed targets.
+
 Keep templates reusable: stable labels/titles/control structure, semantic names and only the targets needed for the accepted flow plus justified nearby reuse. A filled customer's email/phone is data, not a reusable table target. Window movement does not automatically require a new screen. Distinguish a different screen from loading, focus, hover or open-menu states of the same place.
 
 When an existing screen gains optional content, identify the screen from stable
