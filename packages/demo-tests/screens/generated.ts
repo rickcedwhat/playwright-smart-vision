@@ -1,8 +1,8 @@
 // Generated 2026-09-06T23:30:07.365Z by Template Manager — do not edit, re-generated on every save.
 /** @generated */
-import type { Strategies } from '@rickcedwhat/playwright-smart-vision';
+import type { InitStrategies } from '@rickcedwhat/playwright-smart-vision';
 
-export const strategies = {} satisfies Strategies;
+export const strategies = {} satisfies InitStrategies;
 
 export const screens = {
   crmSystem: {

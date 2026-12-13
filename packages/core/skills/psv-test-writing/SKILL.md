@@ -34,6 +34,15 @@ test('edits a customer', async ({ page, vision }) => {
 });
 ```
 
+Await Smart Vision assertions directly, as shown above. Use `toHaveText()` or
+`toHaveValue()` for text and values on elements or parts. Use `toBeVisible()`
+on a named element to check its visual match. A part's visibility inherits the
+parent's match confidence, so author a separate named target when the part
+must be visible independently. Use Playwright `expect()` for Playwright
+locators and page checks in hybrid tests. For static text that also appears
+in the reference screenshot, author a bounded live OCR read region before
+asserting the text.
+
 Choose the input recipe from the target's observed behavior:
 - Default `selectAllType()` selects all, clears, then uses `insertText`. Native/paste-capable inputs often support it; event-only canvases may ignore it.
 - `clearAndType()` uses keyboard events but still requires select-all support. Filling an empty field does not prove replacement works.

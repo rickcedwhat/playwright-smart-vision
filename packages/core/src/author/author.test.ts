@@ -263,7 +263,7 @@ describe('author apply + catalog', () => {
     expect(src).toContain('"username"');
     expect(src).toContain('htmlLogin');
     expect(src).toContain('as const');
-    expect(src).toContain('satisfies Strategies');
+    expect(src).toContain('satisfies InitStrategies');
     expect(src).toContain('export const strategies');
     expect(src).toContain('export const screens');
     expect(src).toContain('export type ScreenName');
@@ -283,11 +283,11 @@ describe('author apply + catalog', () => {
       screen: { name },
       elements: [{ name: 'username', type: 'field', boxIds: [1] }],
     });
-    const charsets = { vin: { chars: 'ABCDEFGHJKLMNPRSTUVWXYZ0-9', swaps: { O: ['0'], I: ['1'] } } };
-    const src = writeScreenCatalog(undefined, charsets);
-    expect(src).toContain('"vin"');
-    expect(src).toContain('ABCDEFGHJKLMNPRSTUVWXYZ0-9');
-    expect(src).toContain('satisfies Strategies');
+    const charsets = { vin: { only: ['A-Z', '0-9'], swaps: { O: ['0'], I: ['1'] } } };
+    const src = writeScreenCatalog(undefined, charsets, { charset: 'oldPreset', defaultCharset: 'vin', read: 'ocr' });
+    const generated = src.match(/export const strategies = ([\s\S]*?) satisfies InitStrategies;/)?.[1];
+    expect(JSON.parse(generated!)).toEqual({ ocr: { defaultCharset: 'vin', read: 'ocr', charsets } });
+    expect(src).toContain('satisfies InitStrategies');
     expect(src).not.toContain('strategies = {}');
   });
 

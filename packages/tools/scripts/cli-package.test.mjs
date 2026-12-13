@@ -191,6 +191,15 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
       const after = await fetch(url + '/api/screen' + screenQuery).then(response => response.json());
       assert.equal(after.pendingApply, false);
       await assertCatalog();
+      if (!releaseCore) {
+        assert.match(await fs.readFile(catalog, 'utf8'), /"defaultCharset": "warehouseSku"/);
+        // Compile the catalog against the packed dependency installed in the consumer.
+        execFileSync(process.execPath, [
+          path.join(core, 'node_modules/typescript/bin/tsc'),
+          '--noEmit', '--strict', '--skipLibCheck', '--target', 'ES2022',
+          '--module', 'ESNext', '--moduleResolution', 'Bundler', catalog,
+        ], { cwd, stdio: 'pipe' });
+      }
     });
     await t.test('preserves the configured charset after a fresh launch', async inner => {
       const { url } = await start(command, launchArgs, options, inner);
