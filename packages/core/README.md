@@ -38,6 +38,28 @@ strategies return CSS points. Template geometry, `location()` and dropdown
 menu search bounds use screenshot pixels. A selection strategy can call
 `open()` for the scale-aware click.
 
+## Require a single OCR target
+
+By default, `getByText` returns the first matching occurrence. Sorting a list
+can change which row that selects. When a click should have exactly one
+target, use `strict: true` on the screen or within a visual scope.
+
+```ts
+const rows = inventory.below('skuHeader').leftOf('detailsHeading');
+const item = await rows.getByText('LT240', { strict: true, timeout: 3000 });
+await item.click();
+```
+
+If no text matches, lookup retries until the deadline. Multiple matches fail immediately
+with the query, candidate bounds and matched landmark bounds. A strict click
+takes a fresh screenshot and repeats OCR once before sending input. It
+refuses a missing, changed or ambiguous result. Repeated regex windows
+around one matching word count once. Use `getAllByText` to inspect every match.
+
+Uniqueness applies to recognized text. OCR can miss a label, and two rows
+can swap while showing the same text. Use a stable row identifier when
+the row's identity matters.
+
 ## Installed-version agent guidance
 
 The package ships ordinary Agent Skills alongside its runtime. Read only the skill relevant to the task:

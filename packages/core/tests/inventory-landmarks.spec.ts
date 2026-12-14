@@ -93,7 +93,7 @@ test('chains matched Inventory landmarks from one frame and shares the lookup de
           metrics.push({ seed, mode: mode.name, elapsedMs, screenshots: 1, ocrPasses: 1, landmarkMatches: resolved.length });
         }
       }
-      const target = await rows.getByText('LT240', { timeout: 0 });
+      const target = await rows.getByText('LT240', { timeout: 0, strict: true });
       expect((await reverse.getByText('LT240', { timeout: 0 })).bounds()).toEqual(target.bounds());
       await target.click();
     }
@@ -103,7 +103,7 @@ test('chains matched Inventory landmarks from one frame and shares the lookup de
     delayFirst = true;
     const before = { captures, reads, matches: matches.length };
     const started = performance.now();
-    await expect(rows.getByText('LT240', { timeout: 350 })).rejects.toThrow('within 350ms');
+    await expect(rows.getByText('LT240', { timeout: 350, strict: true })).rejects.toThrow('within 350ms');
     const elapsedMs = Math.round(performance.now() - started);
     expect(captures - before.captures).toBe(1);
     expect(matches.slice(before.matches).map(entry => entry.name)).toEqual(['skuHeader']);

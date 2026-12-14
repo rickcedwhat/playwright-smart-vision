@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
-import { TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextMatch } from './text-element.js';
+import { AmbiguousTextError, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
@@ -37,6 +37,7 @@ export type ScreenExtractor = {
 };
 
 type TextMatchOptions = { preservePunctuation?: boolean };
+type CaptureOptions = TextMatchOptions & { strict?: boolean };
 type TextBoundary = { direction: 'below' | 'above' | 'leftOf'; anchor: ElementConfig };
 type TextScope = readonly TextBoundary[];
 
@@ -45,7 +46,7 @@ function textScopeLabel(scope?: TextScope): string {
 }
 
 export interface ScopedTextLookup {
-  getByText(query: TextQuery, options?: TextElementOptions): Promise<TextElement>;
+  getByText(query: TextQuery, options?: TextLookupOptions): Promise<TextElement>;
   getAllByText(query: TextQuery, options?: TextMatchOptions): Promise<TextElement[]>;
   toContainText(query: TextQuery, options?: TextElementOptions): Promise<void>;
 }
@@ -567,14 +568,28 @@ export class ScreenResult {
   }
 
   private async captureMatches(
-    query: TextQuery, scope?: TextScope, options?: TextMatchOptions, deadline?: number,
+    query: TextQuery, scope?: TextScope, options?: CaptureOptions, deadline?: number,
   ): Promise<TextMatch[]> {
     const host = this.host;
     if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
-    if (!scope) return captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, options);
     const canRead = () => deadline === undefined || Date.now() < deadline;
+    const matching = options?.strict ? { ...options, distinct: true } : options;
+    const validate = (matches: TextMatch[], locations?: Map<ElementConfig, Rect>) => {
+      if (options?.strict && matches.length > 1) {
+        const landmarks = locations && [...locations].map(([anchor, bounds]) => ({ name: anchor.name, bounds }));
+        throw new AmbiguousTextError(
+          `Ambiguous text ${String(query)} in ${textScopeLabel(scope)}: ${matches.length} matches. ` +
+          `Candidate bounds (screenshot pixels): ${JSON.stringify(matches.map(m => m.location))}` +
+          (landmarks ? `. Landmarks: ${JSON.stringify(landmarks)}` : ''),
+        );
+      }
+      return matches;
+    };
+    if (!scope) {
+      return validate(await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined));
+    }
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
     };
@@ -610,19 +625,22 @@ export class ScreenResult {
         throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, right ${right}).`);
       }
       checkBudget();
-      const matches = await matchPageText(image, query, options, word => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right, canRead);
-      return matches.map(match => ({ ...match, deviceScale }));
+      const matches = await matchPageText(image, query, matching, word => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right, canRead);
+      return validate(matches, locations).map(match => ({ ...match, deviceScale }));
     }, true);
   }
 
-  private textElement(match: TextMatch, query: TextQuery, scope?: TextScope, options?: TextMatchOptions, index = 0): TextElement {
+  private textElement(match: TextMatch, query: TextQuery, scope?: TextScope, options?: CaptureOptions, index = 0): TextElement {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
-      scope ? async () => (await this.captureMatches(query, scope, options)).slice(index, index + 1) : undefined);
+      scope || options?.strict
+        ? async () => (await this.captureMatches(query, scope, options)).slice(index, index + 1)
+        : undefined);
   }
 
   /**
    * Find the first occurrence of text on screen via OCR.
+   * Use strict: true to reject ambiguous results at lookup and before click.
    * Waits until the text is visible (by default).
    * Use for dynamic / ad-hoc content that is not registered in index.json —
    * dropdown options, toast messages, menu rows, table cells.
@@ -630,26 +648,28 @@ export class ScreenResult {
    * @param query - Exact string (case-insensitive) or RegExp.
    * @param options.timeout - How long to wait for the text to appear (ms). Default 15 000.
    */
-  async getByText(query: TextQuery, options?: TextElementOptions): Promise<TextElement> {
+  async getByText(query: TextQuery, options?: TextLookupOptions): Promise<TextElement> {
     return this.findText(query, options);
   }
 
-  private async findText(query: TextQuery, options?: TextElementOptions, scope?: TextScope): Promise<TextElement> {
+  private async findText(query: TextQuery, options?: TextLookupOptions, scope?: TextScope): Promise<TextElement> {
     return ocrStep(`${textScopeLabel(scope)}.getByText(${String(query)})`, async () => {
       if (!this.host || !this.page) {
         throw new Error('getByText requires ScreenResult.bind(page, ...)');
       }
       const timeout = options?.timeout ?? 15_000;
+      const selection = options?.strict ? { strict: true } : undefined;
       const deadline = Date.now() + timeout;
       let lastError: unknown;
       do {
         try {
-          const matches = await this.captureMatches(query, scope, undefined, timeout > 0 ? deadline : undefined);
+          const matches = await this.captureMatches(query, scope, selection, timeout > 0 ? deadline : undefined);
           lastError = undefined;
           if (matches[0]) {
-            return this.textElement(matches[0], query, scope);
+            return this.textElement(matches[0], query, scope, selection);
           }
         } catch (error) {
+          if (error instanceof AmbiguousTextError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;
