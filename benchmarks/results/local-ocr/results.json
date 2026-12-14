@@ -1,0 +1,671 @@
+{
+  "host": {
+    "platform": "darwin",
+    "release": "25.6.0",
+    "cpu": "Apple M4 Pro",
+    "arch": "arm64",
+    "repeats": 5,
+    "hashes": {
+      "packages/core/tests/fixtures/crm-save-ocr.png": "fc23551bcb82050862a604fc13cc4ee1fe0037f0dbfa5e7bca67f071bbb0f61b",
+      "benchmarks/results/inventory-maintenance/theme/reference-inventory-gold.png": "4fccc32dc6c62e509c621c7420940ebf4be20e5b7129085f315de00406cfa725",
+      "benchmarks/results/inventory-maintenance/theme/stock-24.png": "6a096ab71b606c650318f747d8856c565fe0edf0c5b1a5a3c19dfd9ad402b3c5",
+      "benchmarks/results/inventory-maintenance/theme/stock-0.png": "d693de46ec5c22349903461dc15638dfe13143798a33e3c4bdcd588b890e109e",
+      "packages/demo-app/review/dropdowns-menu.png": "0e43b77787107a96aa821a28744c45435d951ef7e6658328e9109076a05fb343",
+      "benchmarks/results/inventory-maintenance/theme/warehouse-title.png": "a01a896cbaddb1676a5e776665fe755a61d6ca2792ccda05015f85a03d49d6b6",
+      "benchmarks/results/inventory-maintenance/theme/warehouse-title-gold.png": "c2e2b026a4498c1d52ed6b1e3e1eb855c750c4578fd9b61ba4ae8d2c426011de",
+      "packages/core/tests/fixtures/crm-active-checkbox/checked.png": "299f2c5f1872dd7612506ed8d54958cb7f767fcbf616807ab4bcbca80d772fb7",
+      "packages/core/tests/fixtures/crm-active-checkbox/unchecked.png": "37e38a6406addf274a46b489b86a376f73a78c1ca96d5e736d04b71003c15e28"
+    }
+  },
+  "tesseract": {
+    "versions": {
+      "node": "v26.8.1",
+      "tesseract": "7.0.0"
+    },
+    "loadMs": 100,
+    "models": {
+      "eng": [
+        5199098,
+        "5dc5d8d640a212c9d6184921ba103b186f50e0fed9ee716c53e6b312b400d747"
+      ]
+    },
+    "peakMiB": 217,
+    "firstCallMs": 161.18,
+    "fullMs": {
+      "n": 25,
+      "median": 113.96,
+      "p95": 197.08
+    },
+    "autoMs": {
+      "n": 25,
+      "median": 121.86,
+      "p95": 184.97
+    },
+    "variable": [],
+    "scores": {
+      "full": {
+        "exact": 15,
+        "normalized": 15,
+        "total": 27
+      },
+      "crop": {
+        "exact": 26,
+        "normalized": 26,
+        "total": 27
+      }
+    },
+    "reads": [
+      {"id":"crm-save","expected":"Save","role":"button","full":"","crop":"save"},
+      {"id":"crm-close","expected":"Close","role":"button","full":"","crop":"Close"},
+      {"id":"crm-email","expected":"ada@example.test","role":"text field","full":"ada@example test","crop":"ada@example.test"},
+      {"id":"crm-label","expected":"Contact Method:","role":"static","full":"Contact Method:","crop":"Contact Method:"},
+      {"id":"inventory-title","expected":"Warehouse Inventory","role":"static","full":"","crop":"Warehouse Inventory"},
+      {"id":"inventory-sku","expected":"SKU","role":"static","full":"SKU","crop":"SKU"},
+      {"id":"inventory-row","expected":"LT240","full":"LT240","crop":"LT240"},
+      {"id":"inventory-close","expected":"Close","role":"button","full":"","crop":"Close"},
+      {"id":"stock24-search","expected":"LT240","role":"text field","full":"LT240","crop":"LT240"},
+      {"id":"stock24-row","expected":"LT240","full":"LT240","crop":"LT240"},
+      {"id":"stock24-detail","expected":"LT240","role":"static","full":"LT240","crop":"LT240"},
+      {"id":"stock24-units","expected":"24 units","role":"static","full":"24 units","crop":"24 units"},
+      {"id":"stock24-apply","expected":"Apply status","role":"button","full":"","crop":"Apply status"},
+      {"id":"stock0-search","expected":"LT240","role":"text field","full":"LT240","crop":"LT240"},
+      {"id":"stock0-row","expected":"LT240","full":"LT240","crop":"LT240"},
+      {"id":"stock0-detail","expected":"LT240","role":"static","full":"LT240","crop":"LT240"},
+      {"id":"stock0-units","expected":"0 units","role":"static","full":"0 units","crop":"0 units"},
+      {"id":"stock0-apply","expected":"Apply status","role":"button","full":"","crop":"Apply status"},
+      {"id":"dropdowns-type","expected":"Email","role":"dropdown","full":"","crop":"Email"},
+      {"id":"dropdowns-keys","expected":"Email","role":"dropdown","full":"","crop":"Email"},
+      {"id":"dropdowns-multi","expected":"Email","role":"dropdown","full":"","crop":"Email"},
+      {"id":"dropdowns-pointer","expected":"Email","role":"dropdown","full":"","crop":"Email"},
+      {"id":"dropdowns-disabled","expected":"Email","role":"dropdown","full":"","crop":"Email"},
+      {"id":"dropdowns-option","expected":"Email","role":"option","full":"Email","crop":"Email"},
+      {"id":"dropdowns-phone","expected":"Phone","role":"option","full":"Phone","crop":"Phone"},
+      {"id":"dropdowns-mail","expected":"Mail","role":"option","full":"Mail","crop":"Mail"},
+      {"id":"dropdowns-heading","expected":"Arrow keys","role":"static","full":"Arrow keys","crop":"Arrow keys"}
+    ],
+    "queries": [
+      {"id":"crm","query":"Save","found":1,"expected":1,"extra":0,"boxes":[{"x":406,"y":544,"width":31,"height":10}]},
+      {"id":"crm","query":"Close","found":1,"expected":1,"extra":0,"boxes":[{"x":523,"y":543,"width":37,"height":11}]},
+      {"id":"crm","query":"ada@example.test","found":1,"expected":1,"extra":0,"boxes":[{"x":376,"y":168,"width":117,"height":14}]},
+      {"id":"crm","query":"Contact Method:","found":1,"expected":1,"extra":0,"boxes":[{"x":242,"y":478,"width":101,"height":11}]},
+      {"id":"inventory","query":"Warehouse Inventory","found":0,"expected":1,"extra":0,"boxes":[]},
+      {"id":"inventory","query":"SKU","found":1,"expected":1,"extra":1,"boxes":[{"x":198,"y":173,"width":38,"height":14},{"x":104,"y":221,"width":32,"height":12}]},
+      {"id":"inventory","query":"LT240","found":1,"expected":1,"extra":0,"boxes":[{"x":104,"y":328,"width":55,"height":14}]},
+      {"id":"inventory","query":"Close","found":1,"expected":1,"extra":0,"boxes":[{"x":929,"y":75,"width":39,"height":12}]},
+      {"id":"stock24","query":"LT240","found":3,"expected":3,"extra":0,"boxes":[{"x":103,"y":173,"width":52,"height":14},{"x":585,"y":239,"width":52,"height":14},{"x":104,"y":270,"width":55,"height":14}]},
+      {"id":"stock24","query":"24 units","found":1,"expected":1,"extra":0,"boxes":[{"x":754,"y":238,"width":68,"height":15}]},
+      {"id":"stock24","query":"Apply status","found":1,"expected":1,"extra":0,"boxes":[{"x":606,"y":505,"width":118,"height":19}]},
+      {"id":"stock0","query":"LT240","found":3,"expected":3,"extra":0,"boxes":[{"x":103,"y":173,"width":52,"height":14},{"x":585,"y":239,"width":52,"height":14},{"x":104,"y":270,"width":55,"height":14}]},
+      {"id":"stock0","query":"0 units","found":1,"expected":1,"extra":0,"boxes":[{"x":754,"y":238,"width":57,"height":15}]},
+      {"id":"stock0","query":"Apply status","found":1,"expected":1,"extra":0,"boxes":[{"x":606,"y":505,"width":118,"height":19}]},
+      {"id":"dropdowns","query":"Email","found":1,"expected":6,"extra":0,"boxes":[{"x":791,"y":340,"width":38,"height":12}]},
+      {"id":"dropdowns","query":"Phone","found":1,"expected":1,"extra":0,"boxes":[{"x":791,"y":368,"width":45,"height":12}]},
+      {"id":"dropdowns","query":"Mail","found":1,"expected":1,"extra":0,"boxes":[{"x":791,"y":396,"width":24,"height":12}]},
+      {"id":"dropdowns","query":"Arrow keys","found":1,"expected":1,"extra":0,"boxes":[{"x":460,"y":238,"width":96,"height":17}]}
+    ],
+    "controls": {
+      "falseStockHits": 0,
+      "absentHits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "innerWithoutWordBoxes": {
+        "found": 0,
+        "expected": 1,
+        "extra": 0
+      },
+      "innerWord": {
+        "found": 0,
+        "expected": 1,
+        "extra": 0
+      }
+    },
+    "singles": {
+      "navy": "Warehouse Inventory",
+      "gold": "Warehouse Inventory",
+      "checked": "| Active Customer",
+      "unchecked": "Active Customer"
+    },
+    "hints": {
+      "exact": 20,
+      "added": 5,
+      "wrongHints": [],
+      "disagreements": [
+        "crm-email",
+        "stock24-units",
+        "stock0-units"
+      ]
+    },
+    "located": 21,
+    "extras": 1
+  },
+  "mirage": {
+    "loadMs": 73,
+    "versions": {
+      "cactus-compute": "4.3.1",
+      "pillow": "13.0.0",
+      "python": "3.12.15"
+    },
+    "models": {
+      "mirage.cact": [
+        21611043,
+        "4249a0f7515272ff76b9414bec17d7e7daf84b15b66c7fb4f17fce1e66f9f237"
+      ]
+    },
+    "peakByFrame": {
+      "crm": 209,
+      "crm-save": 211,
+      "crm-close": 212,
+      "crm-email": 212,
+      "crm-label": 212,
+      "inventory": 213,
+      "inventory-title": 213,
+      "inventory-sku": 213,
+      "inventory-row": 213,
+      "inventory-close": 213,
+      "stock24": 213,
+      "stock24-search": 213,
+      "stock24-row": 213,
+      "stock24-detail": 213,
+      "stock24-units": 213,
+      "stock24-apply": 213,
+      "stock0": 214,
+      "stock0-search": 214,
+      "stock0-row": 214,
+      "stock0-detail": 214,
+      "stock0-units": 214,
+      "stock0-apply": 214,
+      "dropdowns": 216,
+      "dropdowns-type": 216,
+      "dropdowns-keys": 218,
+      "dropdowns-multi": 218,
+      "dropdowns-pointer": 218,
+      "dropdowns-disabled": 218,
+      "dropdowns-option": 219,
+      "dropdowns-phone": 219,
+      "dropdowns-mail": 219,
+      "dropdowns-heading": 219,
+      "navy": 219,
+      "gold": 219,
+      "checked": 219,
+      "unchecked": 219
+    },
+    "peakMiB": 219,
+    "firstCallMs": 142.26,
+    "fullMs": {
+      "n": 25,
+      "median": 134.42,
+      "p95": 258.33
+    },
+    "variable": [],
+    "scores": {
+      "full": {
+        "exact": 24,
+        "normalized": 24,
+        "total": 27
+      },
+      "crop": {
+        "exact": 20,
+        "normalized": 20,
+        "total": 27
+      }
+    },
+    "reads": [
+      {"id":"crm-save","expected":"Save","role":"button","full":"Save","crop":"Save","roles":["text label"]},
+      {"id":"crm-close","expected":"Close","role":"button","full":"Close","crop":"Close","roles":["text label"]},
+      {"id":"crm-email","expected":"ada@example.test","role":"text field","full":"ada@example.test","crop":"a test","roles":["text label"]},
+      {"id":"crm-label","expected":"Contact Method:","role":"static","full":"Contact Method:","crop":"Contact Method:","roles":["text label"]},
+      {"id":"inventory-title","expected":"Warehouse Inventory","role":"static","full":"Warehouse Inventory","crop":"","roles":["text field"]},
+      {"id":"inventory-sku","expected":"SKU","role":"static","full":"SKU","crop":"SKU","roles":["text field"]},
+      {"id":"inventory-row","expected":"LT240","full":"LT240","crop":"LT240","roles":["text field"]},
+      {"id":"inventory-close","expected":"Close","role":"button","full":"Close","crop":"Close","roles":["button"]},
+      {"id":"stock24-search","expected":"LT240","role":"text field","full":"LT240","crop":"LT240","roles":["button"]},
+      {"id":"stock24-row","expected":"LT240","full":"LT240","crop":"LT240","roles":["button"]},
+      {"id":"stock24-detail","expected":"LT240","role":"static","full":"LT240","crop":"LT240","roles":["button"]},
+      {"id":"stock24-units","expected":"24 units","role":"static","full":"24 units","crop":"24 units","roles":["button"]},
+      {"id":"stock24-apply","expected":"Apply status","role":"button","full":"Apply status","crop":"status","roles":["button"]},
+      {"id":"stock0-search","expected":"LT240","role":"text field","full":"LT240","crop":"LT240","roles":["button"]},
+      {"id":"stock0-row","expected":"LT240","full":"LT240","crop":"LT240","roles":["button"]},
+      {"id":"stock0-detail","expected":"LT240","role":"static","full":"LTZ40","crop":"LT240","roles":["button"]},
+      {"id":"stock0-units","expected":"0 units","role":"static","full":"O units","crop":"0","roles":["button"]},
+      {"id":"stock0-apply","expected":"Apply status","role":"button","full":"Apply status","crop":"status","roles":["button"]},
+      {"id":"dropdowns-type","expected":"Email","role":"dropdown","full":"Email","crop":"Email","roles":["button"]},
+      {"id":"dropdowns-keys","expected":"Email","role":"dropdown","full":"Email","crop":"Email","roles":["button"]},
+      {"id":"dropdowns-multi","expected":"Email","role":"dropdown","full":"Email","crop":"Email","roles":["button","text field"]},
+      {"id":"dropdowns-pointer","expected":"Email","role":"dropdown","full":"Email","crop":"Email","roles":["button"]},
+      {"id":"dropdowns-disabled","expected":"Email","role":"dropdown","full":"Email","crop":"Email","roles":["button"]},
+      {"id":"dropdowns-option","expected":"Email","role":"option","full":"","crop":"Email al","roles":[]},
+      {"id":"dropdowns-phone","expected":"Phone","role":"option","full":"Phone","crop":"Phone P","roles":["button"]},
+      {"id":"dropdowns-mail","expected":"Mail","role":"option","full":"Mail","crop":"Mail","roles":[]},
+      {"id":"dropdowns-heading","expected":"Arrow keys","role":"static","full":"Arrow keys","crop":"Arrow keys","roles":["button"]}
+    ],
+    "queries": [
+      {"id":"crm","query":"Save","found":1,"expected":1,"extra":0,"boxes":[{"x":397,"y":538,"width":45,"height":23}]},
+      {"id":"crm","query":"Close","found":1,"expected":1,"extra":0,"boxes":[{"x":515,"y":537,"width":51,"height":25}]},
+      {"id":"crm","query":"ada@example.test","found":1,"expected":1,"extra":0,"boxes":[{"x":371,"y":161,"width":127,"height":25}]},
+      {"id":"crm","query":"Contact Method:","found":1,"expected":1,"extra":0,"boxes":[{"x":236,"y":470,"width":108,"height":24}]},
+      {"id":"inventory","query":"Warehouse Inventory","found":1,"expected":1,"extra":0,"boxes":[{"x":80,"y":66,"width":257,"height":30}]},
+      {"id":"inventory","query":"SKU","found":1,"expected":1,"extra":0,"boxes":[{"x":95,"y":211,"width":53,"height":30}]},
+      {"id":"inventory","query":"LT240","found":1,"expected":1,"extra":0,"boxes":[{"x":95,"y":318,"width":71,"height":32}]},
+      {"id":"inventory","query":"Close","found":1,"expected":1,"extra":0,"boxes":[{"x":922,"y":67,"width":57,"height":29}]},
+      {"id":"stock24","query":"LT240","found":3,"expected":3,"extra":0,"boxes":[{"x":91,"y":162,"width":72,"height":33},{"x":100,"y":261,"width":67,"height":29},{"x":577,"y":230,"width":69,"height":31}]},
+      {"id":"stock24","query":"24 units","found":1,"expected":1,"extra":0,"boxes":[{"x":743,"y":229,"width":85,"height":32}]},
+      {"id":"stock24","query":"Apply status","found":1,"expected":1,"extra":0,"boxes":[{"x":600,"y":500,"width":131,"height":26}]},
+      {"id":"stock0","query":"LT240","found":2,"expected":3,"extra":0,"boxes":[{"x":91,"y":162,"width":72,"height":33},{"x":100,"y":261,"width":67,"height":29}]},
+      {"id":"stock0","query":"0 units","found":0,"expected":1,"extra":0,"boxes":[]},
+      {"id":"stock0","query":"Apply status","found":1,"expected":1,"extra":0,"boxes":[{"x":600,"y":500,"width":131,"height":26}]},
+      {"id":"dropdowns","query":"Email","found":5,"expected":6,"extra":0,"boxes":[{"x":144,"y":296,"width":60,"height":29},{"x":461,"y":296,"width":62,"height":28},{"x":781,"y":296,"width":60,"height":28},{"x":144,"y":514,"width":60,"height":29},{"x":462,"y":514,"width":61,"height":28}]},
+      {"id":"dropdowns","query":"Phone","found":1,"expected":1,"extra":0,"boxes":[{"x":784,"y":360,"width":56,"height":26}]},
+      {"id":"dropdowns","query":"Mail","found":1,"expected":1,"extra":0,"boxes":[{"x":782,"y":388,"width":45,"height":26}]},
+      {"id":"dropdowns","query":"Arrow keys","found":1,"expected":1,"extra":0,"boxes":[{"x":456,"y":230,"width":106,"height":26}]}
+    ],
+    "controls": {
+      "falseStockHits": 0,
+      "absentHits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "innerWithoutWordBoxes": {
+        "found": 0,
+        "expected": 1,
+        "extra": 0
+      },
+      "innerWord": {
+        "found": 0,
+        "expected": 1,
+        "extra": 0
+      }
+    },
+    "singles": {
+      "navy": "Var e nventory",
+      "gold": "",
+      "checked": "Active Customer",
+      "unchecked": "Active Customer"
+    },
+    "hints": {
+      "exact": 25,
+      "added": 10,
+      "wrongHints": [],
+      "disagreements": [
+        "stock24-units",
+        "stock0-detail",
+        "stock0-units"
+      ]
+    },
+    "located": 24,
+    "extras": 0
+  },
+  "rapid": {
+    "loadMs": 239,
+    "versions": {
+      "rapidocr": "3.10.1",
+      "onnxruntime": "1.32.0",
+      "pillow": "13.0.0",
+      "python": "3.12.15"
+    },
+    "models": {
+      "PP-OCRv6_det_small.onnx": [
+        9929594,
+        "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+      ],
+      "PP-OCRv6_rec_small.onnx": [
+        21234383,
+        "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+      ],
+      "ch_ppocr_mobile_v2.0_cls_mobile.onnx": [
+        585532,
+        "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+      ]
+    },
+    "peakByFrame": {
+      "crm": 565,
+      "crm-save": 883,
+      "crm-close": 883,
+      "crm-email": 1855,
+      "crm-label": 1924,
+      "inventory": 1925,
+      "inventory-title": 1987,
+      "inventory-sku": 1993,
+      "inventory-row": 1993,
+      "inventory-close": 1993,
+      "stock24": 1993,
+      "stock24-search": 2023,
+      "stock24-row": 2023,
+      "stock24-detail": 2023,
+      "stock24-units": 2024,
+      "stock24-apply": 2032,
+      "stock0": 2032,
+      "stock0-search": 2056,
+      "stock0-row": 2056,
+      "stock0-detail": 2056,
+      "stock0-units": 2056,
+      "stock0-apply": 2056,
+      "dropdowns": 2074,
+      "dropdowns-type": 2165,
+      "dropdowns-keys": 2165,
+      "dropdowns-multi": 2165,
+      "dropdowns-pointer": 2165,
+      "dropdowns-disabled": 2165,
+      "dropdowns-option": 2165,
+      "dropdowns-phone": 2165,
+      "dropdowns-mail": 2165,
+      "dropdowns-heading": 2165,
+      "navy": 2165,
+      "gold": 2165,
+      "checked": 2527,
+      "unchecked": 2527
+    },
+    "peakMiB": 2527,
+    "firstCallMs": 550.78,
+    "fullMs": {
+      "n": 25,
+      "median": 370.43,
+      "p95": 593.65
+    },
+    "variable": [],
+    "scores": {
+      "full": {
+        "exact": 27,
+        "normalized": 27,
+        "total": 27
+      },
+      "crop": {
+        "exact": 27,
+        "normalized": 27,
+        "total": 27
+      }
+    },
+    "reads": [
+      {"id":"crm-save","expected":"Save","role":"button","full":"Save","crop":"Save"},
+      {"id":"crm-close","expected":"Close","role":"button","full":"Close","crop":"Close"},
+      {"id":"crm-email","expected":"ada@example.test","role":"text field","full":"ada@example.test","crop":"ada@example.test"},
+      {"id":"crm-label","expected":"Contact Method:","role":"static","full":"Contact Method:","crop":"Contact Method:"},
+      {"id":"inventory-title","expected":"Warehouse Inventory","role":"static","full":"Warehouse Inventory","crop":"Warehouse Inventory"},
+      {"id":"inventory-sku","expected":"SKU","role":"static","full":"SKU","crop":"SKU"},
+      {"id":"inventory-row","expected":"LT240","full":"LT240","crop":"LT240"},
+      {"id":"inventory-close","expected":"Close","role":"button","full":"Close","crop":"Close"},
+      {"id":"stock24-search","expected":"LT240","role":"text field","full":"LT240","crop":"LT240"},
+      {"id":"stock24-row","expected":"LT240","full":"LT240","crop":"LT240"},
+      {"id":"stock24-detail","expected":"LT240","role":"static","full":"LT240","crop":"LT240"},
+      {"id":"stock24-units","expected":"24 units","role":"static","full":"24 units","crop":"24 units"},
+      {"id":"stock24-apply","expected":"Apply status","role":"button","full":"Apply status","crop":"Apply status"},
+      {"id":"stock0-search","expected":"LT240","role":"text field","full":"LT240","crop":"LT240"},
+      {"id":"stock0-row","expected":"LT240","full":"LT240","crop":"LT240"},
+      {"id":"stock0-detail","expected":"LT240","role":"static","full":"LT240","crop":"LT240"},
+      {"id":"stock0-units","expected":"0 units","role":"static","full":"0 units","crop":"0 units"},
+      {"id":"stock0-apply","expected":"Apply status","role":"button","full":"Apply status","crop":"Apply status"},
+      {"id":"dropdowns-type","expected":"Email","role":"dropdown","full":"Email","crop":"Email"},
+      {"id":"dropdowns-keys","expected":"Email","role":"dropdown","full":"Email","crop":"Email"},
+      {"id":"dropdowns-multi","expected":"Email","role":"dropdown","full":"Email","crop":"Email"},
+      {"id":"dropdowns-pointer","expected":"Email","role":"dropdown","full":"Email","crop":"Email"},
+      {"id":"dropdowns-disabled","expected":"Email","role":"dropdown","full":"Email","crop":"Email"},
+      {"id":"dropdowns-option","expected":"Email","role":"option","full":"Email","crop":"Email"},
+      {"id":"dropdowns-phone","expected":"Phone","role":"option","full":"Phone","crop":"Phone"},
+      {"id":"dropdowns-mail","expected":"Mail","role":"option","full":"Mail","crop":"Mail"},
+      {"id":"dropdowns-heading","expected":"Arrow keys","role":"static","full":"Arrow keys","crop":"Arrow keys"}
+    ],
+    "queries": [
+      {"id":"crm","query":"Save","found":1,"expected":1,"extra":0,"boxes":[{"x":406,"y":537,"width":31,"height":23}]},
+      {"id":"crm","query":"Close","found":1,"expected":1,"extra":0,"boxes":[{"x":521,"y":535,"width":38,"height":26}]},
+      {"id":"crm","query":"ada@example.test","found":1,"expected":1,"extra":0,"boxes":[{"x":376,"y":164,"width":118,"height":20}]},
+      {"id":"crm","query":"Contact Method:","found":1,"expected":1,"extra":0,"boxes":[{"x":243,"y":472,"width":103,"height":22}]},
+      {"id":"inventory","query":"Warehouse Inventory","found":1,"expected":1,"extra":0,"boxes":[{"x":93,"y":66,"width":238,"height":31}]},
+      {"id":"inventory","query":"SKU","found":1,"expected":1,"extra":1,"boxes":[{"x":200,"y":165,"width":38,"height":28},{"x":102,"y":214,"width":34,"height":27}]},
+      {"id":"inventory","query":"LT240","found":1,"expected":1,"extra":0,"boxes":[{"x":107,"y":321,"width":52,"height":28}]},
+      {"id":"inventory","query":"Close","found":1,"expected":1,"extra":0,"boxes":[{"x":924,"y":62,"width":51,"height":37}]},
+      {"id":"stock24","query":"LT240","found":3,"expected":3,"extra":0,"boxes":[{"x":100,"y":164,"width":60,"height":32},{"x":582,"y":231,"width":60,"height":29},{"x":100,"y":257,"width":65,"height":39}]},
+      {"id":"stock24","query":"24 units","found":1,"expected":1,"extra":0,"boxes":[{"x":753,"y":232,"width":71,"height":28}]},
+      {"id":"stock24","query":"Apply status","found":1,"expected":1,"extra":0,"boxes":[{"x":610,"y":495,"width":115,"height":37}]},
+      {"id":"stock0","query":"LT240","found":3,"expected":3,"extra":0,"boxes":[{"x":100,"y":164,"width":60,"height":32},{"x":582,"y":231,"width":60,"height":29},{"x":100,"y":257,"width":65,"height":39}]},
+      {"id":"stock0","query":"0 units","found":1,"expected":1,"extra":0,"boxes":[{"x":754,"y":232,"width":60,"height":28}]},
+      {"id":"stock0","query":"Apply status","found":1,"expected":1,"extra":0,"boxes":[{"x":607,"y":495,"width":121,"height":37}]},
+      {"id":"dropdowns","query":"Email","found":6,"expected":6,"extra":0,"boxes":[{"x":157,"y":295,"width":47,"height":28},{"x":471,"y":296,"width":52,"height":29},{"x":789,"y":296,"width":53,"height":29},{"x":793,"y":331,"width":43,"height":30},{"x":157,"y":514,"width":47,"height":28},{"x":476,"y":514,"width":48,"height":29}]},
+      {"id":"dropdowns","query":"Phone","found":1,"expected":1,"extra":0,"boxes":[{"x":788,"y":360,"width":52,"height":28}]},
+      {"id":"dropdowns","query":"Mail","found":1,"expected":1,"extra":0,"boxes":[{"x":795,"y":388,"width":30,"height":27}]},
+      {"id":"dropdowns","query":"Arrow keys","found":1,"expected":1,"extra":0,"boxes":[{"x":460,"y":230,"width":99,"height":29}]}
+    ],
+    "controls": {
+      "falseStockHits": 0,
+      "absentHits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "innerWithoutWordBoxes": {
+        "found": 0,
+        "expected": 1,
+        "extra": 0
+      },
+      "innerWord": {
+        "found": 1,
+        "expected": 1,
+        "extra": 0
+      }
+    },
+    "singles": {
+      "navy": "Warehouse Inventory",
+      "gold": "Warehouse Inventory",
+      "checked": "■ Active Customer",
+      "unchecked": "Active Customer"
+    },
+    "hints": {
+      "exact": 25,
+      "added": 10,
+      "wrongHints": [],
+      "disagreements": [
+        "stock24-units",
+        "stock0-units"
+      ]
+    },
+    "located": 27,
+    "extras": 1
+  },
+  "detect": {
+    "versions": {
+      "node": "v26.8.1",
+      "tesseract": "7.0.0"
+    },
+    "loadMs": 142,
+    "models": {
+      "eng": [
+        5199098,
+        "5dc5d8d640a212c9d6184921ba103b186f50e0fed9ee716c53e6b312b400d747"
+      ]
+    },
+    "peakMiB": 521,
+    "firstCallMs": 1030.57,
+    "fullMs": {
+      "n": 25,
+      "median": 717.15,
+      "p95": 985.74
+    },
+    "variable": [],
+    "scores": {
+      "full": {
+        "exact": 15,
+        "normalized": 15,
+        "total": 27
+      }
+    },
+    "reads": [
+      {"id":"crm-save","expected":"Save","role":"button","full":""},
+      {"id":"crm-close","expected":"Close","role":"button","full":""},
+      {"id":"crm-email","expected":"ada@example.test","role":"text field","full":"ada@example.test"},
+      {"id":"crm-label","expected":"Contact Method:","role":"static","full":"Contact Method:"},
+      {"id":"inventory-title","expected":"Warehouse Inventory","role":"static","full":"Warehouse Inventory"},
+      {"id":"inventory-sku","expected":"SKU","role":"static","full":"SKU"},
+      {"id":"inventory-row","expected":"LT240","full":""},
+      {"id":"inventory-close","expected":"Close","role":"button","full":""},
+      {"id":"stock24-search","expected":"LT240","role":"text field","full":""},
+      {"id":"stock24-row","expected":"LT240","full":""},
+      {"id":"stock24-detail","expected":"LT240","role":"static","full":"LT240"},
+      {"id":"stock24-units","expected":"24 units","role":"static","full":"units"},
+      {"id":"stock24-apply","expected":"Apply status","role":"button","full":""},
+      {"id":"stock0-search","expected":"LT240","role":"text field","full":""},
+      {"id":"stock0-row","expected":"LT240","full":""},
+      {"id":"stock0-detail","expected":"LT240","role":"static","full":"LT240"},
+      {"id":"stock0-units","expected":"0 units","role":"static","full":"units"},
+      {"id":"stock0-apply","expected":"Apply status","role":"button","full":""},
+      {"id":"dropdowns-type","expected":"Email","role":"dropdown","full":"Email"},
+      {"id":"dropdowns-keys","expected":"Email","role":"dropdown","full":"Email"},
+      {"id":"dropdowns-multi","expected":"Email","role":"dropdown","full":"Email"},
+      {"id":"dropdowns-pointer","expected":"Email","role":"dropdown","full":"Email"},
+      {"id":"dropdowns-disabled","expected":"Email","role":"dropdown","full":"Email"},
+      {"id":"dropdowns-option","expected":"Email","role":"option","full":"Email"},
+      {"id":"dropdowns-phone","expected":"Phone","role":"option","full":"Phone"},
+      {"id":"dropdowns-mail","expected":"Mail","role":"option","full":"Mail"},
+      {"id":"dropdowns-heading","expected":"Arrow keys","role":"static","full":"Arrow keys"}
+    ],
+    "queries": [],
+    "singles": {}
+  },
+  "field": {
+    "versions": {
+      "node": "v26.8.1",
+      "tesseract": "7.0.0"
+    },
+    "loadMs": 143,
+    "models": {
+      "eng": [
+        5199098,
+        "5dc5d8d640a212c9d6184921ba103b186f50e0fed9ee716c53e6b312b400d747"
+      ]
+    },
+    "peakMiB": 159,
+    "reads": [
+      {"id":"crm-save","expected":"Save","raw":"swe\n","normalized":"swe","stable":true},
+      {"id":"crm-close","expected":"Close","raw":"Close\n","normalized":"Close","stable":true},
+      {"id":"crm-email","expected":"ada@example.test","raw":"ada@example.test\n","normalized":"ada@example.test","stable":true},
+      {"id":"crm-label","expected":"Contact Method:","raw":"Contact Method\n","normalized":"Contact Method","stable":true},
+      {"id":"inventory-title","expected":"Warehouse Inventory","raw":"Warehouse Inventory\n","normalized":"Warehouse Inventory","stable":true},
+      {"id":"inventory-sku","expected":"SKU","raw":"SKU\n","normalized":"SKU","stable":true},
+      {"id":"inventory-row","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"inventory-close","expected":"Close","raw":"Close\n","normalized":"Close","stable":true},
+      {"id":"stock24-search","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"stock24-row","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"stock24-detail","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"stock24-units","expected":"24 units","raw":"24 units\n","normalized":"24 units","stable":true},
+      {"id":"stock24-apply","expected":"Apply status","raw":"Apply status\n","normalized":"Apply status","stable":true},
+      {"id":"stock0-search","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"stock0-row","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"stock0-detail","expected":"LT240","raw":"LT240\n","normalized":"LT240","stable":true},
+      {"id":"stock0-units","expected":"0 units","raw":"0 units\n","normalized":"0 units","stable":true},
+      {"id":"stock0-apply","expected":"Apply status","raw":"Apply status\n","normalized":"Apply status","stable":true},
+      {"id":"dropdowns-type","expected":"Email","raw":"Email\n","normalized":"Email","stable":true},
+      {"id":"dropdowns-keys","expected":"Email","raw":"Email\n","normalized":"Email","stable":true},
+      {"id":"dropdowns-multi","expected":"Email","raw":"Email\n","normalized":"Email","stable":true},
+      {"id":"dropdowns-pointer","expected":"Email","raw":"Email\n","normalized":"Email","stable":true},
+      {"id":"dropdowns-disabled","expected":"Email","raw":"Email\n","normalized":"Email","stable":true},
+      {"id":"dropdowns-option","expected":"Email","raw":"Email\n","normalized":"Email","stable":true},
+      {"id":"dropdowns-phone","expected":"Phone","raw":"Phone\n","normalized":"Phone","stable":true},
+      {"id":"dropdowns-mail","expected":"Mail","raw":"Mail\n","normalized":"Mail","stable":true},
+      {"id":"dropdowns-heading","expected":"Arrow keys","raw":"Arrow keys\n","normalized":"Arrow keys","stable":true}
+    ],
+    "warmMs": {
+      "n": 135,
+      "median": 5.56,
+      "p95": 17.84
+    },
+    "exact": 0,
+    "normalized": 25,
+    "falsePass": false
+  },
+  "reader": {
+    "loadMs": 331,
+    "versions": {
+      "rapidocr": "3.10.1",
+      "onnxruntime": "1.32.0",
+      "pillow": "13.0.0",
+      "python": "3.12.15"
+    },
+    "models": {
+      "PP-OCRv6_det_small.onnx": [
+        9929594,
+        "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+      ],
+      "PP-OCRv6_rec_small.onnx": [
+        21234383,
+        "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+      ],
+      "ch_ppocr_mobile_v2.0_cls_mobile.onnx": [
+        585532,
+        "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+      ]
+    },
+    "peakByFrame": {
+      "crm-save": 170,
+      "crm-close": 171,
+      "crm-email": 176,
+      "crm-label": 176,
+      "inventory-title": 196,
+      "inventory-sku": 196,
+      "inventory-row": 196,
+      "inventory-close": 196,
+      "stock24-search": 196,
+      "stock24-row": 196,
+      "stock24-detail": 196,
+      "stock24-units": 196,
+      "stock24-apply": 197,
+      "stock0-search": 197,
+      "stock0-row": 197,
+      "stock0-detail": 197,
+      "stock0-units": 197,
+      "stock0-apply": 197,
+      "dropdowns-type": 197,
+      "dropdowns-keys": 197,
+      "dropdowns-multi": 197,
+      "dropdowns-pointer": 197,
+      "dropdowns-disabled": 197,
+      "dropdowns-option": 199,
+      "dropdowns-phone": 199,
+      "dropdowns-mail": 199,
+      "dropdowns-heading": 199
+    },
+    "peakMiB": 199,
+    "reads": [
+      {"id":"crm-save","expected":"Save","raw":"Save","normalized":"Save","stable":true},
+      {"id":"crm-close","expected":"Close","raw":"Close","normalized":"Close","stable":true},
+      {"id":"crm-email","expected":"ada@example.test","raw":"ada@example.test","normalized":"ada@example.test","stable":true},
+      {"id":"crm-label","expected":"Contact Method:","raw":"Contact Method:","normalized":"Contact Method:","stable":true},
+      {"id":"inventory-title","expected":"Warehouse Inventory","raw":"Warehouse Inventory","normalized":"Warehouse Inventory","stable":true},
+      {"id":"inventory-sku","expected":"SKU","raw":"SKU","normalized":"SKU","stable":true},
+      {"id":"inventory-row","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"inventory-close","expected":"Close","raw":"Close","normalized":"Close","stable":true},
+      {"id":"stock24-search","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"stock24-row","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"stock24-detail","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"stock24-units","expected":"24 units","raw":"24 units","normalized":"24 units","stable":true},
+      {"id":"stock24-apply","expected":"Apply status","raw":"Apply status","normalized":"Apply status","stable":true},
+      {"id":"stock0-search","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"stock0-row","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"stock0-detail","expected":"LT240","raw":"LT240","normalized":"LT240","stable":true},
+      {"id":"stock0-units","expected":"0 units","raw":"0 units","normalized":"0 units","stable":true},
+      {"id":"stock0-apply","expected":"Apply status","raw":"Apply status","normalized":"Apply status","stable":true},
+      {"id":"dropdowns-type","expected":"Email","raw":"Email","normalized":"Email","stable":true},
+      {"id":"dropdowns-keys","expected":"Email","raw":"Email","normalized":"Email","stable":true},
+      {"id":"dropdowns-multi","expected":"Email","raw":"Email","normalized":"Email","stable":true},
+      {"id":"dropdowns-pointer","expected":"Email","raw":"Email","normalized":"Email","stable":true},
+      {"id":"dropdowns-disabled","expected":"Email","raw":"Email","normalized":"Email","stable":true},
+      {"id":"dropdowns-option","expected":"Email","raw":"Email","normalized":"Email","stable":true},
+      {"id":"dropdowns-phone","expected":"Phone","raw":"Phone","normalized":"Phone","stable":true},
+      {"id":"dropdowns-mail","expected":"Mail","raw":"Mail","normalized":"Mail","stable":true},
+      {"id":"dropdowns-heading","expected":"Arrow keys","raw":"Arrow keys","normalized":"Arrow keys","stable":true}
+    ],
+    "warmMs": {
+      "n": 135,
+      "median": 6.73,
+      "p95": 9.99
+    },
+    "exact": 27,
+    "normalized": 27,
+    "falsePass": false
+  }
+}

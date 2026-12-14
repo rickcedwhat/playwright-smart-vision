@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can the test trust this text? · PSV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152d3c;background:#f7f7f2;font:16px/1.55 system-ui}
+main{max-width:1000px;margin:auto;padding:34px 5% 90px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #bcc6c6;padding-bottom:16px}
+header b,small{display:block;font:12px ui-monospace,monospace;letter-spacing:.04em;color:#4b636d}
+h1,h2{font-family:Georgia,serif;line-height:1.1;font-weight:normal;letter-spacing:-.025em}
+h1{font-size:clamp(35px,6vw,58px);margin:32px 0 16px}h2{font-size:32px;margin:40px 0 10px}
+p{max-width:76ch;margin:12px 0 18px}pre{background:#173446;color:#fafaf5;padding:16px;overflow:auto;border-radius:5px}
+.scroll{overflow:auto}table{background:white;width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid #dfe5e4;vertical-align:middle}
+tr:first-child{background:#e3ebe8}td{font-variant-numeric:tabular-nums}th img{max-width:200px;display:block;margin:0 0 6px}
+.ok{color:#14604e}.bad{background:#ffe7d7;color:#922f0e;padding:1px 4px}
+details{border-bottom:1px solid #d4dbd9;padding:12px 0}summary{cursor:pointer;color:#14604e;font-weight:600}
+button{border:1px solid #92aaa9;border-radius:5px;background:white;color:#173446;padding:9px;cursor:pointer}
+textarea{width:100%;min-height:100px;padding:12px;font:inherit}.full{width:100%;margin:16px 0}
+#previous-note-list{white-space:pre-wrap}footer{margin-top:26px}
+figure{margin:15px 0}figcaption{font-weight:600;font-size:14px;margin-bottom:5px}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+</style>
+<main data-report-id="psv-local-ocr-253" data-report-revision="@@rev@@">
+<header><b>PSV &nbsp; / &nbsp; FIELD TEST 253</b><div><button id="import">Import notes</button> <button id="export">Export notes</button></div></header>
+<input type="file" id="notes-file" hidden accept=".json"><span id="notes-status" role="status"></span>
+<details id="previous-notes" hidden><summary>Earlier notes</summary><div id="previous-note-list"></div></details>
+<h1>Can the test trust this text?</h1>
+<p><b>My recommendation for #254</b> · Keep Tesseract as the default. Try RapidOCR first as an optional reader for fields PSV has already found. It read @@correct@@ of @@count@@ crops correctly in that mode, with a median of @@readerMs@@ ms. <a href="#field">See the field comparison</a>.</p>
+<p>Inventory shows 24 units of Label Tape. We changed just the quantity to zero. A good test fails on the changed screen. A useful failure also tells you exactly what replaced 24.</p>
+<pre>await details.element('units').toHaveValue('24 units');</pre>
+<p>We replayed the pixels behind that assertion through three OCR engines. In each cell the <b>first line</b> is the full-screen read and the <b>second</b> is the same region sent alone. <span class="bad">Orange</span> marks an inexact read, including case differences. @@save@@</p>
+@@highlights@@
+@@notes@@
+<h2>Reading a value and clicking it are different jobs</h2>
+<p>The Dropdowns screenshot has six copies of Email. Finding just one can make a strict lookup appear unique. Each red circle marks the center of a returned hit.</p>
+<div class="plots">@@boxes@@</div>
+<div class="scroll"><table>@@summary@@</table></div>
+<p>A hit means PSV's string matcher returned a box centered inside the marked region. No clicks were dispatched. Tesseract uses sparse text first and automatic segmentation only on a query miss. The search placeholder also contains SKU. It can produce an extra hit outside the header. RapidOCR supplies word boxes for lookup and line text for reading. Mirage supplies text regions.</p>
+<h2 id="field">What if PSV already knows the field?</h2>
+<p>We skipped page detection and gave each single-line reader the same 27 crops. This is closer to reading a known value than asking an engine to find everything. These timings cover recognition on pre-cut PNGs, excluding screenshot capture and PSV field preparation.</p>
+<div class="scroll"><table><tr><th>Reader</th><th>Exact after trimming</th><th>Median ms</th><th>p95 ms</th><th>Peak MiB</th></tr>@@fields@@</table></div>
+<p>RapidOCR peaked at @@peak@@ MiB for the full pipeline and @@readerPeak@@ MiB in the dedicated reader process. The full pipeline also handled screenshots and ran orientation and detection, so this comparison describes two workloads.</p>
+<details><summary>See field errors</summary>@@misses@@</details>
+<h2>What would an agent gain?</h2>
+<p>Detect alone recovered @@detect@@ exact strings in the @@count@@ marked regions. The final row in the text lookup table simulates adding a provider only where Detect returned nothing. This uses known regions, so it measures a possible benefit for authoring. It does not measure automatic discovery.</p>
+<p>Mirage called @@roles@@ marked static labels interactive. Treat its suggested roles as hints for a reviewer. Keep actions and assertions grounded in the visible evidence.</p>
+@@comments@@
+<h2>What does it cost?</h2>
+<div class="scroll"><table>@@times@@</table></div>
+<p>@@cpu@@ · Five 1200 × 800 screens, @@repeats@@ warm reads per screen. Tesseract timings cover the sparse pass. Automatic segmentation cost another @@auto@@ ms at the median. The entire Detect path took @@pipeline@@ ms at the median. Peak memory covers the process lifetime, including crops and runtime overhead.</p>
+<h2>Inspect the five screens</h2>
+<p>Each screenshot is followed by its marked targets. The two lines show full-screen and cropped reads, respectively.</p>
+@@gallery@@
+<details><summary>Title variants and checkbox labels</summary>
+<p>The reference text for both titles is Warehouse Inventory. Both checkbox labels read Active Customer. The text alone cannot establish the checked state.</p>
+<div class="scroll"><table>@@pairs@@</table></div></details>
+<footer>Local OCR experiment · English canvas fixtures · No changes to PSV runtime behavior</footer>
+</main><script>@@feedback@@</script></html>
