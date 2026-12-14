@@ -89,7 +89,7 @@ export interface TextMatch {
  * For string queries, tries every consecutive window of N words (N = word count of query).
  * For regex queries, tries every window of 1–4 words.
  */
-export function findAllMatches(words: WordBox[], query: TextQuery, options?: { preservePunctuation?: boolean }): TextMatch[] {
+export function findAllMatches(words: WordBox[], query: TextQuery, options?: MatchOptions): TextMatch[] {
   const lines = groupIntoLines(words);
   const matches: TextMatch[] = [];
 
@@ -98,6 +98,9 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: { p
     : (typeof query === 'string' ? query.trim().split(/\s+/).length : 4);
 
   for (const line of lines) {
+    // Windows grow from shortest to longest. A regex such as /Edit/ can
+    // match "Edit", "Jane Edit" and "Edit John" for the same word.
+    const accepted = options?.distinct ? new Map<number, number>() : undefined;
     for (let n = 1; n <= Math.min(maxWindow, line.length); n++) {
       for (let i = 0; i <= line.length - n; i++) {
         const window = line.slice(i, i + n);
@@ -106,6 +109,10 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: { p
           ? rawPhrase.toLowerCase() === query.trim().replace(/\s+/g, ' ').toLowerCase()
           : phraseMatches(rawPhrase, query);
         if (matchesQuery) {
+          if (accepted) {
+            if (window.some((_, offset) => (accepted.get(i + offset) ?? Infinity) <= i + n)) continue;
+            accepted.set(i, i + n);
+          }
           matches.push({
             location: unionRect(window),
             confidence: avgConfidence(window),
@@ -116,7 +123,14 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: { p
     }
   }
 
-  return matches;
+  if (!options?.distinct) return matches;
+  const seen = new Set<string>();
+  return matches.filter(({ location: { x, y, width, height } }) => {
+    const key = [x, y, width, height].join(',');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +139,7 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: { p
 
 const TEXT_VISIBLE_CONFIDENCE = VISIBLE_CONFIDENCE;
 
-type MatchOptions = { preservePunctuation?: boolean };
+type MatchOptions = { preservePunctuation?: boolean; distinct?: boolean };
 
 export async function matchPageText(
   image: Buffer,
@@ -156,14 +170,22 @@ export async function captureScaledScreenshot(page: Page, shotPath: string) {
 /** Match visible text in a single live screenshot. */
 export async function captureTextMatches(
   page: Page, shotDir: string, screenName: string, query: TextQuery, unhover?: boolean, options?: MatchOptions,
+  canReadAgain?: () => boolean,
 ): Promise<TextMatch[]> {
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
   const { image, deviceScale } = await captureScaledScreenshot(page, shotPath);
-  const matches = await matchPageText(image, query, options);
+  const matches = await matchPageText(image, query, options, undefined, canReadAgain);
   return matches.map(match => ({ ...match, deviceScale }));
 }
+
+export class AmbiguousTextError extends Error {}
+
+export type TextLookupOptions = TextElementOptions & {
+  /** Require one distinct OCR occurrence at lookup and again before clicking. */
+  strict?: boolean;
+};
 
 export type TextElementOptions = {
   timeout?: number;
@@ -185,7 +207,7 @@ export class TextElement {
     private screenName?: string,
     private unhover?: boolean,
     private actions?: ActionStrategies,
-    private scopedMatches?: () => Promise<TextMatch[]>,
+    private refreshMatches?: () => Promise<TextMatch[]>,
   ) {
     this.originalText = match.text;
   }
@@ -204,10 +226,10 @@ export class TextElement {
   async click(options?: { strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`getByText(${formatQuery(this.query)}).click()`, async () => {
       if (!this.page) throw new Error('click() requires a live page');
-      if (this.scopedMatches) {
-        const current = (await this.scopedMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
+      if (this.refreshMatches) {
+        const current = (await this.refreshMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
         if (!current || current.text !== this.originalText) {
-          throw new Error(`Scoped text ${formatQuery(this.query)} is no longer visible at its matched position in the result order.`);
+          throw new Error(`Text ${formatQuery(this.query)} is no longer visible at its matched position in the result order.`);
         }
         this.match = current;
       }
@@ -262,16 +284,17 @@ export class TextElement {
         if (!ok) return `Expected text ${formatQuery(expected)}, got "${actual}"`;
         return undefined;
       };
-      if (this.scopedMatches) {
+      if (this.refreshMatches) {
         const deadline = Date.now() + (options?.timeout ?? expectTimeout());
         let issue: string | undefined;
         let cause: unknown;
         do {
           let found: TextMatch | undefined;
           try {
-            found = (await this.scopedMatches())[0];
+            found = (await this.refreshMatches())[0];
             cause = undefined;
           } catch (error) {
+            if (error instanceof AmbiguousTextError) throw error;
             cause = error;
           }
           if (found) {
@@ -279,7 +302,7 @@ export class TextElement {
             issue = check();
             if (issue === undefined) return;
           } else {
-            issue = `Scoped text ${formatQuery(this.query)} is no longer visible.`;
+            issue = `Text ${formatQuery(this.query)} is no longer visible.`;
           }
           if (Date.now() >= deadline) break;
           await new Promise<void>(resolve => setTimeout(resolve, 150));
@@ -312,7 +335,7 @@ export class TextElement {
   }
 
   private async currentMatches(): Promise<TextMatch[]> {
-    if (this.scopedMatches) return this.scopedMatches();
+    if (this.refreshMatches) return this.refreshMatches();
     return captureTextMatches(this.page!, this.shotDir!, this.screenName ?? 'screen', this.query, this.unhover);
   }
 
@@ -321,20 +344,21 @@ export class TextElement {
       throw new Error('pollUntil requires a live page');
     }
     const deadline = Date.now() + timeout;
-    let lastConf = this.scopedMatches ? 0 : this.match.confidence;
+    let lastConf = this.refreshMatches ? 0 : this.match.confidence;
     const already = (wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE);
-    if (!this.scopedMatches && already) return;
-    let firstScopedCapture = Boolean(this.scopedMatches);
-    while (firstScopedCapture || Date.now() < deadline) {
-      if (!firstScopedCapture) await new Promise<void>((r) => setTimeout(r, 150));
-      firstScopedCapture = false;
+    if (!this.refreshMatches && already) return;
+    let firstCapture = Boolean(this.refreshMatches);
+    while (firstCapture || Date.now() < deadline) {
+      if (!firstCapture) await new Promise<void>((r) => setTimeout(r, 150));
+      firstCapture = false;
       try {
         const found = await this.currentMatches();
         lastConf = found[0]?.confidence ?? 0;
         if (found[0]) this.match = found[0];
         const met = wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE;
         if (met) return;
-      } catch {
+      } catch (error) {
+        if (error instanceof AmbiguousTextError) throw error;
         // navigation / partial screenshot
       }
     }

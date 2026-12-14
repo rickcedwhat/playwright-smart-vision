@@ -200,3 +200,18 @@ describe('TextElement (static, no page)', () => {
     await expect(el.waitFor()).resolves.toBeUndefined();
   });
 });
+
+describe('distinct OCR occurrences', () => {
+  it('keeps the shortest match per occurrence without merging adjacent buttons', () => {
+    const words = [word('Jane', 0, 0), word('Edit', 60, 0), word('Edit', 120, 0)];
+    expect(findAllMatches(words, /Edit/).length).toBeGreaterThan(2);
+    expect(findAllMatches(words, /Edit/, { distinct: true }).map(m => m.location.x)).toEqual([60, 120]);
+  });
+
+  it('counts identical boxes once but preserves distinct overlapping phrases', () => {
+    const repeated = [word('Edit', 0, 0), word('Edit', 0, 0)];
+    expect(findAllMatches(repeated, 'Edit', { distinct: true })).toHaveLength(1);
+    const words = [word('A', 0, 0), word('B', 60, 0), word('C', 120, 0)];
+    expect(findAllMatches(words, /A B|B C/, { distinct: true })).toHaveLength(2);
+  });
+});

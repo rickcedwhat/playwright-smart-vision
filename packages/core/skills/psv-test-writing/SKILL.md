@@ -80,7 +80,7 @@ import type { ScreenResult } from '@rickcedwhat/playwright-smart-vision';
 
 export async function clickInventoryRow(inventory: ScreenResult) {
   const rows = inventory.below('skuHeader').leftOf('detailsHeading');
-  await (await rows.getByText('LT240')).click();
+  await (await rows.getByText('LT240', { strict: true })).click();
 }
 ```
 
@@ -92,5 +92,7 @@ edge, `above()` uses the top edge, and `leftOf()` uses the left edge. The scope
 intersects those edges and includes only whole OCR words. Each attempt matches all required landmarks
 on one capture. A missing landmark is an error, including for
 `getAllByText()`. Polling lookups share one timeout across the chain.
-Scoped text clicks recheck the matched text and result order on the current
-capture. Re-query if the list has changed.
+Use `strict: true` when a click requires one OCR result. It checks uniqueness
+at lookup and again before dispatch. The default selects the first match.
+If duplicates remain, narrow the scope or use a stable row identifier.
+Use `getAllByText()` when multiple results are intentional.
