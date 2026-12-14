@@ -1,3 +1,4 @@
+import { safeTemplatePath } from './template-path.js';
 import { captureDirectory } from './author/captures.js';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -190,10 +191,14 @@ export function storageElementConfig(dir: string, el: StorageElement): ElementCo
   }
   if (el.variants) {
     cfg.variants = Object.fromEntries(
-      Object.entries(el.variants).map(([k, v]) => [
-        k,
-        { template: path.join(dir, 'templates', v.filename) },
-      ]),
+      Object.entries(el.variants).map(([variant, entry]) => {
+        if (!variant.trim()) throw new Error(`Element "${el.name}" has an empty variant name.`);
+        try {
+          return [variant, { template: safeTemplatePath(path.join(dir, 'templates'), entry?.filename) }];
+        } catch (error) {
+          throw new Error(`Element "${el.name}" variant "${variant}": ${String(error)}`, { cause: error });
+        }
+      }),
     );
   }
 

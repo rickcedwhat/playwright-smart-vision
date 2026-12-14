@@ -257,7 +257,10 @@ export class ScreenResult {
         await this.waitForElement(ready, options);
         overlayName = ready;
       } else if (Array.isArray(ready)) {
-        for (const name of ready) await this.waitForElement(name, options);
+        const deadline = Date.now() + (options.timeout ?? 15_000);
+        for (const name of ready) {
+          await this.waitForElement(name, { ...options, timeout: Math.max(0, deadline - Date.now()) });
+        }
         overlayName = ready[0]!;
       } else {
         overlayName = await this.waitForAny(ready.any, options);
@@ -291,10 +294,12 @@ export class ScreenResult {
     const deadline = Date.now() + timeout;
     let bestName = names[0];
     let bestConf = 0;
+    let lastMiss: { config: ElementConfig; evidence: LookupMiss } | undefined;
 
     while (Date.now() < deadline) {
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
+          lastMiss = undefined;
           for (const { name, config } of entries) {
             const located = await this.host!.extractor.locateOnScreenshot(shot, config);
             const conf = located.confidence ?? 0;
@@ -303,6 +308,9 @@ export class ScreenResult {
               if (visible) { await this.loadExtracted(shot, frame, name); }
               else this.cacheHidden(located, frame.sequence);
               return name;
+            }
+            if (!lastMiss || conf > (lastMiss.evidence.candidate?.confidence ?? 0)) {
+              lastMiss = { config, evidence: { image: frame.image, candidate: located } };
             }
           }
           return undefined;
@@ -315,9 +323,12 @@ export class ScreenResult {
       await new Promise((r) => setTimeout(r, 150));
     }
 
+    const feedback = lastMiss
+      ? await lookupFeedback(this.page, this.host.screen.name, lastMiss.config, lastMiss.evidence, VISIBLE_CONFIDENCE, visible)
+      : '';
     throw new Error(
       `None of [${names.join(', ')}] ${visible ? 'visible' : 'hidden'} within ${timeout}ms` +
-      ` (best: "${bestName}" at ${bestConf.toFixed(3)})`,
+      ` (best: "${bestName}" at ${bestConf.toFixed(3)})` + feedback,
     );
   }
 
@@ -439,7 +450,7 @@ export class ScreenResult {
     const parts = [...names].map(name => ({ name, value: '', location: {x:0,y:0,width:0,height:0},
       confidence: 0, isEmpty: true, type: known.find(p => p.name === name)?.type ?? config?.type }));
     this.markDirty();
-    this.locationOverrides.set(located.name, { result: { ...located, parts }, frame });
+    this.locationOverrides.set(located.name, { result: { ...located, variant: undefined, parts }, frame });
   }
 
   private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false): Promise<T> {
