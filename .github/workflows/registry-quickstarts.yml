@@ -1,0 +1,23 @@
+name: Verify published Quick Starts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  registry-quickstarts:
+    name: Clean npm consumers
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify documented installs, browser flows and Template Manager
+        run: node scripts/test-registry-quickstarts.mjs
