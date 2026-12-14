@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -17,6 +18,10 @@ const env = { ...process.env, npm_config_registry: 'https://registry.npmjs.org',
 const read = file => fs.readFile(file, 'utf8');
 const json = async file => JSON.parse(await read(file));
 
+function missingVision(error) {
+  return error.stdout?.includes("Property 'vision' does not exist");
+}
+
 async function run(cwd, command, args, extra = {}) {
   try {
     const result = await promisify(execFile)(command, args, {
@@ -24,7 +29,11 @@ async function run(cwd, command, args, extra = {}) {
     });
     return result.stdout;
   } catch (error) {
-    if (error.stdout && !args.includes('fixture.mts')) console.error(error.stdout);
+    // The legacy fixture probe has its own actionable diagnostic.
+    if (!(args.includes('fixture.mts') && missingVision(error))) {
+      if (error.stdout) console.error(error.stdout);
+      if (error.stderr) console.error(error.stderr);
+    }
     throw error;
   }
 }
@@ -88,10 +97,7 @@ async function verifyVersion(cwd, version) {
   try {
     await typecheck(cwd, 'fixture.mts');
   } catch (error) {
-    if (!error.stdout?.includes("Property 'vision' does not exist")) {
-      console.error(error.stdout);
-      throw error;
-    }
+    if (!missingVision(error)) throw error;
     throw new Error('Core ' + version + ' lacks vision.screen(). Install ' + core + '@next for these guides.', { cause: error });
   }
 }
@@ -157,6 +163,28 @@ async function appointment(cwd, origin) {
   } finally { await browser.close(); }
 }
 
+// npm can exit before its shell or CLI. Check the detached group, not just
+// the parent or its stdio, and bound both stages of shutdown.
+async function stopManager(child) {
+  if (!child.pid) return;
+  const signalGroup = signal => {
+    try { return process.kill(-child.pid, signal); }
+    catch (error) {
+      if (error.code === 'ESRCH') return false;
+      throw error;
+    }
+  };
+  for (const [signal, timeout] of [['SIGTERM', 3000], ['SIGKILL', 1000]]) {
+    if (!signalGroup(signal)) return;
+    const deadline = Date.now() + timeout;
+    do {
+      await delay(50);
+      if (!signalGroup(0)) return;
+    } while (Date.now() < deadline);
+  }
+  throw new Error('Template Manager process group did not stop after SIGKILL');
+}
+
 async function manager(cwd, version) {
   const dest = path.join(work, 'tools');
   await run(cwd, 'node', [path.join(root, 'scripts/prepare-tools-release.mjs'), version, dest]);
@@ -186,13 +214,7 @@ async function manager(cwd, version) {
     console.log('Template Manager verified', cacheDir);
   } finally {
     clearTimeout(timer);
-    if (child.pid && child.exitCode === null && child.signalCode === null) {
-      // npm exec launches a shell and the CLI. Stop the isolated group before deleting the project.
-      const closed = once(child, 'close');
-      try { process.kill(-child.pid, 'SIGTERM'); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
-      await closed;
-    }
+    await stopManager(child);
   }
 }
 
