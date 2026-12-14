@@ -14,6 +14,8 @@ jobs:
       pull-requests: read
     outputs:
       core: ${{ steps.filter.outputs.core }}
+      playground: ${{ steps.filter.outputs.playground }}
+      desktop: ${{ steps.filter.outputs.desktop }}
       tools: ${{ steps.filter.outputs.tools }}
       benchmarks: ${{ steps.filter.outputs.benchmarks }}
     steps:
@@ -29,7 +31,12 @@ jobs:
               - 'packages/core/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
               - '.github/workflows/pr-checks.yml'
+            playground:
+              - 'packages/demo-app/**'
+            desktop:
+              - 'packages/demo-tests/**'
             tools:
               - 'packages/tools/**'
             benchmarks:
@@ -95,6 +102,10 @@ jobs:
         working-directory: packages/core
         run: pnpm build
 
+      - name: Core unit tests
+        working-directory: packages/core
+        run: pnpm test:unit
+
       - name: Authoring diagnostics regressions
         run: node --test packages/core/scripts/identify-screen.test.mjs packages/core/scripts/validate-read.test.mjs
 
@@ -127,7 +138,7 @@ jobs:
   core-browser:
     name: Core Browser Tests
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.playground == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -148,6 +159,32 @@ jobs:
         with:
           name: core-browser-test-results
           path: packages/core/test-results
+
+  desktop-smoke:
+    name: Desktop Smoke Tests
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.playground == 'true' || needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @playwright-smart-vision/demo-tests exec playwright install --with-deps chromium
+      - run: pnpm --filter @playwright-smart-vision/demo-tests test:e2e --retries=0 --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: desktop-test-results
+          path: packages/demo-tests/test-results
 
   benchmark-tooling:
     name: Benchmark Tooling Tests

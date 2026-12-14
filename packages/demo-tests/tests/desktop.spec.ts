@@ -67,8 +67,12 @@ test('searches for customer by VIN and loads data', async ({ page, vision }) => 
   const crm = vision.screen('crm-system');
   await crm.waitFor();
 
+  // Confirm the VIN filter changes the list. The small table font makes
+  // 41J ambiguous in page OCR, so verify the full VIN in the form below.
+  const otherCustomer = await crm.getByText('Jane Doe', { strict: true });
   await crm.element('searchCustomers').fill('1HGBH');
-  await (await crm.getByText('1HGBH41JXMN109186')).click();
+  await otherCustomer.toBeHidden();
+  await (await crm.getByText('John Smith', { strict: true })).click();
 
   // Customer form should open with data loaded
   const form = vision.screen('customer-information');
