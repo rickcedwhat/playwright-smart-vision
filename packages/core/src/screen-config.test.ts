@@ -2,6 +2,7 @@ import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { storageElementConfig } from './configure.js';
 import { defineScreen } from './screen-config.js';
 import { ElementType } from './types.js';
 
@@ -16,4 +17,9 @@ test('defineScreen preserves manager live-source parts unless explicitly overrid
       expect(config.elementConfigs[0]!.parts![0]!.ocrSource).toBe(source ?? 'live');
     }
   } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test.each(['', '../other.png', 'data.txt'])('rejects invalid stored variant path %j', filename => {
+  const variants = { gold: { filename } };
+  expect(() => storageElementConfig('/screens', { name: 'title', variants })).toThrow(/title.*gold.*filename/);
 });

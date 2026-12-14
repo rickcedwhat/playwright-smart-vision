@@ -23,7 +23,8 @@ const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 const url = (png: Buffer) => 'data:image/png;base64,' + png.toString('base64');
 
 async function preview(label: string, file: string) {
-  const png = await readFile(file).catch(() => undefined);
+  // Only include decoded image pixels in attachments, never arbitrary file contents.
+  const png = await readFile(file).then(bytes => PNG.sync.write(PNG.sync.read(bytes))).catch(() => undefined);
   return `<figure><figcaption>${escape(label)}</figcaption>${png ? `<img alt="Saved template" src="${url(png)}">` : 'Unavailable'}</figure>`;
 }
 

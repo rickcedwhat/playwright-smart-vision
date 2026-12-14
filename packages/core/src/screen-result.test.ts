@@ -1,5 +1,5 @@
 import { configure, resetGlobalConfig } from './configure.js';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ScreenResult } from './screen-result.js';
 import { setOcrStrategy } from './utils/ocr.js';
 import type { ScreenConfig } from './screen-config.js';
@@ -104,5 +104,23 @@ describe('Template Manager links', () => {
     await configure({ templateManager: 'https://example.test/tools/template-manager?project=demo' });
     await expect(result.element('field1').toBeVisible()).rejects.toBe(failure);
     expect(failure.message).toBe('Element is not visible\nOpen in Template Manager: https://example.test/tools/template-manager?project=demo&screen=test+%26+screen&element=field1');
+  });
+});
+
+describe('array readiness', () => {
+  it('shares one timeout across targets', async () => {
+    const result = makeHost({ ...makeConfig(), ready: ['title', 'field1'] });
+    const budgets: number[] = [];
+    vi.useFakeTimers();
+    try {
+      result.waitForElement = async (_, options) => {
+        budgets.push(options!.timeout!);
+        vi.advanceTimersByTime(300);
+      };
+      await result.waitFor({ timeout: 500 });
+      expect(budgets).toEqual([500, 200]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

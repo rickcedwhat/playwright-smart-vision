@@ -40,6 +40,20 @@ function addOrigin(rect: Rect, origin: Rect | undefined): Rect {
   return { ...rect, x: rect.x + origin.x, y: rect.y + origin.y };
 }
 
+type TemplateChoice = { file: string; variant?: string };
+
+function templateChoices(config: ElementConfig): TemplateChoice[] {
+  if (config.templatePath) return [{ file: config.templatePath }];
+  const choices = Object.entries(config.variants ?? {}).map(([variant, entry]) => {
+    if (!variant.trim() || typeof entry?.template !== 'string' || !entry.template.trim()) {
+      throw new ValueReadConfigurationError(`Element "${config.name}" has an invalid template for variant "${variant}".`);
+    }
+    return { file: entry.template, variant };
+  });
+  if (!choices.length) throw new ValueReadConfigurationError(`Element "${config.name}" has no templatePath or variants`);
+  return choices;
+}
+
 /** Expand a label-needle match to the full template size, clamped to the image. */
 function templateRectAt(match: MatchResult, template: { cols: number; rows: number }, image: { cols: number; rows: number }): Rect {
   const x = Math.max(0, Math.round(match.rect.x));
@@ -176,41 +190,11 @@ export class FieldExtractor {
       return await this.extractWithCustomMatcher(config, blankForm);
     }
 
-    let templatePath = config.templatePath;
-    let activeVariant: string | undefined;
-
-    if (!templatePath && config.variants) {
-      const variantEntries = Object.entries(config.variants);
-      if (variantEntries.length === 1) {
-        const first = variantEntries[0];
-        if (first) { templatePath = first[1].template; activeVariant = first[0]; }
-      } else if (variantEntries.length > 1) {
-        let bestConfidence = -1;
-        for (const [name, variant] of variantEntries) {
-          const tmpl = await this.loadGrayscaleTemplate(variant.template);
-          const needle = this.labelNeedle(tmpl, config);
-          try {
-            if (needle.cols > this.filledForm!.cols || needle.rows > this.filledForm!.rows) continue;
-            const match = this.visionUtil.matchTemplate(this.filledForm!, needle);
-            if (match.confidence > bestConfidence) {
-              bestConfidence = match.confidence;
-              activeVariant = name;
-              templatePath = variant.template;
-            }
-          } finally {
-            if (needle !== tmpl) needle.delete();
-            tmpl.delete();
-          }
-        }
-        if (!templatePath) templatePath = variantEntries[0]?.[1].template;
-      }
-    }
-
-    if (!templatePath) {
-      throw new Error(`Element "${config.name}" has no templatePath or variants`);
-    }
-
-    const template = await this.loadGrayscaleTemplate(templatePath);
+    const choices = templateChoices(config);
+    const selected = choices.length === 1 ? choices[0]!
+      : (await this.bestTemplateMatch(this.filledForm, config, choices))?.choice ?? choices[0]!;
+    const activeVariant = selected.variant;
+    const template = await this.loadChoice(config, selected);
 
     if (template.cols > this.filledForm.cols || template.rows > this.filledForm.rows) {
       template.delete();
@@ -457,6 +441,40 @@ export class FieldExtractor {
     } finally { color.delete(); }
   }
 
+  private async loadChoice(config: ElementConfig, choice: TemplateChoice) {
+    try {
+      return await this.loadGrayscaleTemplate(choice.file);
+    } catch (error) {
+      const variant = choice.variant ? ` variant "${choice.variant}"` : '';
+      throw new ValueReadConfigurationError(
+        `Element "${config.name}"${variant}: cannot load template "${choice.file}": ${String(error)}`, { cause: error },
+      );
+    }
+  }
+
+  // Score every appearance on the same frame. Keep declaration order on ties.
+  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[]) {
+    let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
+    for (const choice of choices) {
+      const template = await this.loadChoice(config, choice);
+      let needle = template;
+      try {
+        // Extraction rejects an oversized variant even if its label alone would fit.
+        if (choice.variant && (template.cols > image.cols || template.rows > image.rows)) continue;
+        needle = this.labelNeedle(template, config);
+        if (needle.cols > image.cols || needle.rows > image.rows) continue;
+        const match = this.visionUtil.matchTemplate(image, needle);
+        if (!best || match.confidence > best.confidence) {
+          best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
+        }
+      } finally {
+        if (needle !== template) needle.delete();
+        template.delete();
+      }
+    }
+    return best;
+  }
+
   private labelNeedle(template: any, config: ElementConfig): any {
     // A detached value region can be anchored to a title above it. In that case
     // the whole template is stable; a tiny left strip would lose its identity.
@@ -537,46 +555,19 @@ export class FieldExtractor {
    * Uses the label portion when ocrRect is set so filled values do not tank confidence.
    */
   async locateOnScreenshot(screenshotPath: string, config: ElementConfig): Promise<ElementResult> {
-    if (!config.templatePath) {
-      throw new Error(`Element "${config.name}" has no templatePath`);
+    const choices = templateChoices(config);
+    const shot = await this.loadGrayscaleTemplate(screenshotPath);
+    try {
+      const best = await this.bestTemplateMatch(shot, config, choices);
+      return {
+        name: config.name, type: config.type, value: '', isEmpty: true,
+        variant: best?.choice.variant,
+        confidence: best?.confidence ?? 0,
+        location: best?.location ?? { x: 0, y: 0, width: 0, height: 0 },
+      };
+    } finally {
+      shot.delete();
     }
-
-    const shotColor = this.visionUtil.loadImage(await fs.readFile(screenshotPath));
-    const shotGray = this.visionUtil.toGrayscale(shotColor);
-    shotColor.delete();
-
-    const templateColor = this.visionUtil.loadImage(await fs.readFile(config.templatePath));
-    const template = this.visionUtil.toGrayscale(templateColor);
-    templateColor.delete();
-
-    const needle = this.labelNeedle(template, config);
-
-    let match: MatchResult = {
-      location: { x: 0, y: 0 },
-      confidence: 0,
-      rect: { x: 0, y: 0, width: 0, height: 0 },
-    };
-    if (needle.cols <= shotGray.cols && needle.rows <= shotGray.rows) {
-      try {
-        match = this.visionUtil.matchTemplate(shotGray, needle);
-      } catch {
-        // A transient screenshot can be unusable for matching.
-      }
-    }
-
-    const location = templateRectAt(match, template, shotGray);
-    if (needle !== template) needle.delete();
-    template.delete();
-    shotGray.delete();
-
-    return {
-      name: config.name,
-      value: '',
-      confidence: match.confidence,
-      location,
-      isEmpty: true,
-      type: config.type,
-    };
   }
 
   /**
