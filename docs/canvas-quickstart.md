@@ -4,6 +4,12 @@ Use Smart Vision to open the canvas CRM, enter a last name on the customer
 form, and read it back with OCR. You will reuse the demo's saved navigation
 templates and author the customer form yourself.
 
+**Before you start**, have a Smart Vision checkout for the demo and
+navigation screens, Node.js 22 and npm. Install the public **@next**
+prerelease in a separate test project. Stable 0.5.0 uses the older
+`screen` fixture and cannot run this `vision.screen()` example.
+Template Manager is optional and uses a tarball built from the checkout.
+
 ## 1. Start the demo and install the test dependencies
 
 From a checkout of this repository, start the demo and leave it running:
@@ -170,27 +176,10 @@ test. Restore the original assertion after inspecting the trace.
 
 See the [Template Manager guide](template-manager.md) for reviewing templates and debugging reads.
 
-The standalone Template Manager is optional. Its `smart-vision` command comes
-from the separate `@rickcedwhat/playwright-smart-vision-tools` package. While
-the tools package is unpublished, use a matched pair of core and tools
-tarballs. From your test project, run:
-
-```sh
-npm install -D /path/to/core.tgz /path/to/tools.tgz
-npm exec -- smart-vision --dir ./screens
-```
-
-If you already have the checkout from step 1, you can run its CLI instead
-of installing tarballs. From your test project (with `PSV_DEMO` set), run:
-
-```sh
-pnpm --dir "$PSV_DEMO" install
-pnpm --dir "$PSV_DEMO" build
-node "$PSV_DEMO/packages/tools/cli.mjs" --dir "$PWD/screens"
-```
-
-To build a matched pair of tarballs for the first option, run `pnpm pack`
-in `packages/core` and `packages/tools` after building the same checkout.
+Use the [standalone startup commands](existing-project-quickstart.md#3-open-template-manager-on-the-same-folder)
+from your test project. Set `PSV_CHECKOUT` to the same checkout as
+`PSV_DEMO`. This builds a tools tarball pinned to the exact core version
+installed in step 1 and opens the same `./screens` folder.
 
 Open the URL printed by the command. Open `customer-form`, choose **Detect
 boxes**, and assign the **Last Name** box and label to a field named

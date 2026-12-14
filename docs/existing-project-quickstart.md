@@ -4,6 +4,12 @@ Use this guide to add one Smart Vision test to a project outside the Smart
 Vision repository. You will give a fresh coding agent one flow, review its
 visual targets in Template Manager, and inspect a passing and a failing run.
 
+**Before you start**, use Node.js 22 and npm. The test uses the public
+**@next** prerelease. Stable 0.5.0 lacks the `vision.screen()` fixture
+used below. Template Manager also needs a separate Smart Vision checkout
+to build the unpublished tools package. Step 3 shows how to get it.
+Keep that checkout separate from the project under test.
+
 ## 1. Pick one flow
 
 Start your app as usual and note its URL. Pick a short flow with a visible
@@ -145,3 +151,18 @@ screenshot of the failing state. Have the agent restore the passing assertion
 and the original trace settings. Note any step where you had to ask
 what the agent was matching, what the test asserted, or how to edit the
 result. Those are the places where the workflow can be made clearer.
+
+## Verify both guides from a checkout
+
+Maintainers can run `node scripts/test-registry-quickstarts.mjs` from the
+Smart Vision checkout on macOS or Linux, or run **Verify published Quick
+Starts** on main in GitHub Actions. This requires internet access for npm,
+Chromium and OCR data. It runs separately from PR checks and never publishes.
+
+The command reports the resolved core and Playwright versions in two
+temporary projects, type-checks the guide examples, collects their tests,
+and runs Chromium. It checks the canvas form readback, a sample appointment
+page with a prepared screen, and the manager's resolved screens directory.
+The wrong-version control should reject 0.5.0 with an installation hint.
+A nonzero exit means a check failed. The temporary projects are removed
+after the run.
