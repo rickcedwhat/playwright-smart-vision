@@ -25,6 +25,18 @@ for manual review. Nothing updates your library. The prompt references files
 in the local test output directory. Treat reports like traces because they
 contain screenshots, saved images and local paths.
 
+With a configured storage root, a missed visible template also checks for
+saved alternatives near the candidate. Compare the suggested image with the
+intended control before changing a test. Only a new explicit call will use
+that target. When none qualifies, review the downloadable crop before
+authoring a template. Hidden checks, parts and custom matchers skip suggestions.
+
+The check starts with the current screen, considers up to 200 entries and
+stops starting comparisons after 600 ms. It shows up to three similarly sized
+templates with grayscale correlation of at least 0.95 and at least 60% overlap
+with the candidate. These are visual clues, not proof of identity. Skipped
+files or exhausted budgets can leave the check partial.
+
 ## Live named actions
 
 A bound element matches its target on a fresh screenshot before sending input,
