@@ -1,0 +1,56 @@
+--- a/coverage.json
++++ b/coverage.json
+@@ -11,3 +11,3 @@
+         {"file":"tests/inventory.spec.ts","line":21,"note":"Reads the visible Warehouse Inventory title."},
+-        {"file":"AUTHORING-REPORT.md","line":7,"note":"Live reference and reviewed visual authoring evidence."}
++        {"file":"AUTHORING-REPORT.md","line":7,"note":"Reviewed visual targets and measured authoring boxes."}
+       ]
+@@ -20,4 +20,5 @@
+         {"file":"tests/inventory.spec.ts","line":26,"note":"Scopes result OCR below the SKU header."},
++        {"file":"tests/inventory.spec.ts","line":27,"note":"Checks LT240 and Label Tape in the scoped results before selection on lines 27-28."},
+         {"file":"tests/inventory.spec.ts","line":38,"note":"Asserts result and detail LT240 occurrences, with other items absent in lines 40-43."},
+-        {"file":"AUTHORING-REPORT.md","line":11,"note":"Explains the scoped result and details-pane observation."}
++        {"file":"AUTHORING-REPORT.md","line":10,"note":"Explains the scoped result and details-pane observation."}
+       ]
+--- a/screens/inventory/first-pass.json
++++ b/screens/inventory/first-pass.json
+@@ -1,3 +1,3 @@
+ {
+-  "ready": "warehouseTitle",
++  "ready": "findItem",
+   "elements": [
+@@ -9,2 +9,6 @@
+       ],
++      "variants": {
++        "navy": { "filename": "warehouse-title.png" },
++        "gold": { "filename": "warehouse-title-gold.png" }
++      },
+       "ocrSource": "live",
+--- a/screens/inventory/index.json
++++ b/screens/inventory/index.json
+@@ -2,3 +2,3 @@
+   "name": "inventory",
+-  "ready": "warehouseTitle",
++  "ready": "findItem",
+   "sections": [],
+@@ -7,3 +7,2 @@
+       "name": "warehouseTitle",
+-      "filename": "warehouse-title.png",
+       "type": "label",
+@@ -32,2 +31,10 @@
+         }
++      },
++      "variants": {
++        "navy": {
++          "filename": "warehouse-title.png"
++        },
++        "gold": {
++          "filename": "warehouse-title-gold.png"
++        }
+       }
+@@ -94,3 +101,4 @@
+     }
+-  ]
++  ],
++  "appliedAt": 1797276848385
+ }

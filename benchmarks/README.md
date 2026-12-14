@@ -299,6 +299,60 @@ The stock regression must fail on the original `24 units` assertion. Read the
 [before-and-after report](results/inventory-maintenance/README.md) for the
 recorded trial.
 
+## Inventory theme replay (#147)
+
+[See the title change, repair and stock control](results/inventory-maintenance/theme/report.md).
+This focused experiment ends at the item details. It requires the archived
+`below-final-positive` prepared task from the previous section, a built core
+tarball, Node, Docker and npm network access. The archive is local and is
+not part of a fresh clone. Set `SEED` and `LIBRARY` to their absolute paths.
+Run these commands from the repository root.
+
+```sh
+RUN=$(mktemp -d)
+REPORT=benchmarks/results/inventory-maintenance/theme
+PREP=benchmarks/inventory/prepare-theme.mjs
+REPLAY=benchmarks/inventory/replay-theme.sh
+node "$PREP" "$SEED" "$LIBRARY" "$RUN/original" baseline
+bash "$REPLAY" "$RUN/original"
+```
+
+The preparer verifies the archived inputs and submission, switches the
+fixture to `vision.screen()`, and uses the current Apply verifier with the
+original scoped contract. The verifier ignores the generated `appliedAt`
+timestamp when comparing repeated Apply results. Supply an existing
+`eng.traineddata` at `<trial>/app/eng.traineddata` before each replay to
+avoid the first OCR download.
+
+To observe the original failure, prepare a separate directory with mode
+`theme` and no submission argument. Its replay should fail at the title.
+For a fresh agent, supply a separate copy of the passing consumer and lookup
+evidence. Keep the evaluator, mutation and reference repair private.
+Tell the agent to support both appearances with the same test.
+
+To reproduce the recorded repair without another agent, prepare a new copy
+and apply the reviewed changes. This recreates the test and screen library.
+Regenerated timestamps and evidence screenshots may differ from the original
+agent submission fingerprint.
+
+```sh
+node "$PREP" "$SEED" "$LIBRARY" "$RUN/copy" baseline
+SUB="$RUN/copy/app/submission"
+patch -p1 -d "$SUB" < "$REPORT/repair.diff"
+cp "$REPORT/warehouse-title-gold.png" "$SUB/screens/inventory/templates/"
+cp "$REPORT/reference-inventory-gold.png" "$SUB/evidence/"
+for mode in baseline theme regression; do
+  node "$PREP" "$SEED" "$LIBRARY" "$RUN/$mode" "$mode" "$SUB" || exit 1
+  bash "$REPLAY" "$RUN/$mode" || exit 1
+done
+```
+
+Inspect `logs/verifier/evaluation.json` in each output. The two positive
+cases must pass three times after two Apply cycles. For regression, the
+wrapper checks `negative-control-result.json` through the common grader.
+Only three failures on the exact expected/actual stock values qualify.
+Check each coverage reference against its source line before accepting it.
+
 ## Warehouse Inventory recording (#148)
 
 The playground desktop has a separate Inventory launcher. Search for LT240,

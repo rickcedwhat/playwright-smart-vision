@@ -1,0 +1,80 @@
+{
+  "libraryCommit": "e3596174120399751f3feea49378ab1ace2eb163",
+  "coreTarballSha256": "4995a57494455e29c1540effcc9d774a2e87c48d629e9857f7eab9a692d24bfc",
+  "seedSubmissionSha256": "3ac34b5d8e89045d38c61b80082faf0708013d90dd9f2e764fea9308631daaad",
+  "maintainedSubmissionSha256": "acb8f27153c984877cac6d0d043f3f75cb8bceb145e7c2a10aef23366bb140e7",
+  "testSha256": "8c0897d8efaa364e868c42c94dd4f6f966f0b5e13733170e41991d1014720d8d",
+  "coverageReferences": [
+    "tests/inventory.spec.ts:17",
+    "tests/inventory.spec.ts:21",
+    "AUTHORING-REPORT.md:7",
+    "tests/inventory.spec.ts:25",
+    "tests/inventory.spec.ts:26",
+    "tests/inventory.spec.ts:27",
+    "tests/inventory.spec.ts:38",
+    "AUTHORING-REPORT.md:10",
+    "tests/inventory.spec.ts:31",
+    "tests/inventory.spec.ts:34",
+    "evidence/diagnostic-units.txt:9"
+  ],
+  "cases": {
+    "original": {
+      "appSha256": "bf40d8f4360ebeef5228a91e1ddc93e993cb246f4c489be86e614f7c862f3651",
+      "validatedAndReapplied": [
+        "desktop",
+        "inventory",
+        "item-details"
+      ],
+      "testStatuses": [
+        "passed",
+        "passed",
+        "passed"
+      ]
+    },
+    "baseline": {
+      "appSha256": "bf40d8f4360ebeef5228a91e1ddc93e993cb246f4c489be86e614f7c862f3651",
+      "validatedAndReapplied": [
+        "desktop",
+        "inventory",
+        "item-details"
+      ],
+      "testStatuses": [
+        "passed",
+        "passed",
+        "passed"
+      ]
+    },
+    "theme": {
+      "appSha256": "09bdc6be64869c9dc55a2ff3c87749d523fc2f355836275d0680aa64af92e7e1",
+      "validatedAndReapplied": [
+        "desktop",
+        "inventory",
+        "item-details"
+      ],
+      "testStatuses": [
+        "passed",
+        "passed",
+        "passed"
+      ]
+    },
+    "regression": {
+      "appSha256": "13eeec1536099ad22ec1b09cbbd950e607632b66b0933784e598b0f0f59b5387",
+      "validatedAndReapplied": [
+        "desktop",
+        "inventory",
+        "item-details"
+      ],
+      "testStatuses": [
+        "failed",
+        "failed",
+        "failed"
+      ],
+      "rejectedAsExpected": [
+        "rejected-as-expected",
+        "rejected-as-expected",
+        "rejected-as-expected"
+      ],
+      "message": "Error: Element \"units\" does not have value \"24 units\". Actual: \"0 units\""
+    }
+  }
+}
