@@ -16,7 +16,8 @@ const name = 'warehouseTitle';
 
 test('variant-only readiness and visibility use the current Inventory title', async ({ page }, info) => {
   await ensureCvReady();
-  const extractor = new FieldExtractor(new OCRUtil());
+  const ocr = new OCRUtil();
+  const extractor = new FieldExtractor(ocr);
   const show = async (template: string) => {
     const data = readFileSync(template).toString('base64');
     await page.setContent(`<img src="data:image/png;base64,${data}" style="position:absolute;left:87px;top:72px">`);
@@ -61,12 +62,14 @@ test('variant-only readiness and visibility use the current Inventory title', as
     await expect(bind({ any: [name] }).waitFor({ timeout: 500 })).rejects.toThrow(/warehouseTitle.*gold.*missing.png/);
   } finally {
     extractor.cleanup();
+    await ocr.terminate();
   }
 });
 
 test('a matching label cannot make an oversized variant visible', async ({ page }, info) => {
   await ensureCvReady();
-  const extractor = new FieldExtractor(new OCRUtil());
+  const ocr = new OCRUtil();
+  const extractor = new FieldExtractor(ocr);
   try {
     const data = readFileSync(navy.template).toString('base64');
     await page.setViewportSize({ width: 240, height: 80 });
@@ -80,5 +83,6 @@ test('a matching label cannot make an oversized variant visible', async ({ page 
     expect(located.variant).toBeUndefined();
   } finally {
     extractor.cleanup();
+    await ocr.terminate();
   }
 });

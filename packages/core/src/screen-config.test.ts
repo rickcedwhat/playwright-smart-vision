@@ -19,7 +19,7 @@ test('defineScreen preserves manager live-source parts unless explicitly overrid
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
 
-test.each(['', '../other.png', 'data.txt'])('rejects invalid stored variant path %j', filename => {
+test.each(['', '../other.png', 'data.txt', 'D:private.png', 'c:/private.png'])('rejects invalid stored variant path %j', filename => {
   const variants = { gold: { filename } };
   expect(() => storageElementConfig('/screens', { name: 'title', variants })).toThrow(/title.*gold.*filename/);
 });

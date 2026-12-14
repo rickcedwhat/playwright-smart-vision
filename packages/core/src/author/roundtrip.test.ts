@@ -108,6 +108,25 @@ describe('safe authoring round trips', () => {
     applyScreen('form', pass());const before = snapshot();const invalid = pass();change(invalid);
     expect(validateScreenAuthoring('form', invalid).valid).toBe(false);expect(() => applyScreen('form', invalid)).toThrow();expect(snapshot()).toEqual(before);
   });
+  it.each(['element', 'section', 'inherited'])('rejects a blank %s variant name before committing', source => {
+    const input = pass();
+    applyScreen('form', input);
+    const variants = { '   ': { filename: 'save.png' } };
+    if (source === 'section') {
+      input.sections = [{ name: 'controls', boxIds: [1], variants }];
+      input.elements[0]!.section = 'controls';
+      input.ready = 'controls';
+    } else if (source === 'inherited') {
+      const index = read();
+      index.elements[0].variants = variants;
+      fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+    } else {
+      input.elements[0]!.variants = variants;
+    }
+    const before = snapshot();
+    expect(() => applyScreen('form', input)).toThrow(/invalid variant/);
+    expect(snapshot()).toEqual(before);
+  });
   it('requires review on structural changes but allows whole-window translation', () => {
     const input = pass();input.elements[0]!.variants = { disabled: { filename: 'save.png' } };applyScreen('form', input);
     const boxes = read('boxes.json');boxes.boxes[0].x += 5;fs.writeFileSync(path.join(dir, 'boxes.json'), JSON.stringify(boxes));

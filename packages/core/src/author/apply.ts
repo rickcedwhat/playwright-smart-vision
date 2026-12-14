@@ -326,7 +326,7 @@ function validateRelativeRect(rect: AuthoringRect, anchor: AuthoringRect, width:
 function validateVariantMap(variants: AuthoringVariants, label: string): void {
   if (!variants || typeof variants !== 'object' || Array.isArray(variants)) throw new Error(`${label}.variants must be a map of names to { filename }.`);
   for (const [name, value] of Object.entries(variants)) {
-    if (!name || !value || typeof value !== 'object' || typeof value.filename !== 'string') throw new Error(`${label}: invalid variant ${JSON.stringify(name)}.`);
+    if (!name.trim() || !value || typeof value !== 'object' || typeof value.filename !== 'string') throw new Error(`${label}: invalid variant ${JSON.stringify(name)}.`);
     safeTemplatePath('/templates', value.filename);
   }
 }
