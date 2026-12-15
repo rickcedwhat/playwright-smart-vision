@@ -1,3 +1,4 @@
+import type { OcrStrategy } from './utils/ocr.js';
 import { expect, test, vi } from 'vitest';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
 import { ValueReadConfigurationError } from './types.js';
@@ -82,7 +83,7 @@ test('shutdown drains a pending language switch without starting a replacement w
   const { createWorker } = await import('tesseract.js');
   const { cleanupOCR, getOCRUtil, getOcrStrategy, setOcrStrategy } = await import('./utils/ocr.js');
   const terminate = vi.fn();
-  vi.mocked(createWorker).mockImplementation(async () => ({ terminate }) as any);
+  vi.mocked(createWorker).mockClear().mockImplementation(async () => ({ terminate }) as any);
   await getOCRUtil();
   setOcrStrategy({ language: 'fra' });
   await cleanupOCR({ resetStrategy: true });
@@ -90,3 +91,34 @@ test('shutdown drains a pending language switch without starting a replacement w
   expect(vi.mocked(createWorker).mock.calls.map(([language]) => language)).toEqual(['eng', 'fra']);
   expect(terminate).toHaveBeenCalledTimes(2);
 });
+
+test('init binds readers using the effective language after merging OCR options', async () => {
+  const { init, release } = await import('./screen.js');
+  const { createWorker } = await import('tesseract.js');
+  vi.mocked(createWorker).mockResolvedValue({ terminate: vi.fn() } as unknown as import('tesseract.js').Worker);
+  const { FieldExtractor } = await import('./field-extractor.js');
+  const page = { context: () => ({ grantPermissions: vi.fn() }) } as unknown as import('@playwright/test').Page;
+  const reader = { ...provider(() => ({ read: () => '' })), languages: ['eng', 'fra'] };
+  const setup = (ocr: OcrStrategy) => init({ page, strategies: { ocr } });
+  const languages = () => vi.mocked(FieldExtractor).mock.calls.map(([, , , language]) => language);
+  try {
+    await setup({ language: 'fra', reader });
+    await setup({});
+    expect(languages()).toEqual(['fra']);
+    // JavaScript callers can explicitly clear a previously configured language.
+    const reset: OcrStrategy = {};
+    Reflect.set(reset, 'language', undefined);
+    await setup(reset);
+    expect(languages()).toEqual(['fra', 'eng']);
+    await setup({ language: 'eng' });
+    expect(vi.mocked(FieldExtractor).mock.calls[1]?.[2]).toBe(reader);
+    expect(languages()).toEqual(['fra', 'eng']);
+  } finally {
+    await release();
+  }
+});
+
+vi.mock('./field-extractor.js', () => ({
+  FieldExtractor: vi.fn(() => ({ dispose: vi.fn() })),
+}));
+vi.mock('./utils/vision.js', () => ({ ensureCvReady: vi.fn() }));

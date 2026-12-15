@@ -134,10 +134,20 @@ function defaultShotDir(): string {
  *   const customerInfo = screen('customer-info');
  */
 export async function init(options: InitOptions): Promise<void> {
-  const ocr = options.strategies?.ocr;
-  const reader = ocr && 'reader' in ocr ? ocr.reader : getOcrStrategy()?.reader;
+  const existing = getOcrStrategy();
+  const next = options.strategies?.ocr;
+  const merged = existing && next
+    ? {
+        ...existing,
+        ...next,
+        ...(next.charsets && existing.charsets
+          ? { charsets: { ...existing.charsets, ...next.charsets } }
+          : {}),
+      }
+    : next ?? existing;
   // A screen bound before a later init() still owns its original reader.
-  const language = ocr?.language ?? getOcrStrategy()?.language ?? 'eng';
+  const reader = merged?.reader;
+  const language = merged?.language ?? 'eng';
   const extractors = initState?.extractors ?? [];
   const previous = extractors.find(entry => entry.reader === reader && entry.language === language);
   const extractor = previous?.extractor ?? await createOcrExtractor(reader, language);
@@ -158,18 +168,7 @@ export async function init(options: InitOptions): Promise<void> {
   if (options.strategies?.actions) {
     setPageActionStrategies(options.page, options.strategies.actions);
   }
-  if (options.strategies?.ocr !== undefined) {
-    const existing = getOcrStrategy();
-    const next = options.strategies.ocr;
-    const merged = existing
-      ? {
-          ...existing,
-          ...next,
-          ...(next.charsets && existing.charsets
-            ? { charsets: { ...existing.charsets, ...next.charsets } }
-            : {}),
-        }
-      : next;
+  if (next !== undefined) {
     setOcrStrategy(merged);
     await getOCRUtil();
   }
