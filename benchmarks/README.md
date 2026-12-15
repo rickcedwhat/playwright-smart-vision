@@ -597,6 +597,11 @@ validation on saved Inventory screenshots. Both should read 24 units on the
 original and 0 on the changed screen. The test also requires the original
 assertion to reject the changed screen with the raw observation.
 
+The same run exercises the optional word locator on the canvas demo. It
+clicks Inventory, saves a landmark from the detected Item details heading,
+clicks the LT240 row and checks for 24 units. The dropdown fixture must
+report all six Email labels and reject a strict lookup.
+
 From a workspace with dependencies and Playwright Chromium installed, run:
 
 ```sh
@@ -609,3 +614,20 @@ PSV_RAPID_PYTHON="$envdir/venv/bin/python" bash benchmarks/ocr/reader/run.sh
 The script prints its temporary consumer directory, builds and installs the
 package there, typechecks the example and runs Chromium. Python dependencies
 and model downloads are specific to this opt-in example.
+
+### Replaying locator memory use
+
+Run each mode in a fresh process from the repo root using the environment above.
+
+```sh
+for mode in default capped; do
+  "$envdir/venv/bin/python" -B benchmarks/ocr/reader/memory.py "$mode"
+done
+```
+
+Each line reports file, call count, target, observed match counts, median
+milliseconds and peak process RSS in MiB so far. The two runs use the same
+43 inputs. The example caps the detector's long side at 1200 pixels to avoid
+enlarging small crops. Validate precision on your own screens, especially
+when downscaling dense or high-DPI text. This comparison checks selected
+word counts, not every transcription or bounding box.

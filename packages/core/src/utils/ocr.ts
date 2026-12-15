@@ -67,6 +67,8 @@ export interface Charset {
 
 /** Global OCR strategy set by init(). */
 export interface OcrStrategy {
+  /** Optional word locator for live screen text queries. */
+  locator?: import('../ocr-locator.js').OcrLocator;
   /** Optional field reader for init(). Page and table lookup still use Tesseract. */
   reader?: import('../ocr-reader.js').OcrReader;
   /**

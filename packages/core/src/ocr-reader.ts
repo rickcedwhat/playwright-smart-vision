@@ -1,3 +1,4 @@
+import { withOcrTimeout } from './ocr-timeout.js';
 import { ValueReadConfigurationError } from './types.js';
 
 /** One isolated field image. The expected assertion value is never supplied. */
@@ -42,25 +43,13 @@ export class ReaderScope {
   }
 
   private async bounded<T>(operation: string, run: (signal: AbortSignal) => T | Promise<T>): Promise<T> {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await Promise.race([
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(`timed out after ${this.timeout}ms`));
-            controller.abort();
-          }, this.timeout);
-        }),
-        run(controller.signal),
-      ]);
+      return await withOcrTimeout(this.timeout, run);
     } catch (cause) {
       throw new ValueReadConfigurationError(
         `OCR reader "${this.reader.name}" ${operation}: ${String(cause)}`,
         { cause },
       );
-    } finally {
-      clearTimeout(timer);
     }
   }
 

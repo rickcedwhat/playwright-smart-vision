@@ -7,6 +7,8 @@ pnpm --dir packages/core build
 (cd packages/core && npm pack --pack-destination "$dir" --silent)
 cp benchmarks/ocr/reader/{rapid.ts,rapid.py,proof.spec.ts} eng.traineddata "$dir/"
 mkdir "$dir/images"
+cp packages/demo-app/index.html "$dir/"
+cp packages/demo-app/review/dropdowns-menu.png "$dir/images/"
 cp benchmarks/results/inventory-maintenance/theme/{stock-24,stock-0,warehouse-title-gold}.png "$dir/images/"
 version=$(node -p "require('./packages/core/node_modules/@playwright/test/package.json').version")
 cd "$dir"

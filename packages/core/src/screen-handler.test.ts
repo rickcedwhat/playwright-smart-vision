@@ -227,3 +227,22 @@ describe('noWaitAfter option', () => {
     expect(page.screenshot).toHaveBeenCalled();
   });
 });
+
+it('forwards the active locator to a handler screen', async () => {
+  const { LocatorScope } = await import('./ocr-locator.js');
+  const locator = new LocatorScope({
+    name: 'local', languages: ['eng'], granularity: 'word',
+    create: () => ({ locate: () => [] }),
+  }, 'eng');
+  const fromShot = vi.spyOn(ScreenResult, 'fromShot');
+  clearScreenHandlers();
+  const remove = addScreenHandler('license-warning', async () => {}, { noWaitAfter: true });
+  try {
+    await runHandlers('/tmp/shot.png', { ...makeHost(), locator }, makePage());
+    expect(fromShot.mock.calls[0]?.[2].locator).toBe(locator);
+  } finally {
+    remove();
+    fromShot.mockRestore();
+    await locator.dispose();
+  }
+});

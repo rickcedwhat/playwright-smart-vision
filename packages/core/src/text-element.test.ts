@@ -215,3 +215,12 @@ describe('distinct OCR occurrences', () => {
     expect(findAllMatches(words, /A B|B C/, { distinct: true })).toHaveLength(2);
   });
 });
+
+it('keeps the assertion error when a short refresh budget runs out', async () => {
+  const refresh = vi.fn(async () => [match('Save')]);
+  const target = new TextElement(match('Save'), 'Save', {} as import('@playwright/test').Page,
+    'shots', 'sample', undefined, undefined, refresh);
+  await expect(target.toHaveText('Cancel', { timeout: 40 })).rejects.toThrow('Expected text');
+  await expect(target.toBeHidden({ timeout: 40 })).rejects.toThrow('not hidden');
+  expect(refresh).toHaveBeenCalledTimes(2);
+});

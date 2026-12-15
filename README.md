@@ -440,8 +440,55 @@ and call `await release()` when finished. Pass `reader: rapid` directly to
   Set `timeoutMs` to change the 5-second limit per read or disposal. Honor
   cancellation and keep CPU work off the JS event loop. The timer cannot
   interrupt blocking synchronous work.
-- Text locations (`getByText`, tables and Detect) still use the built-in engine.
+- Selecting a field reader alone leaves all text locations on the built-in engine.
   Clipboard reads and visual checkbox checks keep their existing behavior.
+
+### Optional OCR text locator
+
+A field reader recognizes a known crop. A locator finds words across a full
+screenshot. Choose either or both independently. The default is Tesseract.
+
+```ts
+import { createFixture } from '@rickcedwhat/playwright-smart-vision';
+import { rapidLocator } from './rapid.js'; // your adapter
+
+const test = createFixture();
+test.use({ ocrLocator: rapidLocator, storageRoot: './screens' });
+
+test('open Label Tape', async ({ vision }) => {
+  // After opening Inventory
+  const inventory = vision.screen('inventory');
+  const rows = inventory.below('skuHeader').leftOf('detailsHeading');
+  await (await rows.getByText('LT240', { strict: true })).click();
+  await inventory.toContainText('24 units');
+});
+```
+
+With standalone `init`, use `strategies: { ocr: { locator: rapidLocator } }`
+and call `release()` afterwards. Select the locator again when switching pages
+with `init`. This changes live screen and landmark-scoped
+`getByText`, `getAllByText`, `toContainText` and their follow-up actions.
+Tables, Detect and saved field reads keep their own paths.
+
+- An `OcrLocator` declares `name`, `languages`, `granularity: 'word'` and a
+  synchronous `create()`. The lazy session implements
+  `locate({ image, language, signal })` and optional `dispose()`. Only use
+  trusted adapters. Even scoped lookups send the **whole screenshot PNG**.
+- Return a `WordBox[]` in reading order, one word per box, with original
+  screenshot-pixel bounds and recognition confidence from 0 to 100.
+  Undo any model scaling in the adapter. PSV handles device scale on click.
+  Line-only detections and object scores cannot substitute for word data.
+  PSV averages word scores for phrases. Scores vary by engine.
+- A landmark requires the entire word box to fit. Different amounts of
+  padding can change which words qualify. Strict lookup checks detected
+  matches again before clicking. It cannot count words that OCR missed.
+  Non-strict custom locator assertions and clicks follow the match covering
+  the original center. Repeat the lookup if the control moves.
+- Return `[]` for no words. Unsupported languages, invalid boxes and provider
+  errors fail explicitly. There is no automatic fallback. A failed or timed-out
+  active session closes. Queue time counts toward the lookup budget.
+  `timeoutMs` defaults to 5 seconds per call or disposal. Cancellation is
+  cooperative, so keep blocking work off the JS event loop.
 
 ### Custom Strategies
 
