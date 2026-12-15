@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
+import { observationsFor } from '../src/author/observations.js';
+import { recommendationsFor } from '../src/lookup-recommendations.js';
 import { observeFrame } from '../src/author/detect.js';
 import { compareAppearance } from '../src/appearance-evidence.js';
 import { configure, loadScreen, resetGlobalConfig } from '../src/configure.js';
@@ -25,6 +27,31 @@ test('text needs a unique reading and independent layout evidence', () => {
   expect(check([]).status).toBe('missing');
   expect(check([{ ...title, detected: 'Warehouse west' }]).status).toBe('missing');
   expect(compareAppearance(reference, ['24 units'], [{ ...title, detected: '0 units' }], [anchor]).status).toBe('missing');
+});
+
+test('a repeated title outside Detect prevents a template edit even with a matching landmark', () => {
+  const text = 'Warehouse Inventory';
+  const bounds = { x: 100, y: 50, width: 235, height: 30 };
+  const frame = { width: 1200, height: 800, boxes: [], clusters: [], boxValues: new Map(),
+    labels: [{ ...bounds, text, id: 1, confidence: 95 }] };
+  const anchor = { ...bounds, y: 150 };
+  const landmarks = [{ name: 'sku', confidence: .97, reference: anchor, bounds: anchor }];
+  const words = (y: number) => [
+    { text: 'Inventory', x: 215, y, width: 110, height: 24, confidence: 96 },
+    { text: 'Warehouse', x: 100, y: y + 1, width: 110, height: 24, confidence: 96 },
+  ];
+  const check = (fullFrame: ReturnType<typeof words>) =>
+    compareAppearance(bounds, [text], observationsFor(frame, fullFrame), landmarks);
+  const duplicate = check(words(540));
+  expect(duplicate.status).toBe('ambiguous');
+  expect(duplicate.observations.map(o => o.bounds)).toEqual([bounds, { x: 100, y: 540, width: 225, height: 25 }]);
+  expect(recommendationsFor('title', [], duplicate)).toMatchObject([{ action: 'disambiguate' }]);
+  expect(check(words(50)).status).toBe('possible appearance');
+  expect(check([...words(50), ...words(540)]).observations).toHaveLength(2);
+  const unrelated = { text: 'Other', x: 0, y: 534, width: 55, height: 24, confidence: 94 };
+  expect(check([unrelated, ...words(540)]).status).toBe('ambiguous');
+  expect(check([{ ...words(540)[0]!, x: 960 }, words(540)[1]!]).status).toBe('possible appearance');
+  expect(check([words(540)[0]!, words(640)[1]!]).status).toBe('possible appearance');
 });
 
 test('diagnostics skip uncached languages and stop between OCR passes', async () => {

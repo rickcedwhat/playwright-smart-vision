@@ -4,7 +4,8 @@ import type { PNG } from 'pngjs';
 import type { StorageElement } from './configure.js';
 import type { Rect } from './types.js';
 import { observeFrame } from './author/detect.js';
-import { containedRatio } from './author/geometry.js';
+import { containedRatio, unionRects } from './author/geometry.js';
+import type { OcrWord } from './author/labels.js';
 import type { Observation } from './author/observations.js';
 import { probeImage } from './author/probe.js';
 import { readScreenIndex, readTarget, resolveScreenDirectory } from './author/screen-evidence.js';
@@ -18,9 +19,49 @@ type Landmark = { name: string; confidence: number; bounds: Rect; reference: Rec
 const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
 function rect({ x, y, width, height }: Rect): Rect { return { x, y, width, height }; }
 
-export function compareAppearance(reference: Rect, texts: string[], observations: Observation[], landmarks: Landmark[]) {
+// Align each phrase to its first word. An unrelated word on another baseline
+// should neither split the phrase nor join distant columns into one reading.
+function phraseAt(sorted: OcrWord[], start: number, phrase: string[]): OcrWord[] | undefined {
+  const first = sorted[start]!;
+  if (normalize(first.text) !== phrase[0]) return;
+  const words = [first];
+  const center = first.y + first.height / 2;
+  for (let i = start + 1; i < sorted.length; i++) {
+    const next = sorted[i]!;
+    const prev = words.at(-1)!;
+    if (next.x - (prev.x + prev.width) > Math.max(16, prev.height)) break;
+    if (Math.abs(next.y + next.height / 2 - center) > 6) continue;
+    if (normalize(next.text) !== phrase[words.length]) break;
+    words.push(next);
+    if (words.length === phrase.length) return words;
+  }
+}
+
+// Full-frame words outside Detect regions are separate observations. Reassemble
+// exact phrases for ambiguity checks without changing public word or crop IDs.
+function matchingRegions(texts: string[], observations: Observation[]) {
   const matches = observations.filter(o => [o.detected, o.words.map(w => w.text).join(' ')]
     .some(value => value && texts.includes(normalize(value))));
+  const phrases = texts.filter(text => text.includes(' ')).map(text => text.split(' '));
+  if (!phrases.length) return matches;
+
+  const fullFrame = observations.flatMap(o => o.words).sort((a, b) => a.x - b.x);
+  for (const phrase of phrases) {
+    for (let i = 0; i <= fullFrame.length - phrase.length; i++) {
+      const words = phraseAt(fullFrame, i, phrase);
+      if (!words) continue;
+      const bounds = unionRects(words);
+      // Don't count the same occurrence twice or upgrade an uncertain read.
+      if (matches.some(m => containedRatio(bounds, m.bounds) >= .9)) continue;
+      // Split words can veto an edit but cannot establish identity on their own.
+      matches.push({ id: 'phrase' + (matches.length + 1), bounds, words, status: 'uncertain' });
+    }
+  }
+  return matches;
+}
+
+export function compareAppearance(reference: Rect, texts: string[], observations: Observation[], landmarks: Landmark[]) {
+  const matches = matchingRegions(texts, observations);
   const evidence = { texts, observations: matches, landmarks };
   const [match] = matches;
   if (!match || matches.length !== 1 || match.status !== 'read') {
