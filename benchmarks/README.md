@@ -588,3 +588,24 @@ the network. Keep the machine idle and use the same settings for comparisons.
   second full-screen pass, preserving every nonempty Detect read. Role
   checks use the centers of Mirage objects in marked text regions. They
   are a diagnostic for misleading hints, not a complete UI detection metric.
+
+## Optional Inventory field reader replay
+
+The [RapidOCR adapter](ocr/reader/rapid.ts) runs a local Python recognizer.
+The [consumer test](ocr/reader/proof.spec.ts) compares Playwright and offline
+validation on saved Inventory screenshots. Both should read 24 units on the
+original and 0 on the changed screen. The test also requires the original
+assertion to reject the changed screen with the raw observation.
+
+From a workspace with dependencies and Playwright Chromium installed, run:
+
+```sh
+envdir=$(mktemp -d)
+uv venv --python 3.12 "$envdir/venv"
+uv pip install --python "$envdir/venv/bin/python" rapidocr==3.10.1 onnxruntime==1.32.0 pillow==13.0.0
+PSV_RAPID_PYTHON="$envdir/venv/bin/python" bash benchmarks/ocr/reader/run.sh
+```
+
+The script prints its temporary consumer directory, builds and installs the
+package there, typechecks the example and runs Chromium. Python dependencies
+and model downloads are specific to this opt-in example.

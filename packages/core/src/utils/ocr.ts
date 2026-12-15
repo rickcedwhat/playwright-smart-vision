@@ -67,6 +67,8 @@ export interface Charset {
 
 /** Global OCR strategy set by init(). */
 export interface OcrStrategy {
+  /** Optional field reader for init(). Page and table lookup still use Tesseract. */
+  reader?: import('../ocr-reader.js').OcrReader;
   /**
    * Tesseract language pack to use for recognition. Default: 'eng'.
    * Use 'fra', 'deu', 'spa', etc. for apps with language-specific text patterns.
@@ -472,10 +474,12 @@ export async function getOCRUtil(language?: string): Promise<OCRUtil> {
 /**
  * Clean up the shared OCR utility
  */
-export async function cleanupOCR(): Promise<void> {
+export async function cleanupOCR(options: { resetStrategy?: boolean } = {}): Promise<void> {
+  // Reset without requesting another language worker during shutdown.
+  if (options.resetStrategy) globalOcrStrategy = undefined;
+  const pending = pendingLanguageChange;
+  const util = sharedOCRUtil;
   pendingLanguageChange = null;
-  if (sharedOCRUtil) {
-    await sharedOCRUtil.terminate();
-    sharedOCRUtil = null;
-  }
+  sharedOCRUtil = null;
+  try { await pending; } finally { await util?.terminate(); }
 }

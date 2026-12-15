@@ -404,6 +404,45 @@ Set `OCR_DEBUG=1` to see detailed OCR output in console.
 
 ## Advanced Features
 
+### Optional OCR field reader
+
+Tesseract is the default. To use a different recognizer for saved fields and
+their parts, pass an `OcrReader` from your project. Tests keep the same assertions.
+
+```ts
+import { createFixture } from '@rickcedwhat/playwright-smart-vision';
+import { rapid } from './rapid.js'; // your adapter
+
+const test = createFixture();
+test.use({ ocrReader: rapid, storageRoot: './screens' });
+
+test('stock', async ({ vision }) => {
+  // After opening Inventory
+  await vision.screen('inventory').element('units').toHaveValue('24 units');
+});
+```
+
+For standalone use, pass `strategies: { ocr: { reader: rapid } }` to `init`
+and call `await release()` when finished. Pass `reader: rapid` directly to
+`validateRead` for offline authoring. Fixture options are local to each test.
+
+- Supply a name, supported languages (default request is `eng`) and a synchronous
+  `create()` returning a session with `read({ image, language, charset, signal })`
+  and optional `dispose()`. Sessions start on demand and are disposed at test
+  teardown, release, or the end of each validation.
+- PSV checks for blank ink and supplies a grayscale PNG of the live region or
+  isolated changes. Return the raw string. PSV handles normalization, option
+  selection and assertion swaps. Only use trusted readers because they receive
+  field pixels and raw text can appear in failure output.
+- Explicit allowlists require `supportsCharset: true` and must be honored.
+  Tesseract's automatic character hints stay internal. Unsupported constraints,
+  errors and timeouts fail the read and close the session. No fallback runs.
+  Set `timeoutMs` to change the 5-second limit per read or disposal. Honor
+  cancellation and keep CPU work off the JS event loop. The timer cannot
+  interrupt blocking synchronous work.
+- Text locations (`getByText`, tables and Detect) still use the built-in engine.
+  Clipboard reads and visual checkbox checks keep their existing behavior.
+
 ### Custom Strategies
 
 Configure action recipes through the normal Playwright fixture:

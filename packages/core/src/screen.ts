@@ -5,6 +5,7 @@ import { test as base, type Page, type TestType, type PlaywrightTestArgs, type P
 import type { ScreenConfig } from './screen-config.js';
 import { loadScreen, clearConfigUnhoverPoint, configure } from './configure.js';
 import { clearScreenHandlers } from './screen-handler.js';
+import type { OcrReader } from './ocr-reader.js';
 import { FieldExtractor } from './field-extractor.js';
 import { ScreenResult } from './screen-result.js';
 import { cleanupOCR, getOCRUtil, setOcrStrategy, getOcrStrategy, type Charset, type FieldRead } from './utils/ocr.js';
@@ -60,9 +61,9 @@ export async function ensureOcrRuntime(): Promise<void> {
 }
 
 /** New extractor for a Playwright fixture scope. */
-export async function createOcrExtractor(): Promise<FieldExtractor> {
+export async function createOcrExtractor(reader?: OcrReader, language?: string): Promise<FieldExtractor> {
   await ensureOcrRuntime();
-  return new FieldExtractor(await getOCRUtil(), !!process.env.OCR_DEBUG);
+  return new FieldExtractor(await getOCRUtil(), !!process.env.OCR_DEBUG, reader, language);
 }
 
 export function bindOcrScreen(
@@ -112,6 +113,7 @@ interface InitOptions {
 interface InitState {
   config: InitOptions;
   extractor: FieldExtractor;
+  extractors: Array<{ reader: OcrReader | undefined; language: string; extractor: FieldExtractor }>;
   shotDir: string;
 }
 
@@ -132,14 +134,28 @@ function defaultShotDir(): string {
  *   const customerInfo = screen('customer-info');
  */
 export async function init(options: InitOptions): Promise<void> {
-  await ensureOcrRuntime();
-
-  if (!initState) {
-    const extractor = new FieldExtractor(await getOCRUtil(), !!process.env.OCR_DEBUG);
-    initState = { config: options, extractor, shotDir: defaultShotDir() };
-  } else {
-    initState.config = { ...initState.config, ...options };
-  }
+  const existing = getOcrStrategy();
+  const next = options.strategies?.ocr;
+  const merged = existing && next
+    ? {
+        ...existing,
+        ...next,
+        ...(next.charsets && existing.charsets
+          ? { charsets: { ...existing.charsets, ...next.charsets } }
+          : {}),
+      }
+    : next ?? existing;
+  // A screen bound before a later init() still owns its original reader.
+  const reader = merged?.reader;
+  const language = merged?.language ?? 'eng';
+  const extractors = initState?.extractors ?? [];
+  const previous = extractors.find(entry => entry.reader === reader && entry.language === language);
+  const extractor = previous?.extractor ?? await createOcrExtractor(reader, language);
+  if (!previous) extractors.push({ reader, language, extractor });
+  initState = {
+    config: { ...initState?.config, ...options },
+    extractor, extractors, shotDir: initState?.shotDir ?? defaultShotDir(),
+  };
 
   if (options.unhoverPoint !== undefined) {
     setUnhoverPoint(options.unhoverPoint);
@@ -152,19 +168,9 @@ export async function init(options: InitOptions): Promise<void> {
   if (options.strategies?.actions) {
     setPageActionStrategies(options.page, options.strategies.actions);
   }
-  if (options.strategies?.ocr !== undefined) {
-    const existing = getOcrStrategy();
-    const next = options.strategies.ocr;
-    const merged = existing
-      ? {
-          ...existing,
-          ...next,
-          ...(next.charsets && existing.charsets
-            ? { charsets: { ...existing.charsets, ...next.charsets } }
-            : {}),
-        }
-      : next;
+  if (next !== undefined) {
     setOcrStrategy(merged);
+    await getOCRUtil();
   }
 
   try {
@@ -233,7 +239,7 @@ export function screen(
 
 /** Release shared OCR/CV resources. Optional — registered automatically by init(). */
 export async function release(): Promise<void> {
-  initState?.extractor.cleanup();
+  const extractors = initState?.extractors ?? [];
   initState = null;
   setUnhoverPoint(undefined);
   clearConfigUnhoverPoint();
@@ -243,8 +249,9 @@ export async function release(): Promise<void> {
   setFillStrategy(undefined);
   setHoverStrategy(undefined);
   setDblClickStrategy(undefined);
-  setOcrStrategy(undefined);
-  await cleanupOCR();
+  const results = await Promise.allSettled(extractors.map(({ extractor }) => extractor.dispose()));
+  await cleanupOCR({ resetStrategy: true });
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 
 /** @deprecated Use release() */
@@ -263,6 +270,7 @@ export interface ScreenFixtures {
   /** Per-test action recipes, applied without changing process-global strategies. */
   actionStrategies: ActionStrategies;
   ocrOverlay: boolean;
+  ocrReader?: OcrReader;
   /** Directory containing `{name}/index.json` + templates. Required for `vision.screen('name')`. */
   storageRoot?: string;
 }
@@ -297,14 +305,16 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
       { scope: 'worker' },
     ],
 
+    ocrReader: [undefined, { option: true }],
     ocrOverlay: [false, { option: true }],
     storageRoot: [undefined, { option: true }],
     actionStrategies: [{}, { option: true }],
 
     vision: async (
-      { page, _ocrReady, ocrOverlay, storageRoot, actionStrategies }: {
+      { page, _ocrReady, ocrOverlay, ocrReader, storageRoot, actionStrategies }: {
         page: Page;
         _ocrReady: void;
+        ocrReader?: OcrReader;
         ocrOverlay: boolean;
         storageRoot?: string;
         actionStrategies: ActionStrategies;
@@ -321,7 +331,7 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
       } catch {
         // optional
       }
-      const extractor = await createOcrExtractor();
+      const extractor = await createOcrExtractor(ocrReader);
       const shotDir = testInfo.outputPath('ocr-shots');
       fs.mkdirSync(shotDir, { recursive: true });
       const fixtureActions = { ...actionStrategies };
@@ -336,7 +346,7 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
           },
         });
       } finally {
-        extractor.cleanup();
+        await extractor.dispose();
       }
     },
   }) as unknown as TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions>;
