@@ -219,6 +219,9 @@ export interface ElementResult {
   /** Per-box OCR when the element was authored with parts. */
   parts?: ElementResult[] | undefined;
 
+  /** Original observation from a custom OCR reader before normalization. */
+  ocrRead?: { reader: string; rawText: string } | undefined;
+
   /** Crop PNG to attach on the assertion step, not on waitFor. */
   traceImage?: Buffer | undefined;
 

@@ -1,6 +1,7 @@
+import { ReaderScope, type OcrReader } from './ocr-reader.js';
 import { VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
-import { OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
+import { CHARSET_PRESETS, getOcrStrategy, normalizeOcrText, OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
 import * as fs from 'fs/promises';
 import { ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from './types.js';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
@@ -74,6 +75,7 @@ export interface FieldReadEvidence {
   bounds: Rect;
   crop: Buffer;
   ocrInput: Buffer;
+  reader?: string;
   rawText: string | null;
   normalizedText: string | null;
   value: string;
@@ -93,10 +95,20 @@ export class FieldExtractor {
   private filledColor: any | null = null;
   private debug: boolean;
 
-  constructor(ocrUtil: OCRUtil, debug = false) {
+  private reader: ReaderScope | undefined;
+
+  constructor(ocrUtil: OCRUtil, debug = false, reader?: OcrReader,
+    private readonly readerLanguage = getOcrStrategy()?.language ?? 'eng') {
+    if (reader) this.reader = new ReaderScope(reader);
     this.visionUtil = new VisionUtil();
     this.ocrUtil = ocrUtil;
     this.debug = debug;
+  }
+
+  // cleanup() runs between screenshots. The reader lives for the entire test.
+  async dispose(): Promise<void> {
+    this.cleanup();
+    await this.reader?.dispose();
   }
 
   /**
@@ -279,6 +291,7 @@ export class FieldExtractor {
       let parts: ElementResult[] | undefined;
       let traceImage: Buffer | undefined;
       let traceName: string | undefined;
+      let ocrRead: ElementResult['ocrRead'];
       if (isCheckbox) {
         if (config.ocrRect) {
           value = this.visionUtil.checkboxChecked(filledROI) ? 'checked' : 'unchecked';
@@ -310,6 +323,7 @@ export class FieldExtractor {
             ocrThreshold,
             partSource(part),
             options.onRead,
+            (part.read ?? config.read) === 'clipboard',
             part.name,
           );
           parts.push({
@@ -322,6 +336,7 @@ export class FieldExtractor {
             type: config.type,
             traceImage: read.traceImage,
             traceName: read.traceName,
+            ocrRead: read.ocrRead,
           });
         }
         value = parts.map((part) => part.value).filter((text) => text.trim()).join(' ');
@@ -339,11 +354,13 @@ export class FieldExtractor {
           ocrThreshold,
           source,
           options.onRead,
+          config.read === 'clipboard',
         );
         value = read.value;
         isEmpty = read.isEmpty;
         traceImage = read.traceImage;
         traceName = read.traceName;
+        ocrRead = read.ocrRead;
       }
 
 
@@ -360,6 +377,7 @@ export class FieldExtractor {
         parts,
         traceImage,
         traceName,
+        ocrRead,
       };
     } finally {
       filledROI?.delete();
@@ -502,8 +520,9 @@ export class FieldExtractor {
     ocrThreshold: number,
     source: OcrSource = 'changes',
     onRead?: (evidence: FieldReadEvidence) => void,
+    clipboard = false,
     part?: string,
-  ): Promise<{ value: string; isEmpty: boolean; traceImage: Buffer; traceName: string }> {
+  ): Promise<{ value: string; isEmpty: boolean; traceImage: Buffer; traceName: string; ocrRead?: ElementResult['ocrRead'] }> {
     const filledROI = this.visionUtil.extractROI(this.filledForm!, filledRect);
     const blankROI = source === 'live' ? undefined : this.visionUtil.extractROI(blankForm, blankRect);
     const ocrImage = source === 'live' ? filledROI.clone() : this.visionUtil.isolateChangedForOcr(filledROI, blankROI, ocrThreshold);
@@ -512,8 +531,14 @@ export class FieldExtractor {
       let rawText: string | null = null;
       let normalizedText: string | null = null;
       let traceImage: Buffer;
+      const reader = clipboard ? undefined : this.reader;
       if (this.visionUtil.hasEnoughInk(ocrImage, 3)) {
         const resolvedPreset = charsetPreset ?? resolveOcrCharset(name);
+        const explicit = resolvedPreset && resolvedPreset !== 'auto';
+        if (reader && explicit && !Object.hasOwn(CHARSET_PRESETS, resolvedPreset)
+          && !Object.hasOwn(getOcrStrategy()?.charsets ?? {}, resolvedPreset)) {
+          throw new ValueReadConfigurationError(`OCR reader "${reader.name}": unknown charset "${resolvedPreset}".`);
+        }
         const charset = charsetForField(name, type, resolvedPreset);
         const charsetOpt = charset !== undefined ? { charset } : {};
         const prep = this.visionUtil.ocrPrepOptions(ocrImage, charsetOpt);
@@ -523,9 +548,16 @@ export class FieldExtractor {
           // A uniform/empty crop can become all white during thresholding.
           // Do not let OCR hallucinate a letter from a blank selected value.
           if (this.visionUtil.hasEnoughInk(prepared, 3)) {
-            normalizedText = await this.ocrUtil.extractText(traceImage, onRead
-              ? { ...charsetOpt, onRawText: text => { rawText = text; } }
-              : charsetOpt);
+            if (reader) {
+              // Keep both blank-image gates. The reader handles its own scaling and thresholding.
+              traceImage = this.visionUtil.matToBuffer(ocrImage);
+              rawText = await reader.read(traceImage, this.readerLanguage, explicit ? charset : undefined);
+              normalizedText = normalizeOcrText(rawText);
+            } else {
+              normalizedText = await this.ocrUtil.extractText(traceImage, onRead
+                ? { ...charsetOpt, onRawText: text => { rawText = text; } }
+                : charsetOpt);
+            }
             value = pickFromOptions(normalizedText, source === 'live' ? undefined : options);
           }
         } finally { prepared.delete(); }
@@ -538,11 +570,13 @@ export class FieldExtractor {
           onRead({
             ...(part !== undefined && { part }),
             source, bounds: filledRect, crop: this.visionUtil.matToBuffer(crop),
+            ...(reader && { reader: reader.name }),
             ocrInput: traceImage, rawText, normalizedText, value,
           });
         } finally { crop.delete(); }
       }
-      return { value, isEmpty: !value.trim(), traceImage, traceName: `ocr-${source}:${name} → ${value || '(empty)'}` };
+      const ocrRead = reader && rawText !== null ? { reader: reader.name, rawText } : undefined;
+      return { value, isEmpty: !value.trim(), traceImage, ocrRead, traceName: `ocr-${source}:${name} → ${value || '(empty)'}` };
     } finally {
       ocrImage.delete();
       filledROI.delete();

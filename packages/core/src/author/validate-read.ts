@@ -10,6 +10,7 @@ import { readScreenIndex, resolveLibraryFile, resolveScreenDirectory } from './s
 export type { FieldReadEvidence } from '../field-extractor.js';
 
 export interface ValidateReadOptions {
+  reader?: import('../ocr-reader.js').OcrReader;
   screenshot: string;
   storageRoot: string;
   screen: string;
@@ -72,7 +73,7 @@ export async function validateRead(options: ValidateReadOptions): Promise<ReadVa
   const blank = await resolveLibraryFile(directory, 'blank.png');
   await ensureCvReady();
   const ocr = new OCRUtil(strategy?.language);
-  const extractor = new FieldExtractor(ocr);
+  const extractor = new FieldExtractor(ocr, false, options.reader);
   const reads: FieldReadEvidence[] = [];
   try {
     await extractor.loadForms(blank, options.screenshot);
@@ -104,7 +105,6 @@ export async function validateRead(options: ValidateReadOptions): Promise<ReadVa
     };
     throw error;
   } finally {
-    extractor.cleanup();
-    await ocr.terminate();
+    try { await extractor.dispose(); } finally { await ocr.terminate(); }
   }
 }

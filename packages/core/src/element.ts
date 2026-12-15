@@ -739,7 +739,13 @@ export class ScreenElement {
     return retryUntil(this.live, () => {
       this.syncResult();
       if (this.result.valueState === 'unavailable') throw new LiveValueUnavailableError(this.result.unavailableReason ?? 'Value unavailable');
-    }, check, timeout);
+    }, () => {
+      const failure = check();
+      const read = this.result.ocrRead;
+      return failure && read
+        ? failure + ` OCR reader "${read.reader}" returned ${JSON.stringify(read.rawText)}.`
+        : failure;
+    }, timeout);
   }
 
   private async copyFromField(timeout?: number): Promise<string> {
