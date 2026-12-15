@@ -390,6 +390,9 @@ function unassignedBoxes(screen) {
   for (const el of screen.firstPass?.elements ?? []) {
     const ids = el.capture === screen.capture ? el.boxIds : el.captureBoxIds?.[screen.capture];
     for (const id of ids ?? []) taken.add(id);
+    if (el.capture === screen.capture) {
+      for (const part of el.parts ?? []) if (part.boxId != null) taken.add(part.boxId);
+    }
   }
   if (!screen.capture) for (const section of screen.firstPass?.sections ?? []) {
     for (const id of section.boxIds) taken.add(id);
@@ -402,9 +405,15 @@ $('detect').after($('reviewSuggestions'));
 $('suggestCancel').onclick = () => $('suggestDialog').close();
 $('reviewSuggestions').onclick = async () => {
   if (workspaceDirty || boxWrite) return setStatus('Finish the pending edits first.', true);
+  if (!state.review || !screenStateValid || selectedFile) return;
+  if (state.refreshBeforeReview) {
+    const generation = screenLoadGeneration + 1;
+    try { await loadScreen(state.name, { capture: state.capture, keepView: true }); }
+    catch (error) { return setStatus(error.message, true); }
+    if (generation !== screenLoadGeneration || !screenStateValid || selectedFile || !state.review) return;
+  }
   const screen = state;
   const review = screen.review;
-  if (!review || !screenStateValid || selectedFile) return;
   try { await blank.decode(); }
   catch { return setStatus('Reload the screenshot to review suggestions.', true); }
   if (screen !== state || review !== state.review || selectedFile) return;

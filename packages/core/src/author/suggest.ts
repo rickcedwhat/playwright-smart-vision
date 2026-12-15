@@ -1,7 +1,7 @@
 import type { FirstPass, FirstPassElement } from './apply.js';
 import type { CaptureOptions } from './captures.js';
 import type { BoxesFile } from './detect.js';
-import { kebab, unionRects } from './geometry.js';
+import { kebab, sectionParentName, sectionTemplateStem, unionRects } from './geometry.js';
 import type { DetectedLabel } from './labels.js';
 import type { ObservationReport } from './observations.js';
 
@@ -41,10 +41,13 @@ export function suggestElements(
   const used = new Set<number>();
   const reserved = new Set<string>();
   const usedLabels = new Set<number>();
+  const absorbed = new Set<string>();
   for (const el of current.elements) {
+    if (el.section) absorbed.add(el.section);
     reserved.add(kebab(el.name));
     for (const part of el.parts ?? []) reserved.add(kebab(part.name));
     if (el.capture === capture) {
+      for (const part of el.parts ?? []) if (part.boxId != null) used.add(part.boxId);
       for (const id of el.boxIds) used.add(id);
       for (const id of el.labelIds ?? []) usedLabels.add(id);
     }
@@ -52,6 +55,9 @@ export function suggestElements(
   }
   for (const section of current.sections ?? []) {
     reserved.add(kebab(section.name));
+    reserved.add(absorbed.has(section.name)
+      ? kebab(sectionParentName(section.name))
+      : sectionTemplateStem(section.name));
     if (!capture) for (const id of section.boxIds) used.add(id);
   }
   const proposals: ElementSuggestion[] = [];

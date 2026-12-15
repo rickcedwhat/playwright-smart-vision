@@ -69,3 +69,21 @@ it('keeps report observations read-only and declines conflicting captions', () =
   report.observations[1]!.status = 'conflict';
   expect(suggestElements(report)).toEqual([]);
 });
+
+it('reserves an explicit part outside its parent boxes only on its source capture', () => {
+  const person = { name: 'person', boxIds: [10], parts: [{ name: 'surname', boxId: field.id }] };
+  const pass = { elements: [person] };
+  expect(suggestElements(form, pass)).toEqual([]);
+  expect(suggestElements(form, pass, { capture: 'other' })[0]?.element.name).toBe('lastName');
+});
+
+it('reserves the generated filename of each section according to its membership', () => {
+  const sections = [{ name: 'detailsSection', boxIds: [10] }];
+  const elements = [{ name: 'member', section: 'detailsSection', boxIds: [10] }];
+  const labeled = (text: string) => ({ ...form, labels: [{ ...caption, text }] });
+  expect(suggestElements(labeled('Details:'), { sections, elements })).toEqual([]);
+  expect(suggestElements(labeled('Details:'), { sections, elements: [] })).toHaveLength(1);
+  const header = { sections: [{ name: 'header', boxIds: [10] }], elements: [] };
+  expect(suggestElements(labeled('Section Header:'), header)).toEqual([]);
+  expect(suggestElements(form, header)).toHaveLength(1);
+});

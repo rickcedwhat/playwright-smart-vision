@@ -147,3 +147,28 @@ test('append an unclassified banner from an alternate capture to the same login 
   expect(current.elements[1].ocrSource).toBe('live');
   expect(await (await request.get('/template-manager/file/blank' + query)).body()).toEqual(blank);
 });
+
+test('review after an inspector save preserves the edit and excludes boxes owned by parts', async ({ page, request }) => {
+  const { query, screen } = await setup(request, 'review-parts', crm);
+  expect((await request.post(api + 'detect' + query)).ok()).toBe(true);
+  const { suggestions } = (await screen()).review;
+  const named = (key: string) => suggestions.find(row => row.element.name === key).element;
+  const surname = named('lastName').boxIds[0];
+  const person = { ...named('firstName'), name: 'person', parts: [{ name: 'surname', boxId: surname }] };
+  const response = await request.put(api + 'first-pass' + query, { data: { elements: [person] } });
+  expect(response.ok(), await response.text()).toBe(true);
+  await page.goto('/template-manager?screen=review-parts');
+  await page.locator('#elementList [data-element="person"]').first().click();
+  await page.locator('#popRead').selectOption('clipboard');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.locator('#status')).toContainText('Saved options for person');
+  await page.locator('#reviewSuggestions').click();
+  const dialog = page.locator('#suggestDialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Include lastName' })).toHaveCount(0);
+  await expect(dialog.locator('#extraBox option[value="' + surname + '"]')).toHaveCount(0);
+  await dialog.getByRole('checkbox', { name: 'Include address' }).check();
+  await page.locator('#suggestApply').click();
+  await expect(dialog).toBeHidden();
+  expect((await screen()).firstPass.elements).toMatchObject([{ ...person, read: 'clipboard' }, named('address')]);
+});

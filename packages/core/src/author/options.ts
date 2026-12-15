@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppliedElement, FirstPass, FirstPassElement, FirstPassPart } from './apply.js';
 import { writeScreenCatalog } from './catalog.js';
+import { sectionParentName } from './geometry.js';
 import { screenDir } from './storage.js';
 import type { Charset, OcrSource } from '../utils/ocr.js';
 
@@ -157,7 +158,7 @@ export function patchPartOptions(
         el.name === partName &&
         sections.some(
           (sec) =>
-            (sec.name.replace(/Section$/, '') || sec.name) === elementName &&
+            sectionParentName(sec.name) === elementName &&
             sec.name === el.section,
         ),
     );

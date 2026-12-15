@@ -1658,7 +1658,8 @@ document.getElementById('popSaveOpts').addEventListener('click', async () => {
     const ocrSource = effectiveRead === 'clipboard' ? null : document.getElementById('popOcrSource').value || null;
     const overflow = document.getElementById('popOverflow').value || null;
     const swaps = elSwapToObj(document.getElementById('popSwaps'));
-    const out = await api('/api/element-options?name=' + encodeURIComponent(state.name), {
+    const screen = state;
+    const out = await api('/api/element-options?name=' + encodeURIComponent(screen.name), {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -1672,6 +1673,9 @@ document.getElementById('popSaveOpts').addEventListener('click', async () => {
         swaps,
       }),
     });
+    if (state !== screen) return;
+    // Options writes change both first-pass.json and index.json.
+    screen.refreshBeforeReview = true;
     const idx = state.elements.findIndex((item) => item.name === element);
     if (idx >= 0) {
       if (part) {
