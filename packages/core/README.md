@@ -44,7 +44,18 @@ empty edge. A teal outline marks a separate region worth reviewing. PSV looks
 for a unique reading of the saved text and checks its position against nearby
 templates on the same failed screenshot. It also checks the library there.
 Duplicate readings, conflicting OCR or missing landmarks can leave the result
-inconclusive. Agents can inspect `appearance` in the lookup details JSON.
+inconclusive.
+
+The trace and repair prompt show up to three recommendations in review order.
+Check saved matches first, ranked by visual score. A saved match at the teal
+region can also suggest grouping two styles as variants. Repeated text calls
+for checking landmarks. Insufficient evidence can leave the list empty.
+
+Agents can read `appearance` and the ordered `recommendations` array in the
+lookup details JSON. Each item includes an `action`, `title`, `reason` and
+`requiresUserInput`. A saved match includes its template path, bounds and
+score in `match`. Agents can investigate independently. Ask the owner before
+changing the library or reporting a regression.
 
 This extra check runs only after a visible lookup fails without a saved
 alternative at the visual candidate. It uses locally cached Tesseract language

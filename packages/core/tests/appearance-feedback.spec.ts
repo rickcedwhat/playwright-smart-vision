@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
 import { observeFrame } from '../src/author/detect.js';
-import { compareAppearance, inspectAppearance } from '../src/appearance-evidence.js';
+import { compareAppearance } from '../src/appearance-evidence.js';
 import { configure, loadScreen, resetGlobalConfig } from '../src/configure.js';
 import { FieldExtractor } from '../src/field-extractor.js';
 import { ScreenResult } from '../src/screen-result.js';
@@ -80,7 +80,16 @@ test('Inventory retains the visual miss and shows a separate region on the same 
       bounds: { x: 87, y: 72, width: 320, height: 30 } });
     expect(details.candidate.bounds).not.toEqual(details.appearance.bounds);
     expect(body('visual lookup.html')).toContain('Review region');
-    expect(body('repair prompt')).toContain('report a bug');
+    expect(details.recommendations).toMatchObject([
+      { action: 'add-variant', requiresUserInput: true },
+      { action: 'replace-template', requiresUserInput: true },
+      { action: 'report-regression', requiresUserInput: true },
+    ]);
+    for (const step of details.recommendations) {
+      expect(body('visual lookup.html')).toContain(step.title);
+      expect(body('repair prompt')).toContain(step.title);
+    }
+    expect(body('repair prompt')).toContain('Ask the owner first');
     expect(await readFile(details.screenshot)).toEqual(before);
     expect(await readFile(dir + '/templates/navy.png')).toEqual(navy);
 
@@ -91,11 +100,19 @@ test('Inventory retains the visual miss and shows a separate region on the same 
     ] }));
     const crop = new PNG({ width: 320, height: 30 });
     PNG.bitblt(frame, crop, 87, 72, 320, 30, 0, 0);
-    await writeFile(root + '/other/templates/gold.png', PNG.sync.write(crop));
-    const known = await inspectAppearance(root, 'inventory', 'title', gold, frame, [dir + '/templates/navy.png']);
-    expect(known).toMatchObject({ status: 'saved match', library: { matches: [
-      { screen: 'other', element: 'header', variant: 'gold' },
-    ] } });
+    const savedGold = PNG.sync.write(crop);
+    await writeFile(root + '/other/templates/gold.png', savedGold);
+    await expect(screen.waitFor({ timeout: 450 })).rejects.toThrow(/not visible/);
+    const last = (suffix: string) => info.attachments.filter(a => a.name.endsWith(suffix)).at(-1)!.body!.toString();
+    const known = JSON.parse(last('lookup details'));
+    expect(known.appearance.status).toBe('saved match');
+    expect(known.recommendations).toMatchObject([
+      { action: 'compare-saved', requiresUserInput: false, match: { screen: 'other', element: 'header', variant: 'gold' } },
+      { action: 'add-variant', requiresUserInput: true },
+    ]);
+    expect(last('visual lookup.html')).toContain(savedGold.toString('base64'));
+    expect(last('repair prompt')).toContain('other.header (gold)');
+    expect(last('repair prompt')).not.toContain('Replace the old template');
   } finally {
     extractor.cleanup();
     resetGlobalConfig();
