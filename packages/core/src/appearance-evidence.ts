@@ -51,8 +51,10 @@ function matchingRegions(texts: string[], observations: Observation[]) {
       const words = phraseAt(fullFrame, i, phrase);
       if (!words) continue;
       const bounds = unionRects(words);
-      // Don't count the same occurrence twice or upgrade an uncertain read.
-      if (matches.some(m => containedRatio(bounds, m.bounds) >= .9)) continue;
+      // A label can own both words even when their union extends past its edge.
+      // Compare the original word objects so a distant copy still counts.
+      if (matches.some(m => words.every(word => m.words.includes(word)) ||
+        containedRatio(bounds, m.bounds) >= .9)) continue;
       // Split words can veto an edit but cannot establish identity on their own.
       matches.push({ id: 'phrase' + (matches.length + 1), bounds, words, status: 'uncertain' });
     }

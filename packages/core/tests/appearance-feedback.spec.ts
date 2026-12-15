@@ -40,14 +40,21 @@ test('a repeated title outside Detect prevents a template edit even with a match
     { text: 'Inventory', x: 215, y, width: 110, height: 24, confidence: 96 },
     { text: 'Warehouse', x: 100, y: y + 1, width: 110, height: 24, confidence: 96 },
   ];
-  const check = (fullFrame: ReturnType<typeof words>) =>
-    compareAppearance(bounds, [text], observationsFor(frame, fullFrame), landmarks);
+  const check = (fullFrame: ReturnType<typeof words>, width = bounds.width) => {
+    const labels = frame.labels.map(label => ({ ...label, width }));
+    return compareAppearance(bounds, [text], observationsFor({ ...frame, labels }, fullFrame), landmarks);
+  };
   const duplicate = check(words(540));
   expect(duplicate.status).toBe('ambiguous');
   expect(duplicate.observations.map(o => o.bounds)).toEqual([bounds, { x: 100, y: 540, width: 225, height: 25 }]);
   expect(recommendationsFor('title', [], duplicate)).toMatchObject([{ action: 'disambiguate' }]);
-  expect(check(words(50)).status).toBe('possible appearance');
-  expect(check([...words(50), ...words(540)]).observations).toHaveLength(2);
+  // At 200px both words belong to the label, but their union extends 25px past it.
+  for (const width of [235, 200]) {
+    expect(check(words(50), width).status).toBe('possible appearance');
+    const repeated = check([...words(50), ...words(540)], width);
+    expect(repeated.status).toBe('ambiguous');
+    expect(repeated.observations).toHaveLength(2);
+  }
   const unrelated = { text: 'Other', x: 0, y: 534, width: 55, height: 24, confidence: 94 };
   expect(check([unrelated, ...words(540)]).status).toBe('ambiguous');
   expect(check([{ ...words(540)[0]!, x: 960 }, words(540)[1]!]).status).toBe('possible appearance');
