@@ -482,6 +482,8 @@ Tables, Detect and saved field reads keep their own paths.
 - A landmark requires the entire word box to fit. Different amounts of
   padding can change which words qualify. Strict lookup checks detected
   matches again before clicking. It cannot count words that OCR missed.
+  Non-strict custom locator assertions and clicks follow the match covering
+  the original center. Repeat the lookup if the control moves.
 - Return `[]` for no words. Unsupported languages, invalid boxes and provider
   errors fail explicitly. There is no automatic fallback. A failed or timed-out
   active session closes. Queue time counts toward the lookup budget.

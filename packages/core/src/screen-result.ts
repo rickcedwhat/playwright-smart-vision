@@ -1,7 +1,7 @@
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
-import type { ActionStrategies } from './strategies.js';
+import { cssInputRect, type ActionStrategies } from './strategies.js';
 import { ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
@@ -649,7 +649,26 @@ export class ScreenResult {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope || options?.strict || this.host?.locator
-        ? async deadline => (await this.captureMatches(query, scope, options, this.host?.locator ? deadline : undefined)).slice(index, index + 1)
+        ? async deadline => {
+            const locator = this.host?.locator;
+            const current = await this.captureMatches(query, scope, options, locator ? deadline : undefined);
+            if (!locator || options?.strict) return current.slice(index, index + 1);
+
+            // Reordering can put an unrelated same-label control at the old index.
+            // Use the original click center in CSS pixels, even after assertion refreshes.
+            const original = cssInputRect(match.location, match.deviceScale ?? 1);
+            const cx = original.x + original.width / 2;
+            const cy = original.y + original.height / 2;
+            const candidates = current.filter(candidate => {
+              if (candidate.text !== match.text) return false;
+              const box = cssInputRect(candidate.location, candidate.deviceScale ?? 1);
+              return cx >= box.x && cx < box.x + box.width && cy >= box.y && cy < box.y + box.height;
+            });
+            if (candidates.length > 1) {
+              throw new AmbiguousTextError(`Ambiguous text ${String(query)} at the original position. Repeat the lookup.`);
+            }
+            return candidates;
+          }
         : undefined);
   }
 

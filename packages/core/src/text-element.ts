@@ -237,7 +237,7 @@ export class TextElement {
       if (this.refreshMatches) {
         const current = (await this.refreshMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
         if (!current || current.text !== this.originalText) {
-          throw new Error(`Text ${formatQuery(this.query)} is no longer visible at its matched position in the result order.`);
+          throw new Error(`Text ${formatQuery(this.query)} is no longer visible at its matched position.`);
         }
         this.match = current;
       }
@@ -356,7 +356,7 @@ export class TextElement {
     let lastConf = this.refreshMatches ? 0 : this.match.confidence;
     const already = (wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE);
     if (!this.refreshMatches && already) return;
-    let firstCapture = Boolean(this.refreshMatches);
+    let firstCapture = true;
     while (firstCapture || Date.now() < deadline) {
       if (!firstCapture) {
         await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));

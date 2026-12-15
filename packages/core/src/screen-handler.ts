@@ -152,6 +152,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
       const handlerHost: ScreenHost = {
         extractor: host.extractor,
         screen: entry.screenConfig,
+        ...(host.locator && { locator: host.locator }),
         shotDir: host.shotDir,
         ...(host.actions !== undefined && { actions: host.actions }),
         ...(host.unhover !== undefined && { unhover: host.unhover }),
@@ -159,10 +160,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
 
       let arg: ScreenResult | ScreenElement;
       if (entry.elementName) {
-        const bound = ScreenResult.bind(page, host.extractor, entry.screenConfig, host.shotDir, {
-          ...(host.actions !== undefined && { actions: host.actions }),
-          ...(host.unhover !== undefined && { unhover: host.unhover }),
-        });
+        const bound = ScreenResult.bind(page, host.extractor, entry.screenConfig, host.shotDir, handlerHost);
         arg = new ScreenElement(located, page, bound);
       } else {
         arg = await ScreenResult.fromShot(shot, page, handlerHost);

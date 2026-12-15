@@ -141,7 +141,7 @@ function defaultShotDir(): string {
 export async function init(options: InitOptions): Promise<void> {
   let existing = getOcrStrategy();
   // A full-screen provider must be selected explicitly on a different page.
-  const resetLocator = existing?.locator && initState?.config.page !== options.page;
+  const resetLocator = existing?.locator && initState && initState.config.page !== options.page;
   if (resetLocator) {
     existing = { ...existing };
     delete existing.locator;
@@ -270,10 +270,11 @@ export async function release(): Promise<void> {
   setHoverStrategy(undefined);
   setDblClickStrategy(undefined);
   const results = await Promise.allSettled([
+    // Detach the previous page's strategy before awaiting provider cleanup.
+    cleanupOCR({ resetStrategy: true }),
     ...extractors.map(({ extractor }) => extractor.dispose()),
     ...locators.map(locator => locator.dispose()),
   ]);
-  await cleanupOCR({ resetStrategy: true });
   for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 
