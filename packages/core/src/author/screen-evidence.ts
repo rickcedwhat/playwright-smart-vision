@@ -42,7 +42,7 @@ export async function readScreenIndex(directory: string): Promise<unknown[]> {
   return index.elements;
 }
 
-export async function readTarget(directory: string, row: unknown): Promise<Target> {
+export async function readTarget(directory: string, row: unknown, maxBytes?: number): Promise<Target> {
   const entry = row as Partial<Rect> & { name?: unknown; filename?: unknown; variants?: unknown } | null;
   if (!entry || typeof entry.name !== 'string' || !targetRect(entry as Rect)) {
     throw new Error('Invalid target name or reference bounds');
@@ -59,6 +59,7 @@ export async function readTarget(directory: string, row: unknown): Promise<Targe
     try {
       if (typeof filename !== 'string') throw new Error('Missing template filename');
       const file = await resolveLibraryFile(templateRoot, filename);
+      if (maxBytes !== undefined && (await fs.stat(file)).size > maxBytes) throw new Error('Template too large');
       const image = await fs.readFile(file);
       target.templates.push({
         image, identity: digest(image), path: path.relative(directory, file),

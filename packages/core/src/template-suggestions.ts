@@ -14,7 +14,7 @@ interface Suggestion {
   bounds: Rect;
 }
 
-interface Search {
+export interface Search {
   matches: Suggestion[];
   examined: number;
   complete: boolean;

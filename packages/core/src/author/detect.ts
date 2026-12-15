@@ -16,7 +16,7 @@ import {
 } from './geometry.js';
 import { labelsAndValuesFromOcr, type DetectedLabel } from './labels.js';
 import { OCRUtil, getOcrStrategy } from '../utils/ocr.js';
-import { observe, type ObservationInput, type ObservationReport } from './observations.js';
+import { observe, observationsFor, type ObservationInput, type ObservationReport } from './observations.js';
 import { screenDir } from './storage.js';
 
 const MIN = 10;
@@ -247,12 +247,13 @@ async function detectLabelsAndValues(
   pngBuffer: Buffer,
   boxes: DetectedBox[],
   language: string,
+  shared?: OCRUtil,
 ) {
   const png = PNG.sync.read(pngBuffer);
   const roi = labelRoi(boxes, png.width, png.height);
   const cropped = cropPngBuffer(pngBuffer, roi.x, roi.y, roi.width, roi.height);
   const scaled = scaleGrayPng(cropped, LABEL_SCALE);
-  const ocr = new OCRUtil(language);
+  const ocr = shared ?? new OCRUtil(language);
   try {
     const words = await ocr.extractPageWords(scaled);
     const mapped = words.map((word) => ({
@@ -264,7 +265,7 @@ async function detectLabelsAndValues(
     }));
     return labelsAndValuesFromOcr(mapped, boxes);
   } finally {
-    await ocr.terminate();
+    if (!shared) await ocr.terminate();
   }
 }
 
@@ -322,17 +323,24 @@ function writeDetectFiles(
   return { boxesPath, annotatedPath };
 }
 
-async function analyze(blank: Buffer, language: string) {
+async function analyze(blank: Buffer, language: string, shared?: OCRUtil) {
   await ensureCvReady();
   const meta = PNG.sync.read(blank);
   const boxes = detectBoxes(blank);
-  const { labels, boxValues } = await detectLabelsAndValues(blank, boxes, language);
+  const { labels, boxValues } = await detectLabelsAndValues(blank, boxes, language, shared);
   for (const box of boxes) {
     const val = boxValues.get(box.id);
     if (val) box.value = val.text;
   }
   const clusters = groupBoxClusters(boxes);
   return { width: meta.width, height: meta.height, boxes, labels, clusters, boxValues };
+}
+
+/** Internal path for failure diagnostics. Never inherit a runtime locator. */
+export async function observeFrame(image: Buffer, language: string, ocr: OCRUtil, signal: AbortSignal) {
+  const geometry = await analyze(image, language, ocr);
+  signal.throwIfAborted();
+  return observationsFor(geometry, await ocr.extractPageWords(image));
 }
 
 /** Inspect a PNG or saved capture in memory, without writing authoring files. */

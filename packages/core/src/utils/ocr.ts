@@ -334,6 +334,26 @@ export class OCRUtil {
   private worker: Worker | null = null;
   constructor(private language = 'eng') {}
 
+  /** Failure diagnostics only. Never fetch language data or throw from a worker callback. */
+  static async forDiagnostics(language: string, signal: AbortSignal): Promise<OCRUtil> {
+    const { stat } = await import('node:fs/promises');
+    for (const code of language.split('+')) {
+      if (!/^[a-zA-Z0-9_]+$/.test(code) || !(await stat(code + '.traineddata')).isFile()) {
+        throw new Error('No local OCR data');
+      }
+    }
+    signal.throwIfAborted();
+    const ocr = new OCRUtil(language);
+    ocr.worker = await new Promise<Worker>((resolve, reject) => {
+      createWorker(language, undefined, { langPath: '.', errorHandler: reject }).then(resolve, reject);
+    });
+    if (signal.aborted) {
+      await ocr.terminate();
+      signal.throwIfAborted();
+    }
+    return ocr;
+  }
+
   async initialize(language = 'eng'): Promise<void> {
     if (this.worker && this.language === language) return;
     await this.terminate();
