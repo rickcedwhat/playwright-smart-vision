@@ -327,11 +327,11 @@ export function ocrTextMatches(
   return false;
 }
 
-/**
- * OCR utility for extracting text from images using Tesseract.js
- */
+type Recognizer = Pick<Worker, 'recognize'> & { terminate(): Promise<unknown> };
+
+/** OCR utility for extracting text from images using Tesseract.js. */
 export class OCRUtil {
-  private worker: Worker | null = null;
+  private worker: Recognizer | null = null;
   constructor(private language = 'eng') {}
 
   /** Failure diagnostics only. Never fetch language data or throw from a worker callback. */
@@ -343,14 +343,50 @@ export class OCRUtil {
       }
     }
     signal.throwIfAborted();
-    const ocr = new OCRUtil(language);
-    ocr.worker = await new Promise<Worker>((resolve, reject) => {
-      createWorker(language, undefined, { langPath: '.', errorHandler: reject }).then(resolve, reject);
+    const { Worker: Thread } = await import('node:worker_threads');
+    const { once } = await import('node:events');
+    signal.throwIfAborted();
+    const thread = new Thread(new URL('./diagnostic-worker.mjs', import.meta.url), {
+      workerData: language, execArgv: [],
     });
-    if (signal.aborted) {
-      await ocr.terminate();
+    const stopped = new AbortController();
+    const stop = () => { void thread.terminate(); };
+    signal.addEventListener('abort', stop, { once: true });
+    thread.once('exit', () => {
+      signal.removeEventListener('abort', stop);
+      stopped.abort();
+    });
+    // Keep an error listener even between requests. Exit cancels outstanding reads.
+    thread.on('error', error => stopped.abort(error));
+    const receive = async () => {
+      const [reply] = await once(thread, 'message', { signal: stopped.signal }).catch(error => {
+        throw signal.reason ?? stopped.signal.reason ?? error;
+      });
+      if (reply instanceof Error) throw reply;
+      return reply;
+    };
+    const ocr = new OCRUtil(language);
+    try {
+      await receive();
       signal.throwIfAborted();
+    } catch (error) {
+      await thread.terminate();
+      throw error;
     }
+    // One reply per request. Keep concurrent reads in submission order.
+    let pending = Promise.resolve();
+    ocr.worker = {
+      recognize(...args) {
+        const result = pending.then(() => {
+          signal.throwIfAborted();
+          thread.postMessage(args);
+          return receive();
+        });
+        pending = result.then(() => {}, () => {});
+        return result;
+      },
+      terminate: () => thread.terminate(),
+    };
     return ocr;
   }
 
@@ -380,7 +416,7 @@ export class OCRUtil {
     return params;
   }
 
-  private async ensureWorker(): Promise<Worker> {
+  private async ensureWorker(): Promise<Recognizer> {
     if (!this.worker) await this.initialize(this.language);
     if (!this.worker) throw new Error('OCR worker not initialized. Call initialize() first.');
     return this.worker;

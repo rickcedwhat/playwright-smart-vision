@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "module": "nodenext",
+    "allowJs": true,
     "target": "esnext",
     "lib": ["esnext", "dom"],
     "types": ["node"],

@@ -107,7 +107,7 @@ jobs:
         run: pnpm test:unit
 
       - name: Authoring diagnostics regressions
-        run: node --test packages/core/scripts/identify-screen.test.mjs packages/core/scripts/validate-read.test.mjs
+        run: node --test packages/core/scripts/diagnostic-ocr.test.mjs packages/core/scripts/identify-screen.test.mjs packages/core/scripts/validate-read.test.mjs
 
   template-manager:
     name: Template Manager Browser Tests
