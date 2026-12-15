@@ -16,6 +16,7 @@ import {
 } from './geometry.js';
 import { labelsAndValuesFromOcr, type DetectedLabel } from './labels.js';
 import { OCRUtil, getOcrStrategy } from '../utils/ocr.js';
+import { observe, type ObservationInput, type ObservationReport } from './observations.js';
 import { screenDir } from './storage.js';
 
 const MIN = 10;
@@ -245,12 +246,13 @@ function scaleGrayPng(pngBuffer: Buffer, scale: number): Buffer {
 async function detectLabelsAndValues(
   pngBuffer: Buffer,
   boxes: DetectedBox[],
-): Promise<{ labels: DetectedLabel[]; boxValues: Map<number, string> }> {
+  language: string,
+) {
   const png = PNG.sync.read(pngBuffer);
   const roi = labelRoi(boxes, png.width, png.height);
   const cropped = cropPngBuffer(pngBuffer, roi.x, roi.y, roi.width, roi.height);
   const scaled = scaleGrayPng(cropped, LABEL_SCALE);
-  const ocr = new OCRUtil(getOcrStrategy()?.language);
+  const ocr = new OCRUtil(language);
   try {
     const words = await ocr.extractPageWords(scaled);
     const mapped = words.map((word) => ({
@@ -320,26 +322,36 @@ function writeDetectFiles(
   return { boxesPath, annotatedPath };
 }
 
+async function analyze(blank: Buffer, language: string) {
+  await ensureCvReady();
+  const meta = PNG.sync.read(blank);
+  const boxes = detectBoxes(blank);
+  const { labels, boxValues } = await detectLabelsAndValues(blank, boxes, language);
+  for (const box of boxes) {
+    const val = boxValues.get(box.id);
+    if (val) box.value = val.text;
+  }
+  const clusters = groupBoxClusters(boxes);
+  return { width: meta.width, height: meta.height, boxes, labels, clusters, boxValues };
+}
+
+/** Inspect a PNG or saved capture in memory, without writing authoring files. */
+export function detectScreen(input: ObservationInput): Promise<ObservationReport>;
 /**
  * Run OpenCV box detection + OCR labels on `{storage.root}/{name}/blank.png`.
  * Writes `boxes.json` and `boxes-annotated.png` next to the blank.
  */
-export async function detectScreen(name: string, { capture }: CaptureOptions = {}): Promise<DetectScreenResult> {
-  await ensureCvReady();
+export function detectScreen(name: string, options?: CaptureOptions): Promise<DetectScreenResult>;
+export async function detectScreen(name: string | ObservationInput, { capture }: CaptureOptions = {}): Promise<DetectScreenResult | ObservationReport> {
+  if (typeof name !== 'string') return observe(name, analyze);
   const dir = captureDirectory(screenDir(name), capture);
   const blankPath = path.join(dir, 'blank.png');
   if (!fs.existsSync(blankPath)) {
     throw new Error(`detectScreen('${name}'): no blank.png at ${blankPath} — capture with saveScreen() or the eye FAB first`);
   }
   const blank = fs.readFileSync(blankPath);
-  const meta = PNG.sync.read(blank);
-  const boxes = detectBoxes(blank);
-  const { labels, boxValues } = await detectLabelsAndValues(blank, boxes);
-  for (const box of boxes) {
-    const val = boxValues.get(box.id);
-    if (val) box.value = val;
-  }
-  const clusters = groupBoxClusters(boxes);
+  const meta = await analyze(blank, getOcrStrategy()?.language ?? 'eng');
+  const { boxes, labels, clusters } = meta;
   if (capture !== undefined) {
     // Detection awaits OCR. Recheck the capture before replacing its geometry.
     captureDirectory(screenDir(name), capture);

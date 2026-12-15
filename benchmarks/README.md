@@ -631,3 +631,48 @@ milliseconds and peak process RSS in MiB so far. The two runs use the same
 enlarging small crops. Validate precision on your own screens, especially
 when downscaling dense or high-DPI text. This comparison checks selected
 word counts, not every transcription or bounding box.
+
+## Screenshot observation trial (#255)
+
+This short authoring task complements #135 and #140. The same two screenshots
+and standard Detect files go to two fresh agents. Only the assisted folder
+adds report JSON and crops. The [fixed task](observations/task.md) requests
+a first-pass plan. The grader checks eight controls against the pinned Detect
+IDs, three LT240 locations, quantity, a static caption, a fragment with no
+established action and two absent controls. It does not evaluate live actions.
+
+From the workspace root run `bash benchmarks/observations/prepare.sh`. Save
+the printed temporary consumer path as `dir`. Preparation builds and installs
+the tarball and runs local Detect. Check the IDs against the annotations if
+OCR or fixture versions change. The next optional step uses your authenticated
+Codex CLI and shares demo inputs with the selected model.
+
+```sh
+repo="$PWD"
+cd "$dir"
+for arm in baseline assisted; do
+  (
+    cd "$arm"
+    date +%s > "../$arm.start"
+    codex exec --ignore-user-config --ephemeral -s read-only --skip-git-repo-check \
+      -m gpt-6-sol --json -o "../$arm.answer" - < ../task.md > "../$arm.events"
+    date +%s > "../$arm.end"
+  ) &
+done
+wait
+node "$repo/benchmarks/observations/grade.mjs" baseline.answer assisted.answer
+```
+
+[Recorded pair](results/screenshot-observations.json) — both plans were
+identical and passed installed-package authoring validation. Each selected
+8/8 controls with zero extra templates, found 3/3 occurrences and passed
+all controls. The assisted run took 25 s versus 24 s and consumed 14,290
+uncached input tokens versus 12,557 (CLI totals minus cached tokens). Both
+logged two shell commands. Image views were not separately counted by the
+JSON stream. The trial preceded a confidence fix. Regenerating the evidence
+added five confidence scores with identical readings, IDs and crop bytes.
+Both plans passed Apply in disposable copies. Each plan's eight targets were
+likely matches on the original inputs via `probeElement`. This checks whether
+the plans work on the source frames. It says nothing about later UI changes.
+This single pair shows no accuracy or speed advantage. Try
+filtering by target instead of feeding an agent both complete reports.

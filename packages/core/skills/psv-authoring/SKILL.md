@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.5.0"
   type: core
-  source_paths: "src/author/detect.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
+  source_paths: "src/author/detect.ts, src/author/observations.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
 ---
 
 # Author editable screen assets
@@ -26,6 +26,13 @@ Use `validateRead({ storageRoot, screen, element, screenshot, expected })` to
 diagnose an authored OCR value from a PNG. Review the screenshot crop, OCR
 input, raw text and final value before changing a template, OCR settings, or
 the expected result. A mismatch can be a correctly read application regression.
+
+If a label repeats or Detect missed a value, optionally use
+`detectScreen({ screenshot })` from the author entry point. Filter
+`observations` for the relevant `detected` text or `words[].text` and
+inspect `report.crop(id)` for conflicts or unknown boxes. Keep the full
+JSON out of context unless needed. These per-frame IDs are evidence only.
+Use the saved Detect files for Apply. The object form writes no files.
 
 Use the installed public authoring API. Preserve `{screen}/blank.png`, `boxes.json`, `first-pass.json`, `index.json` and `templates/` so a human or Template Manager can inspect/edit the result and Apply can regenerate it.
 

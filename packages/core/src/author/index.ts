@@ -1,3 +1,4 @@
+export type { ObservationInput, ObservationReport, Observation } from './observations.js';
 export { detectScreen, detectBoxes, annotateBoxes, writeBoxes, groupBoxClusters } from './detect.js';
 export type { DetectScreenResult, BoxesFile } from './detect.js';
 

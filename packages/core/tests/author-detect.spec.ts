@@ -95,3 +95,77 @@ test('showAnnotated puts the PNG on the page', async ({ page }) => {
   expect(viewer).not.toBe(page);
   await viewer.close();
 });
+
+test('read-only Detect reuses identical frames, isolates returned data and never rewrites named captures', async ({}, info) => {
+  const root = info.outputPath('screens');
+  const dir = path.join(root, 'inventory', 'captures', 'gold');
+  fs.mkdirSync(dir, { recursive: true });
+  const screenshot = path.join(dir, 'blank.png');
+  const source = new URL(
+    '../../../benchmarks/results/inventory-maintenance/theme/stock-24.png',
+    import.meta.url,
+  );
+  fs.copyFileSync(source, screenshot);
+  const sentinel = path.join(dir, 'boxes.json');
+  fs.writeFileSync(sentinel, 'hand-edited');
+  const report = await detectScreen({ screenshot });
+  const ids = report.observations
+    .filter((r) => r.words.some((word) => word.text === 'LT240'))
+    .map((r) => r.id);
+  expect(new Set(ids).size).toBe(3);
+  const id = ids[0]!;
+  const before = report.crop(id);
+  expect(() => report.crop('missing')).toThrow('Unknown observation');
+  await configure({ storage: { root } });
+  report.observations.length = 0;
+  const extract = OCRUtil.prototype.extractPageWords;
+  OCRUtil.prototype.extractPageWords = async () => {
+    throw new Error('unexpected second pass');
+  };
+  try {
+    const copy = await detectScreen({ screen: 'inventory', capture: 'gold' });
+    expect(copy.sha256).toBe(report.sha256);
+    expect(copy.observations.some((r) => r.id === id)).toBe(true);
+    expect(copy.crop(id)).toEqual(before);
+  } finally {
+    OCRUtil.prototype.extractPageWords = extract;
+  }
+  fs.copyFileSync(fixtureBlank, screenshot);
+  const updated = await detectScreen({ screenshot });
+  expect(updated.sha256).not.toBe(report.sha256);
+  expect(report.crop(id)).toEqual(before);
+  expect(fs.readFileSync(sentinel, 'utf8')).toBe('hand-edited');
+  expect(fs.readdirSync(dir).sort()).toEqual(['blank.png', 'boxes.json']);
+  await expect(detectScreen({ screen: 'inventory', capture: '../other' })).rejects.toThrow('capture name');
+});
+
+test('custom word passes require explicit opt-in and never reuse mutable provider output', async () => {
+  const { setOcrStrategy } = await import('../src/utils/ocr.js');
+  let calls = 0;
+  let disposed = 0;
+  const locator = {
+    name: 'consumer',
+    languages: ['eng'],
+    granularity: 'word' as const,
+    create: () => ({
+      locate: () => [{ text: 'word' + ++calls, confidence: 91, x: 0, y: 0, width: 20, height: 10 }],
+      dispose() {
+        disposed++;
+      },
+    }),
+  };
+  setOcrStrategy({ locator });
+  try {
+    const screenshot = fixtureBlank;
+    expect((await detectScreen({ screenshot })).sources.words).toBe('Tesseract');
+    expect(calls).toBe(0);
+    for (const count of [1, 2]) {
+      const result = await detectScreen({ screenshot, locator });
+      expect(result.sources.words).toBe('consumer');
+      expect(result.observations.flatMap((row) => row.words).map((w) => w.text)).toEqual(['word' + count]);
+      expect(disposed).toBe(count);
+    }
+  } finally {
+    setOcrStrategy(undefined);
+  }
+});

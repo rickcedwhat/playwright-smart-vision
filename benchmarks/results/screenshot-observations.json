@@ -1,0 +1,123 @@
+{
+  "model": "gpt-6-sol",
+  "runner": "codex exec --ephemeral, read-only",
+  "taskSha256": "aae7c0f08eebb56c49bd16f05b61c3b741f16daa47db7a29ec91e07fa82198c1",
+  "packageSha256": "f33f172ad26aa8f9834d6ad83348aa76351ef9af975a26715efe131be1be12d4",
+  "inputs": [
+    {
+      "screen": "inventory",
+      "source": "6a096ab71b606c650318f747d8856c565fe0edf0c5b1a5a3c19dfd9ad402b3c5",
+      "observations": "c6bfd85a04e67da8b69aab89e789ca4579a66ba4418499bd5df7266929216406"
+    },
+    {
+      "screen": "crm",
+      "source": "fc23551bcb82050862a604fc13cc4ee1fe0037f0dbfa5e7bca67f071bbb0f61b",
+      "observations": "72519deef71e3361d2444b8fd0573fcce9994991fcad74245bcedbb58570ca11"
+    }
+  ],
+  "arms": {
+    "baseline": {
+      "seconds": 24,
+      "shellCommands": 2,
+      "usage": {
+        "input_tokens": 70863,
+        "cached_input_tokens": 58306,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 896,
+        "reasoning_output_tokens": 160
+      },
+      "answerSha256": "cc7cb2680cb70963c38e4d002a23b95709fc4d20a1c6541ae2d931beaa3fbd14"
+    },
+    "assisted": {
+      "seconds": 25,
+      "shellCommands": 2,
+      "usage": {
+        "input_tokens": 94121,
+        "cached_input_tokens": 79831,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 817,
+        "reasoning_output_tokens": 189
+      },
+      "answerSha256": "cc7cb2680cb70963c38e4d002a23b95709fc4d20a1c6541ae2d931beaa3fbd14"
+    }
+  },
+  "sharedAnswer": {
+    "inventory": [
+      {
+        "name": "findItem",
+        "type": "field",
+        "boxIds": [
+          2
+        ]
+      },
+      {
+        "name": "availability",
+        "type": "dropdown",
+        "boxIds": [
+          5
+        ]
+      },
+      {
+        "name": "applyStatus",
+        "type": "button",
+        "boxIds": [
+          6
+        ]
+      }
+    ],
+    "crm": [
+      {
+        "name": "email",
+        "type": "field",
+        "boxIds": [
+          9
+        ]
+      },
+      {
+        "name": "contactMethod",
+        "type": "dropdown",
+        "boxIds": [
+          28
+        ]
+      },
+      {
+        "name": "doNotCall",
+        "type": "checkbox",
+        "boxIds": [
+          27
+        ]
+      },
+      {
+        "name": "save",
+        "type": "button",
+        "boxIds": [
+          29
+        ]
+      },
+      {
+        "name": "close",
+        "type": "button",
+        "boxIds": [
+          30
+        ]
+      }
+    ],
+    "sku": [
+      {
+        "location": "search",
+        "id": "b2"
+      },
+      {
+        "location": "row",
+        "id": "b4"
+      },
+      {
+        "location": "details",
+        "id": "l9"
+      }
+    ],
+    "units": "24 units",
+    "phoneCaption": "static",
+    "fragment": "unknown"
+  }
+}
