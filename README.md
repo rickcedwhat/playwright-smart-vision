@@ -552,6 +552,44 @@ const customFill: FillStrategy = {
 // This example only appends; provide the target application's clearing behavior.
 ```
 
+### Inspecting a screenshot before authoring
+
+Use the object form of `detectScreen` from the installed package to inspect
+a local PNG in memory. No saved screen or optional model is required.
+
+```ts
+import { writeFile } from 'node:fs/promises';
+import { detectScreen } from '@rickcedwhat/playwright-smart-vision/author';
+
+const report = await detectScreen({ screenshot: './inventory.png' });
+const hits = report.observations.filter(row =>
+  row.detected === 'LT240' || row.words.some(word => word.text === 'LT240')
+);
+for (const hit of hits) {
+  console.log(hit.id, hit.status, hit.bounds);
+  await writeFile(`./review-${hit.id}.png`, report.crop(hit.id));
+}
+```
+
+For an existing storage root, configure it as below and pass
+`{ screen: 'inventory', capture: 'gold' }`. Omit `capture` for the default.
+Both object forms recompute geometry from the PNG without modifying saved
+assets. The string form `detectScreen('inventory')` still writes Detect files.
+
+- The SHA-256 identifies the source PNG. IDs belong to this report. `b` and
+  `l` refer to fresh Detect boxes and labels, `w` to extra words. Check saved
+  IDs before Apply, especially after hand edits. Use `identifyScreen` or
+  `probeElement` to check saved templates.
+- `detected` is Detect's text. `words` comes from a full-resolution pass.
+  `conflict` keeps competing readings, `uncertain` flags a reported confidence
+  below 70/100, and `missing` means neither pass supplied text. A box can
+  surround a static caption. Check its crop before assigning a role.
+- The last built-in result is reused for identical PNG bytes and language.
+  An explicit `locator` replaces only the full-frame word pass, bypasses
+  caching and receives the entire image. Live settings never select it
+  automatically. Use a trusted local adapter. The first Tesseract run may
+  download language data. Keep screenshots and OCR text private.
+
 ### Validating and reapplying authored screens
 
 Capture a reference screenshot, then use `detectScreen()` or `writeBoxes()` (manual Draw)

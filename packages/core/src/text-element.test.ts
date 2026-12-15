@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { findAllMatches, TextElement } from './text-element.js';
 import type { WordBox, TextMatch } from './text-element.js';
 
@@ -220,7 +220,20 @@ it('keeps the assertion error when a short refresh budget runs out', async () =>
   const refresh = vi.fn(async () => [match('Save')]);
   const target = new TextElement(match('Save'), 'Save', {} as import('@playwright/test').Page,
     'shots', 'sample', undefined, undefined, refresh);
-  await expect(target.toHaveText('Cancel', { timeout: 40 })).rejects.toThrow('Expected text');
-  await expect(target.toBeHidden({ timeout: 40 })).rejects.toThrow('not hidden');
-  expect(refresh).toHaveBeenCalledTimes(2);
+  // Let the lazy Playwright import complete before controlling the retry clock.
+  await new TextElement(match('Save'), 'Save').toBeVisible();
+  vi.useFakeTimers();
+  try {
+    const mismatch = expect(target.toHaveText('Cancel', { timeout: 40 })).rejects.toThrow('Expected text');
+    await vi.advanceTimersByTimeAsync(40);
+    await mismatch;
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    const visible = expect(target.toBeHidden({ timeout: 40 })).rejects.toThrow('not hidden');
+    await vi.advanceTimersByTimeAsync(40);
+    await visible;
+    expect(refresh).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

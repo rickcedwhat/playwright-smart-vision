@@ -10,10 +10,14 @@ export function storageRoot(): string {
   return root;
 }
 
-export function screenDir(name: string): string {
+export function screenParts(name: string): string[] {
   const parts = name.split(/[/\\]/).filter(Boolean);
   if (parts.length === 0 || parts.some((p) => p === '.' || p === '..')) {
     throw new Error(`invalid screen name: ${JSON.stringify(name)}`);
   }
-  return path.join(storageRoot(), ...parts);
+  return parts;
+}
+
+export function screenDir(name: string): string {
+  return path.join(storageRoot(), ...screenParts(name));
 }

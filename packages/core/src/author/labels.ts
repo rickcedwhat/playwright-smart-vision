@@ -69,7 +69,7 @@ export function clusterOcrWords(words: OcrWord[], maxGap = 16): OcrWord[] {
 export function labelsAndValuesFromOcr(
   words: OcrWord[],
   boxes: DetectedBox[],
-): { labels: DetectedLabel[]; boxValues: Map<number, string> } {
+): { labels: DetectedLabel[]; boxValues: Map<number, { text: string; confidence: number }> } {
   const usable = words.filter((word) => {
     if (word.width < 4 || word.height < 5 || word.height > 48) return false;
     const letters = letterCount(word.text);
@@ -80,10 +80,8 @@ export function labelsAndValuesFromOcr(
     return letters >= 4 && word.width >= 24;
   });
   const clustered = clusterOcrWords(usable);
-  // Track phrase count per box: a value assembled from multiple separate OCR clusters
-  // may have wrong word order (stacked button labels read top-to-bottom) — kept only when
-  // all text came from a single cluster so left-to-right order is guaranteed.
-  const boxPhrases = new Map<number, { text: string; count: number }>();
+  // Keep a single phrase per box. Stacked phrases can have ambiguous reading order.
+  const boxPhrases = new Map<number, OcrWord | null>();
   const kept = clustered.filter((label) => {
     const text = cleanText(label.text);
     if (letterCount(text) < 2 || text.length > 80) return false;
@@ -94,8 +92,8 @@ export function labelsAndValuesFromOcr(
       // Only capture value when: the box is tall enough to be a real control, and the phrase
       // is not wider than the box (which would indicate a neighbouring label bleeding in).
       if (insideBox.height >= 18 && label.width <= insideBox.width * 1.5) {
-        const prev = boxPhrases.get(insideBox.id);
-        boxPhrases.set(insideBox.id, prev ? { text: `${prev.text} ${text}`, count: prev.count + 1 } : { text, count: 1 });
+        // A null entry marks multiple competing phrases. Never emit just one of them.
+        boxPhrases.set(insideBox.id, boxPhrases.has(insideBox.id) ? null : label);
       }
       return false;
     }
@@ -116,16 +114,17 @@ export function labelsAndValuesFromOcr(
     }));
   // Build final box values: drop multi-phrase values (stacked labels with unreliable word order),
   // drop noise, and strip leading icon glyph tokens.
-  const boxValues = new Map<number, string>();
-  for (const [id, { text, count }] of boxPhrases) {
-    if (count > 1) continue;
+  const boxValues = new Map<number, { text: string; confidence: number }>();
+  for (const [id, phrase] of boxPhrases) {
+    if (!phrase) continue;
+    const { text, confidence } = phrase;
     if (letterCount(text) < 3) continue;
     // Strip leading tokens that look like icon glyph misreads: ≤3 chars with no lowercase letters.
     const tokens = text.split(' ');
     while (tokens.length > 1 && tokens[0]!.length <= 3 && !/[a-z]/.test(tokens[0]!)) tokens.shift();
     const cleaned = tokens.join(' ');
     if (letterCount(cleaned) < 3) continue;
-    boxValues.set(id, cleaned);
+    boxValues.set(id, { text: cleaned, confidence });
   }
   return { labels, boxValues };
 }
