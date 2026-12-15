@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -167,5 +168,32 @@ test('custom word passes require explicit opt-in and never reuse mutable provide
     }
   } finally {
     setOcrStrategy(undefined);
+  }
+});
+
+test('read-only Detect accepts nested saved screens and captures but rejects traversal and symlinks', async ({}, info) => {
+  const root = info.outputPath('library');
+  await configure({ storage: { root } });
+  const dir = path.join(root, 'admin', 'login');
+  const alternate = path.join(dir, 'captures', 'error');
+  fs.mkdirSync(alternate, { recursive: true });
+  fs.copyFileSync(fixtureBlank, path.join(dir, 'blank.png'));
+  const errorImage = fs.readFileSync(new URL('./fixtures/crm-save-ocr.png', import.meta.url));
+  fs.writeFileSync(path.join(alternate, 'blank.png'), errorImage);
+
+  const saved = await detectScreen({ screen: 'admin/login' });
+  const capture = await detectScreen({ screen: 'admin/login', capture: 'error' });
+  expect(capture.sha256).toBe(createHash('sha256').update(errorImage).digest('hex'));
+  expect(capture.sha256).not.toBe(saved.sha256);
+  expect(fs.readdirSync(dir).sort()).toEqual(['blank.png', 'captures']);
+  expect(fs.readdirSync(alternate)).toEqual(['blank.png']);
+
+  for (const name of ['admin/../admin/login', 'admin\\..\\admin\\login', '/admin/login', 'C:\\admin\\login']) {
+    await expect(detectScreen({ screen: name })).rejects.toThrow(/invalid screen name/);
+  }
+  fs.symlinkSync(path.join(root, 'admin'), path.join(root, 'alias'), 'dir');
+  fs.symlinkSync(dir, path.join(root, 'admin', 'alias'), 'dir');
+  for (const name of ['alias/login', 'admin/alias']) {
+    await expect(detectScreen({ screen: name })).rejects.toThrow(/real directory/);
   }
 });

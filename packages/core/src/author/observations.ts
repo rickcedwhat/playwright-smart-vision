@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { PNG } from 'pngjs';
 import { LocatorScope, type OcrLocator } from '../ocr-locator.js';
 import { getOcrStrategy, OCRUtil } from '../utils/ocr.js';
@@ -7,7 +8,7 @@ import { captureDirectory } from './captures.js';
 import { containedRatio, type DetectedBox, type BoxCluster } from './geometry.js';
 import type { DetectedLabel, OcrWord } from './labels.js';
 import { digest, readLibraryFile, resolveScreenDirectory } from './screen-evidence.js';
-import { storageRoot } from './storage.js';
+import { screenParts, storageRoot } from './storage.js';
 
 export type ObservationInput = (
   | { screenshot: string; screen?: never; capture?: never }
@@ -114,6 +115,18 @@ type Analysis = Omit<ObservationReport, 'crop'>;
 // Only one built-in frame. Custom provider settings can change independently.
 let last: Analysis | undefined;
 
+async function readSavedCapture(screen: string, capture?: string): Promise<Buffer> {
+  if (typeof screen !== 'string' || path.win32.parse(screen).root) {
+    throw new Error('invalid screen name: expected a relative screen path');
+  }
+  let directory = storageRoot();
+  // Validate every component before descending, including intermediate symlinks.
+  for (const part of screenParts(screen)) {
+    directory = await resolveScreenDirectory(directory, part);
+  }
+  return readLibraryFile(captureDirectory(directory, capture), 'blank.png');
+}
+
 export async function observe(
   input: ObservationInput,
   analyze: (png: Buffer, language: string) => Promise<Geometry>,
@@ -126,10 +139,7 @@ export async function observe(
   const png =
     input.screenshot !== undefined
       ? await fs.readFile(input.screenshot)
-      : await readLibraryFile(
-          captureDirectory(await resolveScreenDirectory(storageRoot(), input.screen), input.capture),
-          'blank.png',
-        );
+      : await readSavedCapture(input.screen, input.capture);
   const sha256 = digest(png);
   let data = !locator && last?.sha256 === sha256 && last.language === language ? last : undefined;
   if (!data) {
