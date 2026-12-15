@@ -141,7 +141,14 @@
       "type": "dropdown",
       "section": null,
       "boxIds": [27, 28],
-      "labelIds": [10]
+      "labelIds": [10],
+      "ocrSource": "live",
+      "ocrRect": {
+        "x": 133,
+        "y": 5,
+        "width": 125,
+        "height": 18
+      }
     },
     {
       "name": "save",

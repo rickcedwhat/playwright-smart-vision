@@ -59,6 +59,7 @@ export type LiveScreen = {
   matchOptions(name: string, partName?: string): MatchOptions;
   templateManagerLink?(name: string): string | undefined;
   actionStrategies?(): ActionStrategies | undefined;
+  openMenu?(rect: Rect, value: string, open: () => Promise<void>): ReturnType<import('./strategies.js').SelectOptionContext['findText']>;
   getAllByText?(value: string, options?: { preservePunctuation?: boolean }): ReturnType<import('./strategies.js').SelectOptionContext['findText']>;
   markDirty(): void;
   ensureFresh(): Promise<void>;
@@ -587,11 +588,17 @@ export class ScreenElement {
         }
       }
       try {
+        const valueRect = this.result.ocrLocation ?? this.result.location;
+        const open = () => this.withOverlay(() => this.clickRect(rect));
         await (strategy ?? Strategies.SelectOption.keyboard()).select({
           page,
-          rect: this.result.ocrLocation ?? this.result.location,
+          rect: valueRect,
           value,
-          open: async () => { await this.withOverlay(() => this.clickRect(rect)); },
+          open,
+          openMenu: async () => {
+            if (!this.live?.openMenu) throw new Error('Automatic menu detection requires a live screen.');
+            return this.live.openMenu(valueRect, value, open);
+          },
           findText: query => {
             if (!this.live?.getAllByText) throw new Error('Visual menu selection requires a live screen.');
             return this.live.getAllByText(query, { preservePunctuation: true });

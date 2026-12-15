@@ -19,6 +19,14 @@ function match(text: string, conf = 0.9): TextMatch {
 // ---------------------------------------------------------------------------
 
 describe('findAllMatches — string', () => {
+  it('requires the complete row for automatic menu options', () => {
+    const words = [word('Phone', 0, 0), word('(work)', 60, 0)];
+    const options = { preservePunctuation: true, wholeLine: true };
+    expect(findAllMatches(words, 'Phone', options)).toHaveLength(0);
+    expect(findAllMatches(words, 'Phone (work)', options)).toHaveLength(1);
+    expect(findAllMatches(words, 'Phone')).toHaveLength(1);
+  });
+
   it('distinguishes punctuation in option labels without changing ordinary text lookup', () => {
     const words = [word('A-B', 0, 0), word('AB', 0, 30)];
     expect(findAllMatches(words, 'a-b')).toHaveLength(2);

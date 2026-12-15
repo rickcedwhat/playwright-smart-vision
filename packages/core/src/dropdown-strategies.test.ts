@@ -38,3 +38,17 @@ it('navigates a known arrow-key order and rejects unknown values before opening'
   expect(press.mock.calls).toEqual([['Home'], ['ArrowDown'], ['ArrowDown'], ['Enter']]);
   expect(() => Strategies.SelectOption.arrowKeys(['Email', 'Email'])).toThrow(/unique/);
 });
+
+it('refuses missing and duplicate options in a detected menu without clicking', async () => {
+  const option = { bounds: vi.fn(), click: vi.fn() };
+  const context = {
+    page: {} as Page, rect: { x: 10, y: 10, width: 60, height: 15 },
+    value: 'phone', open: vi.fn(), findText: vi.fn(), openMenu: vi.fn(),
+  };
+  for (const matches of [[], [option, option]]) {
+    context.openMenu.mockResolvedValue(matches);
+    await expect(Strategies.SelectOption.visualMenu().select(context)).rejects.toThrow(/Expected one menu option/);
+  }
+  expect(option.click).not.toHaveBeenCalled();
+  expect(context.findText).not.toHaveBeenCalled();
+});

@@ -60,6 +60,13 @@ The initial adoption results are recorded in [results/README.md](results/README.
 
 After a trial, the supervising agent should review the verified results, final test, selected screenshots and relevant attempt history, then write a short narrative for the human reviewer. The generator alone cannot explain causality or judge the agent's choices. Do not promote the authoring agent's claims to verified conclusions.
 
+Compare the tests a developer would maintain alongside pass rates. Show the
+same action from each submission. Flag custom OCR helpers, raw mouse clicks,
+hand-written rectangles or offsets, and fixed sleeps. Distinguish authored
+template metadata from geometry embedded in test code. Say whether an existing
+PSV call worked, failed in a replay, or still needs testing. Keep the original
+submissions and scores separate from any rewritten example.
+
 Use `results/adoption-001-briefing.json` as a format example. A new briefing must name its own real trial ID; the renderer rejects a briefing for another trial. Write the outcome, assignment, useful work, blocking failure, interpretation and recommended next action in plain language. Distinguish observations from hypotheses and select only the images that help explain a point. Do not copy conclusions from the example into a different run.
 
 ```sh

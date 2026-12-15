@@ -1,3 +1,4 @@
+import { scaledWords } from '../utils/scaled-ocr.js';
 import { captureDirectory, type CaptureOptions } from './captures.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +23,6 @@ import { screenDir } from './storage.js';
 const MIN = 10;
 const EMPTY_MEAN = 205;
 const FILLED_EXTENT = 0.88;
-const LABEL_SCALE = 2;
 /** Room for a caption sitting just outside the outermost control. */
 const LABEL_PAD = 72;
 
@@ -199,20 +199,6 @@ export function annotateBoxes(pngBuffer: Buffer, boxes: DetectedBox[], labels: D
   return PNG.sync.write(out);
 }
 
-function cropPngBuffer(pngBuffer: Buffer, x: number, y: number, width: number, height: number): Buffer {
-  const png = PNG.sync.read(pngBuffer);
-  const sx = Math.max(0, Math.round(x));
-  const sy = Math.max(0, Math.round(y));
-  const sw = Math.max(1, Math.min(png.width - sx, Math.round(width)));
-  const sh = Math.max(1, Math.min(png.height - sy, Math.round(height)));
-  const out = new PNG({ width: sw, height: sh });
-  for (let row = 0; row < sh; row++) {
-    const src = ((sy + row) * png.width + sx) * 4;
-    out.data.set(png.data.subarray(src, src + sw * 4), row * sw * 4);
-  }
-  return PNG.sync.write(out);
-}
-
 function labelRoi(boxes: DetectedBox[], imgW: number, imgH: number): Rect {
   if (!boxes.length) return { x: 0, y: 0, width: imgW, height: imgH };
   const union = unionRects(boxes);
@@ -223,27 +209,6 @@ function labelRoi(boxes: DetectedBox[], imgW: number, imgH: number): Rect {
   return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
 }
 
-function scaleGrayPng(pngBuffer: Buffer, scale: number): Buffer {
-  const cv = getCv();
-  const vision = new VisionUtil();
-  const color = vision.loadImage(pngBuffer);
-  const gray = vision.toGrayscale(color);
-  color.delete();
-  const scaled = new cv.Mat();
-  cv.resize(
-    gray,
-    scaled,
-    new cv.Size(Math.max(1, gray.cols * scale), Math.max(1, gray.rows * scale)),
-    0,
-    0,
-    cv.INTER_CUBIC,
-  );
-  gray.delete();
-  const buf = vision.matToBuffer(scaled);
-  scaled.delete();
-  return buf;
-}
-
 async function detectLabelsAndValues(
   pngBuffer: Buffer,
   boxes: DetectedBox[],
@@ -252,18 +217,9 @@ async function detectLabelsAndValues(
 ) {
   const png = PNG.sync.read(pngBuffer);
   const roi = labelRoi(boxes, png.width, png.height);
-  const cropped = cropPngBuffer(pngBuffer, roi.x, roi.y, roi.width, roi.height);
-  const scaled = scaleGrayPng(cropped, LABEL_SCALE);
   const ocr = shared ?? new OCRUtil(language);
   try {
-    const words = await ocr.extractPageWords(scaled);
-    const mapped = words.map((word) => ({
-      ...word,
-      x: word.x / LABEL_SCALE + roi.x,
-      y: word.y / LABEL_SCALE + roi.y,
-      width: word.width / LABEL_SCALE,
-      height: word.height / LABEL_SCALE,
-    }));
+    const mapped = await scaledWords(png, roi, ocr);
     return labelsAndValuesFromOcr(mapped, boxes);
   } finally {
     if (!shared) await ocr.terminate();

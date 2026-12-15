@@ -41,6 +41,8 @@ export interface SelectOptionContext {
   rect: Rect;
   value: string;
   open(): Promise<void>;
+  /** Open once and read only new options in an attached visual menu. */
+  openMenu?(): ReturnType<SelectOptionContext['findText']>;
   findText(value: string): Promise<Array<{ bounds(): Rect; click(): Promise<void> }>>;
 }
 
@@ -141,8 +143,18 @@ export const Strategies = {
         },
       };
     },
-    /** Menu bounds relative to the clicked value region's top left. */
-    visualMenu(region: Rect): SelectOptionStrategy {
+    /** Detect an attached menu, or pass explicit bounds relative to the live value. */
+    visualMenu(region?: Rect): SelectOptionStrategy {
+      if (region === undefined) return {
+        async select({ openMenu, value }) {
+          if (!openMenu) throw new Error('Automatic menu detection requires a live screen.');
+          const matches = await openMenu();
+          if (matches.length !== 1) {
+            throw new Error(`Expected one menu option ${JSON.stringify(value)} in a newly opened menu; found ${matches.length}.`);
+          }
+          await matches[0]!.click();
+        },
+      };
       const { x, y, width, height } = region;
       if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
         throw new Error('visualMenu requires finite bounds with positive width and height.');

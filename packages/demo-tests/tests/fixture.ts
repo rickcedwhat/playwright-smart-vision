@@ -10,7 +10,7 @@ export { expect } from '@playwright/test';
 test.use({
   storageRoot: screensRoot,
   ocrOverlay: true,
-  actionStrategies: { fill: Strategies.Fill.clearAndType() },
+  actionStrategies: { fill: Strategies.Fill.clearAndType(), selectOption: Strategies.SelectOption.visualMenu() },
 });
 
 test.setTimeout(180_000);

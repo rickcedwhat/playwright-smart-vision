@@ -100,10 +100,11 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: Mat
     : (typeof query === 'string' ? query.trim().split(/\s+/).length : 4);
 
   for (const line of lines) {
+    const limit = options?.wholeLine ? line.length : Math.min(maxWindow, line.length);
     // Windows grow from shortest to longest. A regex such as /Edit/ can
     // match "Edit", "Jane Edit" and "Edit John" for the same word.
     const accepted = options?.distinct ? new Map<number, number>() : undefined;
-    for (let n = 1; n <= Math.min(maxWindow, line.length); n++) {
+    for (let n = options?.wholeLine ? limit : 1; n <= limit; n++) {
       for (let i = 0; i <= line.length - n; i++) {
         const window = line.slice(i, i + n);
         const rawPhrase = window.map((w) => w.text).join(' ');
@@ -141,7 +142,7 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: Mat
 
 const TEXT_VISIBLE_CONFIDENCE = VISIBLE_CONFIDENCE;
 
-type MatchOptions = { preservePunctuation?: boolean; distinct?: boolean };
+type MatchOptions = { wholeLine?: boolean; preservePunctuation?: boolean; distinct?: boolean };
 
 export async function matchPageText(
   image: Buffer,
