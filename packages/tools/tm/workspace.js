@@ -140,6 +140,10 @@ function syncWorkspace() {
   }).join('');
   syncElementSelectionActions();
   $('detect').textContent = 'Detect boxes';
+  const count = state.review?.suggestions.length || 0;
+  $('reviewSuggestions').hidden = !state.review || Boolean(selectedFile) || !screenStateValid ||
+    (!count && !unassignedBoxes(state).length);
+  $('reviewSuggestions').textContent = count ? 'Review suggestions (' + count + ')' : 'Name boxes';
   const empty = !selectedScreen && !selectedFile;
   $('welcome').hidden = !empty;
   $('stage').hidden = empty;
@@ -379,6 +383,147 @@ $('previewMoveElement').onclick = async () => {
   } catch (error) {
     if (selection === moveSelection && $('moveElementDialog').open && destination === $('moveElementDestination').value) $('moveElementStatus').textContent = error.message;
   } finally { button.disabled = false; }
+};
+
+function unassignedBoxes(screen) {
+  const taken = new Set(screen.review.suggestions.flatMap(s => s.element.boxIds.length === 1 ? s.element.boxIds : []));
+  for (const el of screen.firstPass?.elements ?? []) {
+    const ids = el.capture === screen.capture ? el.boxIds : el.captureBoxIds?.[screen.capture];
+    for (const id of ids ?? []) taken.add(id);
+    if (el.capture === screen.capture) {
+      for (const part of el.parts ?? []) if (part.boxId != null) taken.add(part.boxId);
+    }
+  }
+  if (!screen.capture) for (const section of screen.firstPass?.sections ?? []) {
+    for (const id of section.boxIds) taken.add(id);
+  }
+  return screen.boxes.filter(b => !taken.has(b.id));
+}
+
+// Keep proposed assignments local to this dialog until an explicit Apply.
+$('detect').after($('reviewSuggestions'));
+$('suggestCancel').onclick = () => $('suggestDialog').close();
+$('reviewSuggestions').onclick = async () => {
+  if (workspaceDirty || boxWrite) return setStatus('Finish the pending edits first.', true);
+  if (!state.review || !screenStateValid || selectedFile) return;
+  if (state.refreshBeforeReview) {
+    const generation = screenLoadGeneration + 1;
+    try { await loadScreen(state.name, { capture: state.capture, keepView: true }); }
+    catch (error) { return setStatus(error.message, true); }
+    if (generation !== screenLoadGeneration || !screenStateValid || selectedFile || !state.review) return;
+  }
+  const screen = state;
+  const review = screen.review;
+  try { await blank.decode(); }
+  catch { return setStatus('Reload the screenshot to review suggestions.', true); }
+  if (screen !== state || review !== state.review || selectedFile) return;
+  const dialog = $('suggestDialog');
+  const list = $('suggestRows');
+  const apply = $('suggestApply');
+  const pass = screen.firstPass ?? { elements: [] };
+  const rows = [];
+  const selected = () => rows.filter(row => row.check.checked);
+  function update() {
+    const count = selected().length;
+    apply.disabled = !count;
+    apply.textContent = count ? 'Apply selected (' + count + ')' : 'Apply selected';
+    $('suggestStatus').textContent = count ? '' : !rows.length ? 'Choose a box to preview its crop and assign a name.' : 'Select the controls you need. Unchecked rows are ignored.';
+  }
+  list.replaceChildren();
+  $('suggestContext').textContent = [screen.name, screen.capture, screen.elements.length + ' existing elements'].filter(Boolean).join(' · ');
+  $('suggestHeading').textContent = review.suggestions.length ? 'Review suggestions' : 'Name boxes';
+  function addRow({ element, reason }) {
+    const row = document.createElement('div');
+    row.className = 'suggest-row';
+    const ids = element.boxIds.join(', ');
+    row.innerHTML = '<input type="checkbox"><div><canvas></canvas><small></small></div>' +
+      '<label>Name<input type="text" autocomplete="off" spellcheck="false"></label>' +
+      '<label>Type<select></select></label><label>Label<select></select></label>';
+    const [check, name] = row.querySelectorAll('input');
+    const [type, label] = row.querySelectorAll('select');
+    check.setAttribute('aria-label', 'Include ' + (element.name || 'box ' + ids));
+    check.checked = !element.name;
+    name.value = element.name;
+    type.replaceChildren(...Array.from($('popType').options, option => new Option(option.value, option.value)));
+    type.value = element.type;
+    label.add(new Option('No label', ''));
+    for (const l of screen.labels) label.add(new Option(l.text + ' · L' + l.id, String(l.id)));
+    label.value = String(element.labelIds[0] ?? '');
+    const draw = () => {
+      const boxes = boxesForIds(element.boxIds);
+      const caption = screen.labels.find(l => String(l.id) === label.value);
+      const crop = unionRect(caption ? [...boxes, caption] : boxes);
+      const canvas = row.querySelector('canvas');
+      canvas.setAttribute('aria-label', 'Crop for ' + element.name);
+      drawSourceRect(canvas, crop, 300, boxes);
+      row.querySelector('small').textContent = 'Box ' + ids + ' · ' +
+        (label.value === String(element.labelIds[0] ?? '') ? reason : 'Edited label pairing.');
+    };
+    label.onchange = draw;
+    check.onchange = update;
+    rows.push({ check, name, type, label, element });
+    list.append(row);
+    draw();
+    return name;
+  }
+  for (const suggestion of review.suggestions) addRow(suggestion);
+  const extra = $('extraBox');
+  extra.replaceChildren(new Option(rows.length ? 'Name another box…' : 'Choose a box…', ''));
+  for (const box of unassignedBoxes(screen)) {
+    extra.add(new Option('Box ' + box.id + ' · ' + box.width + ' × ' + box.height, String(box.id)));
+  }
+  extra.hidden = extra.options.length < 2;
+  extra.onchange = () => {
+    if (!extra.value) return;
+    const input = addRow({ element: { name: '', boxIds: [Number(extra.value)], labelIds: [],
+      type: 'other', capture: screen.capture }, reason: 'Choose a name and control type.' });
+    extra.remove(extra.selectedIndex);
+    extra.value = '';
+    extra.hidden = extra.options.length < 2;
+    input.focus();
+    update();
+  };
+  update();
+  apply.onclick = async () => {
+    if (screen !== state || review !== state.review || workspaceDirty || boxWrite) {
+      $('suggestStatus').textContent = 'Reload the screen before applying.';
+      return;
+    }
+    const additions = selected().map(({ name, type, label, element }) => ({
+      ...element, name: name.value.trim(), type: type.value, labelIds: label.value ? [Number(label.value)] : [],
+    }));
+    if (!additions.length) return;
+    const ids = additions.flatMap(el => el.boxIds);
+    if (new Set(ids).size !== ids.length) {
+      $('suggestStatus').textContent = 'Choose either the group or its individual boxes.';
+      return;
+    }
+    if (additions.some(el => !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(el.name))) {
+      $('suggestStatus').textContent = 'Use a name beginning with a letter or underscore, followed by letters, digits or underscores.';
+      return;
+    }
+    lockLibraryDialog('suggestDialog', true);
+    list.inert = extra.disabled = true;
+    apply.disabled = true;
+    try {
+      await api('/api/first-pass?name=' + encodeURIComponent(screen.name) + captureQuery(screen.capture), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': review.version },
+        body: JSON.stringify({ ...pass, elements: [...pass.elements, ...additions] }),
+      });
+      dialog.close();
+      if (state === screen) await loadScreen(screen.name, {
+        capture: screen.capture, view: 'catalog', status: 'Added ' + additions.map(el => el.name).join(', '),
+      });
+    } catch (error) {
+      if (dialog.open) $('suggestStatus').textContent = error.message;
+      else setStatus(error.message, true);
+    } finally {
+      list.inert = extra.disabled = false;
+      lockLibraryDialog('suggestDialog', false);
+      apply.disabled = false;
+    }
+  };
+  dialog.showModal();
 };
 
 function lockLibraryDialog(id, locked) {

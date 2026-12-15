@@ -19,6 +19,14 @@ export function kebab(name: string): string {
     .toLowerCase();
 }
 
+export function sectionParentName(name: string): string {
+  return name.replace(/Section$/, '') || name;
+}
+
+export function sectionTemplateStem(name: string): string {
+  return `section-${kebab(name)}`;
+}
+
 export function unionRects(rects: Rect[]): Rect {
   const x = Math.min(...rects.map((r) => r.x));
   const y = Math.min(...rects.map((r) => r.y));

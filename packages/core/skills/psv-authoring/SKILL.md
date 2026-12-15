@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.5.0"
   type: core
-  source_paths: "src/author/detect.ts, src/author/observations.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
+  source_paths: "src/author/detect.ts, src/author/suggest.ts, src/author/observations.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
 ---
 
 # Author editable screen assets
@@ -38,18 +38,28 @@ Use the installed public authoring API. Preserve `{screen}/blank.png`, `boxes.js
 
 ```ts
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { detectScreen, applyScreen, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
+import { detectScreen, suggestElements, applyScreen, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
 
 await configure({ storage: { root: './submission/screens' } });
 // First capture the reference as ./submission/screens/customer-form/blank.png.
 const detected = await detectScreen('customer-form');
 console.log(detected.boxesPath, detected.annotatedPath);
+for (const { element, reason } of suggestElements(detected)) console.log(element, reason);
 // Write first-pass.json using IDs inspected in these actual detection outputs.
 const validation = validateScreenAuthoring('customer-form');
 if (!validation.valid) throw new Error(validation.errors.join('\n'));
 const applied = applyScreen('customer-form');
 console.log(applied.warnings);
 ```
+
+Review each suggested crop against the task. Keep only useful controls, correct the
+name, type and label IDs as needed, and append the reviewed `element` objects
+to the same first pass. For an existing screen, use
+`suggestElements(savedBoxes, existingPass)` with its saved `boxes.json` so
+manual edits survive. For an alternate capture, pass that capture's boxes and
+`{ capture: 'rejected' }` as the third argument. A missing suggestion can be
+named manually. Read-only observation reports also work for previews, but
+verify IDs against the saved geometry before applying.
 
 A script that only runs Detect and Apply can exit normally after these calls.
 Detect releases its own OCR worker.

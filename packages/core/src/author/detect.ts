@@ -35,6 +35,7 @@ export interface BoxesFile {
 }
 
 export interface DetectScreenResult {
+  clusters?: BoxCluster[];
   dir: string;
   boxesPath: string;
   annotatedPath: string;
@@ -366,7 +367,7 @@ export async function detectScreen(name: string | ObservationInput, { capture }:
     if (!fs.readFileSync(blankPath).equals(blank)) throw new Error('Capture changed while Detect was running.');
   }
   const { boxesPath, annotatedPath } = writeDetectFiles(dir, blank, meta, boxes, labels, clusters);
-  return { dir, boxesPath, annotatedPath, width: meta.width, height: meta.height, boxes, labels };
+  return { dir, boxesPath, annotatedPath, width: meta.width, height: meta.height, boxes, labels, clusters };
 }
 
 /** Persist boxes (including hand-drawn) and rewrite boxes-annotated.png. Keeps existing labels. */
@@ -398,7 +399,8 @@ export async function writeBoxes(name: string, boxes: DetectedBox[], { capture }
       labels = [];
     }
   }
-  const written = writeDetectFiles(dir, blank, meta, clean, labels);
+  const clusters = groupBoxClusters(clean);
+  const written = writeDetectFiles(dir, blank, meta, clean, labels, clusters);
   return {
     dir,
     boxesPath: written.boxesPath,
@@ -407,5 +409,6 @@ export async function writeBoxes(name: string, boxes: DetectedBox[], { capture }
     height: meta.height,
     boxes: clean,
     labels,
+    clusters,
   };
 }

@@ -35,3 +35,5 @@ export type { ValidateReadOptions, ReadValidation, FieldReadEvidence } from './v
 
 export { saveScreenCapture, captureDirectory } from './captures.js';
 export type { CaptureOptions } from './captures.js';
+
+export { suggestElements, type ElementSuggestion } from './suggest.js';

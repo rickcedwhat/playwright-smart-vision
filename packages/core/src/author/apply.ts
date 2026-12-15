@@ -11,6 +11,8 @@ import {
   findAlignedCells,
   insetRect,
   kebab,
+  sectionParentName,
+  sectionTemplateStem,
   ocrRectFromBoxes,
   valueBoxesForOcr,
   relativeToCrop,
@@ -538,7 +540,7 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
   for (const sec of pass.sections || []) {
     const members = membersBySection.get(sec.name);
     if (!members?.length) continue;
-    const parentName = sec.name.replace(/Section$/, '') || sec.name;
+    const parentName = sectionParentName(sec.name);
     if (usedParentNames.has(parentName)) throw new Error(`Sections generate the same parent name: ${parentName}. Rename one section.`);
     usedParentNames.add(parentName);
     absorbedSections.add(sec.name);
@@ -592,7 +594,7 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
       .flatMap((el) => (el.labelIds || []).map((id) => byLabel.get(id)).filter((l): l is DetectedLabel => Boolean(l)));
     const union = unionRects([...secBoxes, ...memberLabels]);
     const crop = clampRect(padRect(union, memberLabels.length ? 4 : 2), png.width, png.height);
-    const filename = `section-${kebab(sec.name)}.png`;
+    const filename = `${sectionTemplateStem(sec.name)}.png`;
     fs.writeFileSync(path.join(tmplDir, filename), cropPng(blank, crop.x, crop.y, crop.width, crop.height));
     indexSections.push({ name: sec.name, filename, ...crop });
     sectionFile.set(sec.name, filename);
