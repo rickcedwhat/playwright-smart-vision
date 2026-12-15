@@ -80,6 +80,19 @@ strategies return CSS points. Template geometry, `location()` and dropdown
 menu search bounds use screenshot pixels. A selection strategy can call
 `open()` for the scale-aware click.
 
+For menus drawn immediately above or below the field, configure the fixture once.
+
+```ts
+test.use({ actionStrategies: { selectOption: Strategies.SelectOption.visualMenu() } });
+```
+
+In the test, call `await form.element('contactMethod').selectOption('phone')`.
+PSV compares frames before and after opening, requires a unique matching
+option in the changed panel and verifies the selected value using the field's
+authored live OCR region. Detached or delayed menus may need a custom strategy.
+`visualMenu(region)` still accepts bounds relative to the live value.
+Omitting the strategy keeps the keyboard default.
+
 ## Require a single OCR target
 
 By default, `getByText` returns the first matching occurrence. Sorting a list
@@ -91,6 +104,11 @@ const rows = inventory.below('skuHeader').leftOf('detailsHeading');
 const item = await rows.getByText('LT240', { strict: true, timeout: 3000 });
 await item.click();
 ```
+
+For scoped strings, built-in OCR tries a 2× grayscale frame on a miss or
+a single low-confidence result, within the lookup budget. This adds OCR work
+only for screenshots up to 2,073,600 source pixels. Regex and custom locators
+keep their existing behavior.
 
 If no text matches, lookup retries until the deadline. Multiple matches fail immediately
 with the query, candidate bounds and matched landmark bounds. A strict click

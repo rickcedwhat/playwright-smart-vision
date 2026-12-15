@@ -8,12 +8,13 @@ import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
-import { AmbiguousTextError, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
+import { openedMenu } from './menu-region.js';
+import { AmbiguousTextError, findAllMatches, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
 import { unhoverBeforeCapture } from './unhover.js';
-import { resolveCharsetSwaps, getOcrStrategy, type FieldRead } from './utils/ocr.js';
+import { resolveCharsetSwaps, getOCRUtil, getOcrStrategy, type FieldRead } from './utils/ocr.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { runHandlers } from './screen-handler.js';
@@ -581,6 +582,23 @@ export class ScreenResult {
     };
   }
 
+  /** @internal Keep panel detection and option OCR on the same post-open frame. */
+  async openMenu(rect: Rect, value: string, open: () => Promise<void>): Promise<TextElement[]> {
+    const before = await this.withLiveShot(async (_, frame) => frame, true);
+    await open();
+    return this.withLiveShot(async (_, { image, deviceScale }) => {
+      if (deviceScale !== before.deviceScale) throw new Error('Device scale changed while opening the menu.');
+      const contains = openedMenu(before.image, image, rect);
+      if (!contains) return [];
+      const options = { preservePunctuation: true, distinct: true, wholeLine: true };
+      const matches = await matchPageText(image, value, options, contains, undefined, this.host?.locator);
+      if (matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE) {
+        throw new Error(`Menu option ${JSON.stringify(value)} has insufficient OCR confidence to click.`);
+      }
+      return matches.map((match, i) => this.textElement({ ...match, deviceScale }, value, undefined, options, i));
+    }, true);
+  }
+
   private async captureMatches(
     query: TextQuery, scope?: TextScope, options?: CaptureOptions, deadline?: number,
   ): Promise<TextMatch[]> {
@@ -608,7 +626,7 @@ export class ScreenResult {
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
     };
-    return this.withLiveShot(async (shot, { deviceScale }) => {
+    return this.withLiveShot(async (shot, { image, deviceScale }) => {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
       let bottom = Infinity;
@@ -631,7 +649,6 @@ export class ScreenResult {
         else right = Math.min(right, location.x);
       }
       checkBudget();
-      const image = await fs.promises.readFile(shot);
       // Playwright writes PNG screenshots. IHDR stores the device-pixel height
       // as a big-endian uint32 at byte 20, without decoding the pixel buffer.
       const imageHeight = image.readUInt32BE(20);
@@ -640,7 +657,30 @@ export class ScreenResult {
         throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, right ${right}).`);
       }
       checkBudget();
-      const matches = await matchPageText(image, query, matching, word => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right, canRead, host.locator, deadline);
+      const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right;
+      let matches = await matchPageText(image, query, matching, inside, canRead, host.locator, deadline);
+      // Small glyphs can merge at native resolution. Retry only scoped string
+      // misses or a single unreadable hit. Never collapse duplicate matches.
+      const weak = matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE;
+      if ((!matches.length || weak) && !host.locator && typeof query === 'string' && canRead()) {
+        // Preserve line context and never turn a clipped word into a match.
+        // Cap the extra pass at four times the pixels of a 1080p screenshot.
+        const width = image.readUInt32BE(16);
+        if (width * imageHeight <= 1920 * 1080) {
+          const { scaledWords } = await import('./utils/scaled-ocr.js');
+          const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), canRead);
+          const retry = findAllMatches(words.filter(inside), query, matching);
+          if (!weak || retry.length > 1) matches = retry;
+          else if (retry.length === 1 && retry[0]!.confidence > matches[0]!.confidence) {
+            // A better read must corroborate the original position.
+            const a = matches[0]!.location;
+            const b = retry[0]!.location;
+            const cx = a.x + a.width / 2;
+            const cy = a.y + a.height / 2;
+            if (cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height) matches = retry;
+          }
+        }
+      }
       return validate(matches, locations).map(match => ({ ...match, deviceScale }));
     }, true);
   }

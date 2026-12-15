@@ -25,7 +25,7 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
   const strategies = {
     keyboard: Strategies.SelectOption.keyboard(),
     arrows: Strategies.SelectOption.arrowKeys(order),
-    pointer: Strategies.SelectOption.visualMenu({ x: -10, y: 32, width: 280, height: 90 }),
+    pointer: Strategies.SelectOption.visualMenu(),
   };
   const controls = [
     { name: 'typeToSelect', left: 32, top: 142, supports: ['keyboard'] },
@@ -83,6 +83,20 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
     const multi = screen.element('multiInput');
     await multi.toHaveValue('Email');
     await multi.selectOption('Mail', { strategy: strategies.arrows });
+
+    // An uncertain option must leave the selected value alone.
+    const ocr = await getOCRUtil();
+    const read = ocr.extractPageWords;
+    try {
+      ocr.extractPageWords = async (...args) =>
+        (await read.apply(ocr, args)).map(word => ({ ...word, confidence: 20 }));
+      await expect(multi.selectOption('Phone', { strategy: strategies.pointer }))
+        .rejects.toThrow(/insufficient OCR confidence/);
+    } finally {
+      ocr.extractPageWords = read;
+    }
+    await page.keyboard.press('Escape');
+    await multi.toHaveValue('Mail');
   } finally {
     extractor.cleanup();
     await cleanupOCR();

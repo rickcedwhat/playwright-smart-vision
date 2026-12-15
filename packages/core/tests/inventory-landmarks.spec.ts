@@ -254,10 +254,15 @@ test('above uses the matched top edge to exclude duplicate text below a moved fo
     });
     const extractPageWords = ocr.extractPageWords;
     try {
-      ocr.extractPageWords = async () => [
-        { text: 'Contained', confidence: 99, x: 400, y: topEdge - 20, width: 80, height: 20 },
-        { text: 'Straddling', confidence: 99, x: 400, y: topEdge - 10, width: 80, height: 20 },
-      ];
+      const width = page.viewportSize()!.width;
+      ocr.extractPageWords = async image => {
+        // Preserve the same physical word positions on the 2× retry.
+        const scale = image.readUInt32BE(16) / width;
+        const word = (text: string, y: number) => ({
+          text, confidence: 99, x: 400 * scale, y: y * scale, width: 80 * scale, height: 20 * scale,
+        });
+        return [word('Contained', topEdge - 20), word('Straddling', topEdge - 10)];
+      };
       const above = notifications.above('activityLog');
       expect(await above.getAllByText('Contained')).toHaveLength(1);
       expect(await above.getAllByText('Straddling')).toHaveLength(0);

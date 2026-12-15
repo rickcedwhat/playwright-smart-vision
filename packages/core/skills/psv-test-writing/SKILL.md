@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.5.0"
   type: core
-  source_paths: "src/screen.ts, src/screen-result.ts, src/element.ts, src/strategies.ts"
+  source_paths: "src/screen.ts, src/screen-result.ts, src/element.ts, src/strategies.ts, src/menu-region.ts, src/utils/scaled-ocr.ts"
 ---
 
 # Write visual tests
@@ -59,17 +59,23 @@ For stateful controls, assert the observed transition: disabled → enabled → 
 
 Keep required observations, optional checks and exclusions explicit. A green run or a coverage manifest is not proof of coverage. Challenge important assertions in separate diagnostic copies with an incorrect input/state while retaining the expected assertion; confirm failure at that assertion. Preserve original outputs. Ask the user about unknown product intent; an unanswered question is not approval.
 
-For a mouse-driven dropdown with a known menu region, use
-`selectOption(value, { strategy: Strategies.SelectOption.visualMenu(region) })`.
-The rectangle is relative to the top left of the required live OCR value region. Include the menu rows and exclude
-the control itself and unrelated labels. The recipe opens the control, clicks
-only a unique text match inside the region on the first capture, and verifies the actual selected
-value. Explicit recipes require a bounded live OCR value region and do not
-use clipboard reads for verification.
+For a mouse-driven dropdown that paints a menu immediately above or below
+the field, configure `actionStrategies.selectOption` with
+`Strategies.SelectOption.visualMenu()`. Then call
+`await form.element('contactMethod').selectOption('phone')`. PSV compares
+the closed and opened frames, clicks only a unique matching option in the
+changed panel, and verifies the selected value. Keep field geometry in the
+authored live value region. Use `visualMenu(region)` only for known geometry
+that detection cannot handle (bounds relative to the live value). Explicit
+recipes require bounded live OCR and do not verify through clipboard reads.
 Use `Strategies.SelectOption.keyboard()` for controls that support typing and
 Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe
 retains the legacy unverified keyboard behavior.
+
+For dynamic text, prefer a strict scoped lookup and the returned element's
+`click()` over a separate OCR helper and `page.mouse.click()`. Built-in OCR
+can retry small text at 2× on the same capture. Keep the full identifier.
 
 Use `screen.below('skuHeader')` to exclude the search field. When the same
 text also appears in the adjacent details pane, use matched landmarks for

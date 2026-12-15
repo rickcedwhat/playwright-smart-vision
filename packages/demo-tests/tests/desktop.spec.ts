@@ -34,6 +34,13 @@ test('fills customer-information fields with Element.fill', async ({ page, visio
   await form.element('phone').part('area').toHaveValue('555');
 });
 
+test('selects a contact method from the newly opened menu', async ({ page, vision }) => {
+  const form = await openNewCustomer(page, vision);
+  const contact = form.element('contactMethod');
+  await contact.toHaveValue('email');
+  await contact.selectOption('phone');
+});
+
 test('save getVariant is disabled and not enabled', async ({ page, vision }) => {
   const form = await openNewCustomer(page, vision);
   const save = form.element('save');
@@ -67,12 +74,12 @@ test('searches for customer by VIN and loads data', async ({ page, vision }) => 
   const crm = vision.screen('crm-system');
   await crm.waitFor();
 
-  // Confirm the VIN filter changes the list. The small table font makes
-  // 41J ambiguous in page OCR, so verify the full VIN in the form below.
+  // Confirm filtering and open the exact VIN below the Customers heading.
   const otherCustomer = await crm.getByText('Jane Doe', { strict: true });
   await crm.element('searchCustomers').fill('1HGBH');
   await otherCustomer.toBeHidden();
-  await (await crm.getByText('John Smith', { strict: true })).click();
+  const result = await crm.below('customers').getByText('1HGBH41JXMN109186', { strict: true });
+  await result.click();
 
   // Customer form should open with data loaded
   const form = vision.screen('customer-information');
