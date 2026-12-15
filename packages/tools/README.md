@@ -47,11 +47,15 @@ repository for the development hub and sample workspace.
 1. Launch against the screen library you want to edit. Use an empty directory
    if you want to try the tool without touching existing assets.
 2. Use **Capture / import** to add a PNG, or select a saved screen in the sidebar.
-3. Run **Detect boxes** to inspect the screenshot and use the first-pass workflow
-   to name your targets. Reload to preview saved changes. Choose **Apply screen
-   changes** to regenerate the templates. Opening a screen link leaves its
-   existing templates in place.
-4. Point your test project's Smart Vision storage configuration at the same
+3. On a new screenshot run **Detect boxes**. For a screen with saved boxes,
+   use them directly. Open **Review suggestions** to inspect crops and edit
+   names, types and label pairings. Check only the additions you need.
+   Use **Name another box** (or **Name boxes** if nothing was suggested)
+   to assign a missed control on the selected capture.
+4. **Apply selected** saves the additions and regenerates templates. Cancel
+   leaves the library alone. If you edited the first-pass file separately,
+   reload and choose **Apply screen changes** to apply those edits.
+5. Point your test project's Smart Vision storage configuration at the same
    screens directory.
 
 For a clean-consumer packaging check, run `pnpm build` and then

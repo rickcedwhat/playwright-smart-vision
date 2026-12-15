@@ -4,13 +4,14 @@ import { archiveScreen, moveScreenElement, previewElementMove, previewScreenDele
  * Mounted under /template-manager on the main tools server (port 2020).
  */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { configure } from '@rickcedwhat/playwright-smart-vision/configure';
-import { captureDirectory, saveScreenCapture, applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
+import { suggestElements, captureDirectory, saveScreenCapture, applyScreen, detectScreen, writeBoxes, writeScreenCatalog, patchElementOptions, patchPartOptions, kebab, screenCatalogKey, validateScreenAuthoring } from '@rickcedwhat/playwright-smart-vision/author';
 import { VisionUtil, ensureCvReady, getCv } from '@rickcedwhat/playwright-smart-vision/utils/vision';
 
 export const TM_V2_BASE = '/template-manager';
@@ -216,6 +217,33 @@ function resetScreenDir(name) {
     fs.rmSync(path.join(dir, ent.name), { recursive: true, force: true });
   }
   return true;
+}
+
+// The same boxes can mean something different after Detect or an agent edit.
+function reviewVersion(dir, source) {
+  const files = ['first-pass.json', 'index.json'].map(file => path.join(dir, file));
+  // Apply rebuilds the whole screen, including controls from other captures.
+  for (const folder of [dir, ...listCaptures(dir).map(id => path.join(dir, 'captures', id))]) {
+    files.push(path.join(folder, 'boxes.json'), path.join(folder, 'blank.png'));
+  }
+  const hash = createHash('sha256').update(source);
+  for (const file of files) {
+    const stat = fs.statSync(file, { throwIfNoEntry: false, bigint: true });
+    hash.update(file).update(stat ? `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs};` : 'missing;');
+  }
+  return hash.digest('hex');
+}
+
+function reviewFor(dir, source, capture, geometry, pass, version) {
+  if (!geometry?.boxes?.length || !Array.isArray(geometry.boxes)) return;
+  if (!pass && ['first-pass.json', 'index.json'].some(file => fs.existsSync(path.join(dir, file)))) return;
+  try {
+    if (version !== reviewVersion(dir, source)) return;
+    return {
+      version,
+      suggestions: suggestElements(geometry, pass ?? undefined, { capture }),
+    };
+  } catch { return; } // Malformed authoring data remains inspectable.
 }
 
 function hasNewerAuthoring(name) {
@@ -527,6 +555,7 @@ async function handleInternal(req, res, url, standalone) {
     const indexPath = path.join(dir, 'index.json');
     const capture = url.searchParams.get('capture') ?? undefined;
     const source = captureDirectory(dir, capture);
+    const version = reviewVersion(dir, source);
     const captures = listCaptures(dir);
     const boxesPath = path.join(source, 'boxes.json');
     const firstPassPath = path.join(dir, 'first-pass.json');
@@ -537,6 +566,7 @@ async function handleInternal(req, res, url, standalone) {
     let boxes = [];
     let labels = [];
     let firstPass = null;
+    let geometry;
     if (fs.existsSync(indexPath)) {
       const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
       elements = index.elements || [];
@@ -545,6 +575,7 @@ async function handleInternal(req, res, url, standalone) {
     if (fs.existsSync(boxesPath)) {
       try {
         const file = JSON.parse(fs.readFileSync(boxesPath, 'utf8'));
+        geometry = file;
         boxes = Array.isArray(file.boxes) ? file.boxes : [];
         labels = Array.isArray(file.labels) ? file.labels : [];
         width = file.width || 0; height = file.height || 0;
@@ -562,6 +593,7 @@ async function handleInternal(req, res, url, standalone) {
       boxes,
       labels,
       firstPass,
+      review: !firstPass || (authoringValidation.valid && !(standalone && newerFirstPass)) ? reviewFor(dir, source, capture, geometry, firstPass, version) : undefined,
       authoringValidation,
       captures,
       hasBlank: fs.existsSync(path.join(source, 'blank.png')),
@@ -588,8 +620,16 @@ async function handleInternal(req, res, url, standalone) {
   if (req.method === 'PUT' && url.pathname === '/api/boxes' && name) {
     await ensureConfigured();
     const body = JSON.parse(await readBody(req) || '{}');
-    const result = await writeBoxes(assertScreenName(name), body.boxes || [], { capture: url.searchParams.get('capture') ?? undefined });
+    const capture = url.searchParams.get('capture') ?? undefined;
+    const result = await writeBoxes(assertScreenName(name), body.boxes || [], { capture });
+    const dir = screenDir(name);
+    const version = reviewVersion(dir, result.dir);
+    const passPath = path.join(dir, 'first-pass.json');
+    const firstPass = fs.existsSync(passPath) && validateScreenAuthoring(name).valid
+      ? JSON.parse(fs.readFileSync(passPath, 'utf8')) : null;
     send(res, 200, {
+      firstPass,
+      review: standalone && firstPass && hasNewerAuthoring(name) ? undefined : reviewFor(dir, result.dir, capture, result, firstPass, version),
       name,
       width: result.width,
       height: result.height,
@@ -630,6 +670,14 @@ async function handleInternal(req, res, url, standalone) {
     if (!firstPass || typeof firstPass !== 'object' || Array.isArray(firstPass)) { send(res, 422, { error: 'Upload must be a non-null authoring object.' }); return; }
     const options = { confirmLayoutChange: url.searchParams.get('confirmLayoutChange') === 'true', catalogDefaults: readDefaults() };
     await ensureConfigured();
+    if (req.headers['if-match']) {
+      const dir = screenDir(name);
+      const source = captureDirectory(dir, url.searchParams.get('capture') ?? undefined);
+      if (req.headers['if-match'] !== reviewVersion(dir, source)) {
+        send(res, 412, { error: 'Screen changed during review. Reload and check the latest suggestions.' });
+        return;
+      }
+    }
     const validation = validateScreenAuthoring(assertScreenName(name), firstPass, options);
     if (!validation.valid) { send(res, 422, { ...validation, error: validation.errors.join(' ') }); return; }
     const result = applyScreen(assertScreenName(name), firstPass, options);

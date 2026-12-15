@@ -511,7 +511,18 @@
   <button type="button" id="resetMenuBtn" hidden aria-hidden="true"></button>
   <div id="resetMenu" hidden></div>
 </header>
-<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"><button id="applyScreenChanges" class="primary standalone-only" type="button" hidden>Apply screen changes</button></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
+<dialog id="suggestDialog" aria-labelledby="suggestHeading">
+  <h2 id="suggestHeading">Review suggestions</h2>
+  <p id="suggestContext"></p>
+  <div id="suggestRows"></div>
+  <select id="extraBox" aria-label="Name an unassigned box"></select>
+  <p id="suggestStatus" role="status"></p>
+  <div class="dialog-actions">
+    <button type="button" value="cancel" id="suggestCancel">Cancel</button>
+    <button type="button" class="primary" id="suggestApply" disabled>Apply selected</button>
+  </div>
+</dialog>
+<div id="workspaceToolbar" role="toolbar" aria-label="Authoring actions"><button id="captureScreen" type="button">Capture / import</button><span id="toolbarAuthor"><button id="reviewSuggestions" hidden>Review suggestions</button><button id="applyScreenChanges" class="primary standalone-only" type="button" hidden>Apply screen changes</button></span><span class="toolbar-spacer"></span><button id="showDefaults" type="button" aria-pressed="false">Project settings</button></div>
 <div id="toast" role="alert"></div>
 <div id="treeMenu" hidden>
   <button type="button" data-act="identify">Identify variants</button>
@@ -1009,6 +1020,7 @@ function namingPrompt(name) {
     'Name the detected boxes for smart-vision screen "' + name + '".',
     '',
     firstPassGuidance,
+    'Use suggestElements from the author entry point with the saved boxes and existing first pass. Inspect crops, keep only relevant assignments and preserve existing definitions.',
     captureGuidance(),
     '',
     'Read:',
@@ -1030,6 +1042,7 @@ function revisionPrompt(name) {
     selected,
     '',
     firstPassGuidance,
+    'Use suggestElements from the author entry point with the saved boxes and existing first pass. Inspect crops, keep only relevant assignments and preserve existing definitions.',
     captureGuidance(),
     '',
     'Read:',
@@ -1733,6 +1746,7 @@ async function loadScreen(name, opts = {}) {
     height: data.height || 0,
     names: {},
     firstPass: data.firstPass || null,
+    review: data.review,
     authoringValidation: data.authoringValidation || null,
   };
   screenStateValid = true;
@@ -1939,6 +1953,8 @@ async function persistBoxes(boxes, status, direction = 'edit') {
       if (direction === 'redo') boxRedo.pop();
       else boxRedo.length = 0;
     }
+    state.review = result.review;
+    if (result.review) state.firstPass = result.firstPass;
     state.boxes = result.boxes;
     state.labels = result.labels || state.labels || [];
     state.width = result.width;
@@ -3238,7 +3254,7 @@ document.querySelectorAll('.view-menu-opt').forEach(btn => {
 
 // Keyboard shortcuts
 document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.target.closest('dialog, input, textarea')) return;
   if (view === 'draft' && !e.altKey && !e.target.isContentEditable && e.target.tagName !== 'SELECT' &&
       (e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'z' || (e.ctrlKey && e.key.toLowerCase() === 'y'))) {
     e.preventDefault();

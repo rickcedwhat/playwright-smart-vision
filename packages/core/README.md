@@ -102,6 +102,22 @@ Uniqueness applies to recognized text. OCR can miss a label, and two rows
 can swap while showing the same text. Use a stable row identifier when
 the row's identity matters.
 
+## Review controls after Detect
+
+```ts
+import { suggestElements } from '@rickcedwhat/playwright-smart-vision/author';
+
+for (const { element, reason } of suggestElements(savedBoxes, existingPass)) {
+  console.log(element.name, element.type, element.boxIds, element.labelIds, reason);
+}
+```
+
+Use the parsed `boxes.json` and `first-pass.json` for a saved screen. On a new
+screen, pass just the result of `detectScreen('customer-form')`. Suggestions
+use box shapes and nearby captions, so ambiguous controls may be skipped.
+Review the crops before adding selected elements to your first pass.
+Only Apply generates templates. See [authoring](skills/psv-authoring/SKILL.md).
+
 ## Installed-version agent guidance
 
 The package ships ordinary Agent Skills alongside its runtime. Read only the skill relevant to the task:
