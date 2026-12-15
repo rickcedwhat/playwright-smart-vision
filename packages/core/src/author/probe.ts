@@ -74,13 +74,17 @@ export async function probeElement(options: {
   if (rows.length !== 1) throw new Error(`Expected one target "${element}" in "${screen}", found ${rows.length}.`);
   const target = await readTarget(directory, rows[0]);
   const screenshot = await fs.readFile(options.screenshot);
+  return { screen, element, ...await probeImage(screenshot, target) };
+}
+
+export async function probeImage(screenshot: Buffer, target: Target) {
   await ensureCvReady();
   const vision = new VisionUtil();
   const color = vision.loadImage(screenshot);
   let frame: ReturnType<VisionUtil['toGrayscale']>;
   try {
     frame = vision.toGrayscale(color);
-    return { screen, element, ...probeTarget(vision, frame, target) };
+    return probeTarget(vision, frame, target);
   } finally {
     frame?.delete();
     color.delete();

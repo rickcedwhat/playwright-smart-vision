@@ -28,7 +28,7 @@ contain screenshots, saved images and local paths.
 With a configured storage root, a missed visible template also checks for
 saved alternatives near the candidate. Compare the suggested image with the
 intended control before changing a test. Only a new explicit call will use
-that target. When none qualifies, review the downloadable crop before
+that target. When offered, review the downloadable crop before
 authoring a template. Hidden checks, parts and custom matchers skip suggestions.
 
 The check starts with the current screen, considers up to 200 entries and
@@ -36,6 +36,25 @@ stops starting comparisons after 600 ms. It shows up to three similarly sized
 templates with grayscale correlation of at least 0.95 and at least 60% overlap
 with the candidate. These are visual clues, not proof of identity. Skipped
 files or exhausted budgets can leave the check partial.
+
+### When the best candidate looks wrong
+
+For a missed label, button, link or tab, the orange outline may land on an
+empty edge. A teal outline marks a separate region worth reviewing. PSV looks
+for a unique reading of the saved text and checks its position against nearby
+templates on the same failed screenshot. It also checks the library there.
+Duplicate readings, conflicting OCR or missing landmarks can leave the result
+inconclusive. Agents can inspect `appearance` in the lookup details JSON.
+
+This extra check runs only after a visible lookup fails without a saved
+alternative at the visual candidate. It uses locally cached Tesseract language
+data, even with a custom reader or locator. It skips large frames (over four
+megapixels), sections and alternate captures, and has a three-second wait
+budget. Successful lookups and value assertions are unchanged.
+
+Confirm the change with the app owner. Use Template Manager to add a variant
+if both styles are valid, replace an obsolete template, or leave the library
+alone and report a regression. Rerun the original test with its threshold intact.
 
 ## Live named actions
 
