@@ -523,3 +523,68 @@ and on a redesigned form that submits the wrong country code. Each case runs
 three times. The report links the screenshots and shows whether the test and
 template images changed. Raw traces and evaluator-only pages stay under
 `evaluator/`. Fresh agents and browser replays are launched explicitly.
+
+## Local OCR comparison (#253)
+
+[Read the visual findings](results/local-ocr/report.md) or rerun the opt-in
+comparison. This is a maintainer benchmark. It makes no changes to the
+published packages, and regular tests do not download any of these models.
+
+Run from the repository root with Node, pnpm, uv and Python 3.12 on macOS
+or Linux supported by the optional engines. Use a clean environment for
+the isolated Python packages. Allow model downloads on first use.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --dir packages/core build
+node --test benchmarks/ocr/score.test.mjs
+uv venv --python 3.12 artifacts/ocr-env
+uv pip install --python artifacts/ocr-env/bin/python -r benchmarks/ocr/requirements.txt
+PYTHON=artifacts/ocr-env/bin/python node benchmarks/ocr/run.mjs
+```
+
+The runner prints a fresh directory under `artifacts/`. Open `report.html`
+directly, export review notes, or inspect `results.json`. The directory
+also contains every engine response, timing sample and input crop. Regenerate
+the report with `node benchmarks/ocr/report.mjs artifacts/ocr-XXXXXX`
+using your run's directory and the same checkout. To repeat with cached
+Hugging Face assets, prefix the run command with `HF_HUB_OFFLINE=1`.
+The Python adapters receive PNG bytes via local files. No screenshots go
+to hosted inference services. Model setup and Python installation can use
+the network. Keep the machine idle and use the same settings for comparisons.
+
+### What counts as a hit
+
+- `ocr/cases.mjs` records the reviewed pixel regions. The runner verifies
+  source hashes before cropping. The engines see the same unmodified frames
+  and fixed crops. No candidate is chosen using the expected answer.
+- Each measurement starts in a separate process per engine mode. Each image
+  gets one unscored call followed by five calls (override with `REPEATS`).
+  We score the first warm response, flag changes across warm runs, and use
+  nearest-rank percentiles across all warm full-screen samples. The first
+  call can include lazy model loading. Load timing begins inside the worker,
+  excluding process startup. Inputs are already in memory except for Detect.
+  Peak resident memory includes the runtime and all images in that process.
+- Exact reads concatenate all returned regions centered in the hand-marked
+  area from left to right. A crop uses all its text. Field normalization
+  uses PSV's normalizeOcrText. Raw engine outputs are preserved separately.
+  A missed detection, wrong character and wrong case all cost one exact read.
+  No fuzzy matching, digit swaps or expected-value retries.
+- Text queries use PSV's findAllMatches with distinct results. Tesseract
+  uses sparse words first, then automatic segmentation on a complete query
+  miss. Both passes are timed separately on the same pixels. RapidOCR uses
+  its optional word boxes. Mirage supplies whole text regions. A center
+  can claim one annotated target once. Extra hits include real occurrences
+  outside the target such as SKU in the search placeholder. Refund is absent
+  from every screen. The inner-word control tests Inventory within the title.
+- The crop-only comparison uses OCRUtil.extractText with defaults and
+  RapidOCR with detection and orientation disabled. It excludes PSV's
+  live region preprocessing and input dispatch. Mirage has no equivalent
+  recognition-only path in this adapter.
+- Detect includes its file reads, OpenCV processing, OCR worker lifecycle
+  and output writes. Its score only measures recoverable strings in known
+  regions. Detect associates values with whole control rectangles. We count a
+  value when that control contains the target center. For the supplement experiment we fill empty regions from a
+  second full-screen pass, preserving every nonempty Detect read. Role
+  checks use the centers of Mirage objects in marked text regions. They
+  are a diagnostic for misleading hints, not a complete UI detection metric.

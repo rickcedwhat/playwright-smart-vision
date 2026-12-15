@@ -1,0 +1,11 @@
+{
+  "packages/core/tests/fixtures/crm-save-ocr.png": "fc23551bcb82050862a604fc13cc4ee1fe0037f0dbfa5e7bca67f071bbb0f61b",
+  "benchmarks/results/inventory-maintenance/theme/reference-inventory-gold.png": "4fccc32dc6c62e509c621c7420940ebf4be20e5b7129085f315de00406cfa725",
+  "benchmarks/results/inventory-maintenance/theme/stock-24.png": "6a096ab71b606c650318f747d8856c565fe0edf0c5b1a5a3c19dfd9ad402b3c5",
+  "benchmarks/results/inventory-maintenance/theme/stock-0.png": "d693de46ec5c22349903461dc15638dfe13143798a33e3c4bdcd588b890e109e",
+  "packages/demo-app/review/dropdowns-menu.png": "0e43b77787107a96aa821a28744c45435d951ef7e6658328e9109076a05fb343",
+  "benchmarks/results/inventory-maintenance/theme/warehouse-title.png": "a01a896cbaddb1676a5e776665fe755a61d6ca2792ccda05015f85a03d49d6b6",
+  "benchmarks/results/inventory-maintenance/theme/warehouse-title-gold.png": "c2e2b026a4498c1d52ed6b1e3e1eb855c750c4578fd9b61ba4ae8d2c426011de",
+  "packages/core/tests/fixtures/crm-active-checkbox/checked.png": "299f2c5f1872dd7612506ed8d54958cb7f767fcbf616807ab4bcbca80d772fb7",
+  "packages/core/tests/fixtures/crm-active-checkbox/unchecked.png": "37e38a6406addf274a46b489b86a376f73a78c1ca96d5e736d04b71003c15e28"
+}
