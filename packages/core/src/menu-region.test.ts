@@ -15,7 +15,7 @@ function frame(...tops: number[]) {
 }
 
 it.each([28, 72])('accepts a changed option inside the panel at y=%i only', top => {
-  const contains = openedMenu(frame(), frame(top), value);
+  const contains = openedMenu(frame(), frame(top), value)?.contains;
   const option = { x: 46, y: top + 6, width: 14, height: 7 };
   expect(contains?.(option)).toBe(true);
   expect(contains?.({ ...option, x: 60 })).toBe(false);

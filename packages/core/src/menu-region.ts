@@ -37,7 +37,8 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
     }
     const height = Math.abs(last - first) + 1;
     if (first < 0 || height < value.height) return;
-    if (minX === left && maxX === right - 1) return; // A wider repaint has no identifiable panel edges.
+    // Even one clipped edge can turn a longer label into a valid prefix.
+    if (minX === left || maxX === right - 1) return;
     return { x: minX, y: Math.min(first, last), width: maxX - minX + 1, height };
   }
   const above = scan(Math.floor(value.y) - 1, -1);
@@ -45,15 +46,22 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
   if (above && below) return;
   const panel = above ?? below;
   if (!panel) return;
-  return (box: Rect) => {
+  const contains = (box: Rect) => {
     if (box.x < panel.x || box.y < panel.y || box.x + box.width > panel.x + panel.width ||
         box.y + box.height > panel.y + panel.height) return false;
-    // Exclude unchanged text visible through a transparent menu.
+    // Check the complete row. Individual words may be unchanged.
     for (let y = Math.floor(box.y); y < box.y + box.height; y++) {
       for (let x = Math.floor(box.x); x < box.x + box.width; x++) {
         if (changed(x, y)) return true;
       }
     }
     return false;
+  };
+  return {
+    bounds: panel,
+    contains,
+    // Keep straddling words until the full row can be checked against the panel.
+    overlaps: (box: Rect) => box.x < panel.x + panel.width && box.x + box.width > panel.x &&
+      box.y < panel.y + panel.height && box.y + box.height > panel.y,
   };
 }

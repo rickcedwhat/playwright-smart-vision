@@ -586,17 +586,27 @@ export class ScreenResult {
   async openMenu(rect: Rect, value: string, open: () => Promise<void>): Promise<TextElement[]> {
     const before = await this.withLiveShot(async (_, frame) => frame, true);
     await open();
-    return this.withLiveShot(async (_, { image, deviceScale }) => {
+    const locator = this.host?.locator;
+    const options = { preservePunctuation: true, distinct: true, wholeLine: true };
+    let original: Rect | undefined;
+    const readMenu = (deadline?: number) => this.withLiveShot(async (_, { image, deviceScale }) => {
       if (deviceScale !== before.deviceScale) throw new Error('Device scale changed while opening the menu.');
-      const contains = openedMenu(before.image, image, rect);
-      if (!contains) return [];
-      const options = { preservePunctuation: true, distinct: true, wholeLine: true };
-      const matches = await matchPageText(image, value, options, contains, undefined, this.host?.locator);
+      const panel = openedMenu(before.image, image, rect);
+      if (!panel) return [];
+      const { x, y, width, height } = panel.bounds;
+      if (original && (original.x !== x || original.y !== y || original.width !== width || original.height !== height)) {
+        return [];
+      }
+      original = panel.bounds;
+      const rows = await matchPageText(image, value, options, panel.overlaps, undefined, locator, deadline);
+      const matches = rows.filter(row => panel.contains(row.location));
       if (matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE) {
         throw new Error(`Menu option ${JSON.stringify(value)} has insufficient OCR confidence to click.`);
       }
-      return matches.map((match, i) => this.textElement({ ...match, deviceScale }, value, undefined, options, i));
+      return matches.map(match => ({ ...match, deviceScale }));
     }, true);
+    const matches = await readMenu();
+    return matches.map(match => this.textElement(match, value, undefined, options, 0, locator ? readMenu : undefined));
   }
 
   private async captureMatches(
@@ -685,13 +695,21 @@ export class ScreenResult {
     }, true);
   }
 
-  private textElement(match: TextMatch, query: TextQuery, scope?: TextScope, options?: CaptureOptions, index = 0): TextElement {
+  private textElement(
+    match: TextMatch, query: TextQuery, scope?: TextScope, options?: CaptureOptions, index = 0,
+    refreshMenu?: (deadline?: number) => Promise<TextMatch[]>,
+  ): TextElement {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope || options?.strict || this.host?.locator
         ? async deadline => {
             const locator = this.host?.locator;
-            const current = await this.captureMatches(query, scope, options, locator ? deadline : undefined);
+            const current = refreshMenu
+              ? await refreshMenu(deadline)
+              : await this.captureMatches(query, scope, options, locator ? deadline : undefined);
+            if (refreshMenu && current.length > 1) {
+              throw new AmbiguousTextError(`Ambiguous menu option ${String(query)}. Repeat the lookup.`);
+            }
             if (!locator || options?.strict) return current.slice(index, index + 1);
 
             // Reordering can put an unrelated same-label control at the old index.

@@ -154,3 +154,55 @@ test('release clears the previous locator before asynchronous disposal finishes'
     await closing;
   }
 });
+
+test('menu matching keeps whole rows and rechecks only the same open panel', async ({ page }) => {
+  const phone = { ...word, text: 'Phone', x: 46, y: 78, width: 20, height: 8 };
+  const suffix = { ...phone, text: 'support', x: 68, width: 12 };
+  const status = { ...phone, text: 'Status', x: 155 };
+  let words = [phone, status];
+  const locator = { ...provider, create: () => ({ locate: () => words }) };
+  await page.setContent(`<body style="margin:0;height:100vh" onclick="document.title+='clicked'">
+    <div id="panel" hidden style="position:absolute;left:38px;top:72px;width:44px;height:30px;
+      border:1px solid black;box-sizing:border-box">
+      <div style="margin:5px;width:20px;height:8px;background:black"></div>
+    </div></body>`);
+  const toggle = (hidden: boolean) => page.evaluate(hide => {
+    document.getElementById('panel')!.hidden = hide;
+  }, hidden);
+  try {
+    await init({ page, strategies: { ocr: { locator } } });
+    const sample = screen(config, { wait: false });
+    const open = async (label: string) => {
+      await toggle(true);
+      return sample.openMenu({ x: 40, y: 60, width: 40, height: 10 }, label, () => toggle(false));
+    };
+
+    // Only the first word has changed pixels. The suffix still belongs to the row.
+    words = [phone, suffix, status];
+    expect(await open('Phone')).toHaveLength(0);
+    expect(await open('Phone support')).toHaveLength(1);
+    words = [phone, { ...suffix, width: 25 }];
+    expect(await open('Phone')).toHaveLength(0);
+    expect(await open('Phone support')).toHaveLength(0);
+    await page.locator('#panel').evaluate(el => { el.style.width = '130px'; el.style.background = 'black'; });
+    words = [phone, { ...suffix, x: 90, width: 40 }];
+    expect(await open('Phone')).toHaveLength(0);
+    await page.locator('#panel').evaluate(el => { el.style.width = '44px'; el.style.background = 'black'; });
+
+    words = [phone, status];
+    const [option] = await open('Phone');
+    words = [phone, { ...phone, y: 91 }];
+    await expect(option!.click()).rejects.toThrow(/Ambiguous/);
+    words = [{ ...phone, confidence: 20 }];
+    await expect(option!.click()).rejects.toThrow(/insufficient OCR confidence/);
+    words = [phone, status];
+    await toggle(true);
+    await expect(option!.click()).rejects.toThrow(/no longer visible/);
+    expect(await page.title()).toBe('');
+    await toggle(false);
+    await option!.click();
+    expect(await page.title()).toBe('clicked');
+  } finally {
+    await release();
+  }
+});
