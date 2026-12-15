@@ -1,3 +1,4 @@
+import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
 import type { ActionStrategies } from './strategies.js';
@@ -60,6 +61,7 @@ export interface LandmarkTextLookup extends ScopedTextLookup {
 type CapturedFrame = { image: Buffer; sequence: number; revision: number; deviceScale?: number | undefined };
 
 export type ScreenHost = {
+  locator?: LocatorScope;
   extractor: ScreenExtractor;
   screen: ScreenConfig;
   shotDir: string;
@@ -139,7 +141,7 @@ export class ScreenResult {
     extractor: ScreenExtractor,
     screen: ScreenConfig,
     shotDir: string,
-    options: { overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
+    options: { locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
   ): ScreenResult {
     return new ScreenResult({
       elements: [],
@@ -148,6 +150,7 @@ export class ScreenResult {
       emptyElements: 0,
     }, page, {
       extractor,
+      ...(options.locator && { locator: options.locator }),
       screen,
       shotDir,
       ...(options.actions !== undefined && { actions: { ...options.actions } }),
@@ -589,17 +592,18 @@ export class ScreenResult {
     const matching = options?.strict ? { ...options, distinct: true } : options;
     const validate = (matches: TextMatch[], locations?: Map<ElementConfig, Rect>) => {
       if (options?.strict && matches.length > 1) {
+        const source = host.locator ? ` OCR locator: ${host.locator.provider.name}.` : '';
         const landmarks = locations && [...locations].map(([anchor, bounds]) => ({ name: anchor.name, bounds }));
         throw new AmbiguousTextError(
           `Ambiguous text ${String(query)} in ${textScopeLabel(scope)}: ${matches.length} matches. ` +
           `Candidate bounds (screenshot pixels): ${JSON.stringify(matches.map(m => m.location))}` +
-          (landmarks ? `. Landmarks: ${JSON.stringify(landmarks)}` : ''),
+          (landmarks ? `. Landmarks: ${JSON.stringify(landmarks)}` : '') + source,
         );
       }
       return matches;
     };
     if (!scope) {
-      return validate(await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined));
+      return validate(await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined, host.locator, deadline));
     }
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
@@ -636,7 +640,7 @@ export class ScreenResult {
         throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, right ${right}).`);
       }
       checkBudget();
-      const matches = await matchPageText(image, query, matching, word => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right, canRead);
+      const matches = await matchPageText(image, query, matching, word => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right, canRead, host.locator, deadline);
       return validate(matches, locations).map(match => ({ ...match, deviceScale }));
     }, true);
   }
@@ -644,8 +648,8 @@ export class ScreenResult {
   private textElement(match: TextMatch, query: TextQuery, scope?: TextScope, options?: CaptureOptions, index = 0): TextElement {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
-      scope || options?.strict
-        ? async () => (await this.captureMatches(query, scope, options)).slice(index, index + 1)
+      scope || options?.strict || this.host?.locator
+        ? async deadline => (await this.captureMatches(query, scope, options, this.host?.locator ? deadline : undefined)).slice(index, index + 1)
         : undefined);
   }
 
@@ -680,7 +684,7 @@ export class ScreenResult {
             return this.textElement(matches[0], query, scope, selection);
           }
         } catch (error) {
-          if (error instanceof AmbiguousTextError) throw error;
+          if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;
@@ -728,6 +732,7 @@ export class ScreenResult {
           if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
           lastError = undefined;
         } catch (error) {
+          if (error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;

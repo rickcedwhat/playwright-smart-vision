@@ -1,3 +1,4 @@
+import { LocatorScope, type OcrLocator } from './ocr-locator.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,8 +73,10 @@ export function bindOcrScreen(
   extractor: FieldExtractor,
   shotDir: string,
   options: BindOcrScreenOptions = {},
+  locator?: LocatorScope,
 ): ScreenResult {
   return ScreenResult.bind(page, extractor, config, shotDir, {
+    ...(locator && { locator }),
     ...(options.overlay !== undefined && { overlay: options.overlay }),
     ...(options.unhover !== undefined && { unhover: options.unhover }),
     ...(options.actions !== undefined && { actions: { ...options.actions } }),
@@ -113,6 +116,8 @@ interface InitOptions {
 interface InitState {
   config: InitOptions;
   extractor: FieldExtractor;
+  locator: LocatorScope | undefined;
+  locators: LocatorScope[];
   extractors: Array<{ reader: OcrReader | undefined; language: string; extractor: FieldExtractor }>;
   shotDir: string;
 }
@@ -134,7 +139,13 @@ function defaultShotDir(): string {
  *   const customerInfo = screen('customer-info');
  */
 export async function init(options: InitOptions): Promise<void> {
-  const existing = getOcrStrategy();
+  let existing = getOcrStrategy();
+  // A full-screen provider must be selected explicitly on a different page.
+  const resetLocator = existing?.locator && initState?.config.page !== options.page;
+  if (resetLocator) {
+    existing = { ...existing };
+    delete existing.locator;
+  }
   const next = options.strategies?.ocr;
   const merged = existing && next
     ? {
@@ -148,13 +159,20 @@ export async function init(options: InitOptions): Promise<void> {
   // A screen bound before a later init() still owns its original reader.
   const reader = merged?.reader;
   const language = merged?.language ?? 'eng';
+  const locators = initState?.locators ?? [];
+  const provider = merged?.locator;
+  let locator = locators.find(entry => entry.provider === provider && entry.language === language);
+  if (provider && !locator) {
+    locator = new LocatorScope(provider, language);
+    locators.push(locator);
+  }
   const extractors = initState?.extractors ?? [];
   const previous = extractors.find(entry => entry.reader === reader && entry.language === language);
   const extractor = previous?.extractor ?? await createOcrExtractor(reader, language);
   if (!previous) extractors.push({ reader, language, extractor });
   initState = {
     config: { ...initState?.config, ...options },
-    extractor, extractors, shotDir: initState?.shotDir ?? defaultShotDir(),
+    locator, locators, extractor, extractors, shotDir: initState?.shotDir ?? defaultShotDir(),
   };
 
   if (options.unhoverPoint !== undefined) {
@@ -168,7 +186,7 @@ export async function init(options: InitOptions): Promise<void> {
   if (options.strategies?.actions) {
     setPageActionStrategies(options.page, options.strategies.actions);
   }
-  if (next !== undefined) {
+  if (next !== undefined || resetLocator) {
     setOcrStrategy(merged);
     await getOCRUtil();
   }
@@ -230,6 +248,7 @@ export function screen(
     initState.extractor,
     options.shotDir ?? initState.shotDir,
     mergedOptions,
+    initState.locator,
   );
   if (options.wait === false) {
     return result;
@@ -240,6 +259,7 @@ export function screen(
 /** Release shared OCR/CV resources. Optional — registered automatically by init(). */
 export async function release(): Promise<void> {
   const extractors = initState?.extractors ?? [];
+  const locators = initState?.locators ?? [];
   initState = null;
   setUnhoverPoint(undefined);
   clearConfigUnhoverPoint();
@@ -249,7 +269,10 @@ export async function release(): Promise<void> {
   setFillStrategy(undefined);
   setHoverStrategy(undefined);
   setDblClickStrategy(undefined);
-  const results = await Promise.allSettled(extractors.map(({ extractor }) => extractor.dispose()));
+  const results = await Promise.allSettled([
+    ...extractors.map(({ extractor }) => extractor.dispose()),
+    ...locators.map(locator => locator.dispose()),
+  ]);
   await cleanupOCR({ resetStrategy: true });
   for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
@@ -271,6 +294,7 @@ export interface ScreenFixtures {
   actionStrategies: ActionStrategies;
   ocrOverlay: boolean;
   ocrReader?: OcrReader;
+  ocrLocator?: OcrLocator;
   /** Directory containing `{name}/index.json` + templates. Required for `vision.screen('name')`. */
   storageRoot?: string;
 }
@@ -305,16 +329,18 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
       { scope: 'worker' },
     ],
 
+    ocrLocator: [undefined, { option: true }],
     ocrReader: [undefined, { option: true }],
     ocrOverlay: [false, { option: true }],
     storageRoot: [undefined, { option: true }],
     actionStrategies: [{}, { option: true }],
 
     vision: async (
-      { page, _ocrReady, ocrOverlay, ocrReader, storageRoot, actionStrategies }: {
+      { page, _ocrReady, ocrOverlay, ocrReader, ocrLocator, storageRoot, actionStrategies }: {
         page: Page;
         _ocrReady: void;
         ocrReader?: OcrReader;
+        ocrLocator?: OcrLocator;
         ocrOverlay: boolean;
         storageRoot?: string;
         actionStrategies: ActionStrategies;
@@ -331,6 +357,7 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
       } catch {
         // optional
       }
+      const locator = ocrLocator && new LocatorScope(ocrLocator, getOcrStrategy()?.language ?? 'eng');
       const extractor = await createOcrExtractor(ocrReader);
       const shotDir = testInfo.outputPath('ocr-shots');
       fs.mkdirSync(shotDir, { recursive: true });
@@ -342,11 +369,11 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
             return bindOcrScreen(page, config, extractor, options.shotDir ?? shotDir, {
               overlay: ocrOverlay, ...options,
               actions: mergeActionStrategies(fixtureActions, options.actions),
-            });
+            }, locator);
           },
         });
       } finally {
-        await extractor.dispose();
+        try { await locator?.dispose(); } finally { await extractor.dispose(); }
       }
     },
   }) as unknown as TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions>;

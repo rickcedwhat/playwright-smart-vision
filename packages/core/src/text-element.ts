@@ -1,3 +1,4 @@
+import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import type { Page } from '@playwright/test';
 import type { Rect } from './types.js';
 import { ocrStep, expectTimeout } from './ocr-step.js';
@@ -21,6 +22,7 @@ function normalise(s: string): string {
 
 export interface WordBox {
   text: string;
+  /** Word recognition confidence from the selected engine, 0–100. */
   confidence: number;
   x: number;
   y: number;
@@ -72,7 +74,7 @@ function unionRect(window: WordBox[]): Rect {
   return { x, y, width: x2 - x, height: y2 - y };
 }
 
-/** Average Tesseract confidence (0–100) → 0–1. */
+/** Average word recognition confidence (0–100) → 0–1. */
 function avgConfidence(window: WordBox[]): number {
   return window.reduce((s, w) => s + w.confidence, 0) / window.length / 100;
 }
@@ -147,7 +149,13 @@ export async function matchPageText(
   options?: MatchOptions,
   include: (word: WordBox) => boolean = () => true,
   canReadAgain: () => boolean = () => true,
+  locator?: LocatorScope,
+  deadline?: number,
 ): Promise<TextMatch[]> {
+  if (locator) {
+    const words = await locator.words(image, deadline);
+    return findAllMatches(words.filter(include), query, options);
+  }
   const ocr = await getOCRUtil();
   const sparse = findAllMatches((await ocr.extractPageWords(image)).filter(include), query, options);
   if (sparse.length || !canReadAgain()) return sparse;
@@ -170,13 +178,13 @@ export async function captureScaledScreenshot(page: Page, shotPath: string) {
 /** Match visible text in a single live screenshot. */
 export async function captureTextMatches(
   page: Page, shotDir: string, screenName: string, query: TextQuery, unhover?: boolean, options?: MatchOptions,
-  canReadAgain?: () => boolean,
+  canReadAgain?: () => boolean, locator?: LocatorScope, deadline?: number,
 ): Promise<TextMatch[]> {
   fs.mkdirSync(shotDir, { recursive: true });
   const shotPath = path.join(shotDir, `${screenName}-text-live.png`);
   await unhoverBeforeCapture(page, unhover);
   const { image, deviceScale } = await captureScaledScreenshot(page, shotPath);
-  const matches = await matchPageText(image, query, options, undefined, canReadAgain);
+  const matches = await matchPageText(image, query, options, undefined, canReadAgain, locator, deadline);
   return matches.map(match => ({ ...match, deviceScale }));
 }
 
@@ -207,7 +215,7 @@ export class TextElement {
     private screenName?: string,
     private unhover?: boolean,
     private actions?: ActionStrategies,
-    private refreshMatches?: () => Promise<TextMatch[]>,
+    private refreshMatches?: (deadline?: number) => Promise<TextMatch[]>,
   ) {
     this.originalText = match.text;
   }
@@ -285,16 +293,17 @@ export class TextElement {
         return undefined;
       };
       if (this.refreshMatches) {
-        const deadline = Date.now() + (options?.timeout ?? expectTimeout());
+        const timeout = options?.timeout ?? expectTimeout();
+        const deadline = Date.now() + timeout;
         let issue: string | undefined;
         let cause: unknown;
         do {
           let found: TextMatch | undefined;
           try {
-            found = (await this.refreshMatches())[0];
+            found = (await this.refreshMatches(timeout > 0 ? deadline : undefined))[0];
             cause = undefined;
           } catch (error) {
-            if (error instanceof AmbiguousTextError) throw error;
+            if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
             cause = error;
           }
           if (found) {
@@ -305,8 +314,8 @@ export class TextElement {
             issue = `Text ${formatQuery(this.query)} is no longer visible.`;
           }
           if (Date.now() >= deadline) break;
-          await new Promise<void>(resolve => setTimeout(resolve, 150));
-        } while (true);
+          await new Promise<void>(resolve => setTimeout(resolve, Math.min(150, deadline - Date.now())));
+        } while (Date.now() < deadline);
         throw new Error(issue, { cause });
       }
       const first = check();
@@ -334,8 +343,8 @@ export class TextElement {
     return this.toBeVisible(options);
   }
 
-  private async currentMatches(): Promise<TextMatch[]> {
-    if (this.refreshMatches) return this.refreshMatches();
+  private async currentMatches(deadline?: number): Promise<TextMatch[]> {
+    if (this.refreshMatches) return this.refreshMatches(deadline);
     return captureTextMatches(this.page!, this.shotDir!, this.screenName ?? 'screen', this.query, this.unhover);
   }
 
@@ -349,16 +358,19 @@ export class TextElement {
     if (!this.refreshMatches && already) return;
     let firstCapture = Boolean(this.refreshMatches);
     while (firstCapture || Date.now() < deadline) {
-      if (!firstCapture) await new Promise<void>((r) => setTimeout(r, 150));
+      if (!firstCapture) {
+        await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
+        if (Date.now() >= deadline) break;
+      }
       firstCapture = false;
       try {
-        const found = await this.currentMatches();
+        const found = await this.currentMatches(timeout > 0 ? deadline : undefined);
         lastConf = found[0]?.confidence ?? 0;
         if (found[0]) this.match = found[0];
         const met = wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE;
         if (met) return;
       } catch (error) {
-        if (error instanceof AmbiguousTextError) throw error;
+        if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
         // navigation / partial screenshot
       }
     }
