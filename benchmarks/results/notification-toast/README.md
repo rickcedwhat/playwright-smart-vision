@@ -100,3 +100,34 @@ subscribes at the start of each search. A canvas created later can be missed.
 Experiment with canvas frames as extra wakeups. Measure the cost of watching
 many canvases, replacement detection, navigation and real cross-browser
 support before exposing a public option.
+
+## Which assertion distinguishes saved from failed?
+
+[Run the assertion comparison](../../README.md#does-the-toast-say-the-right-thing).
+A single Chromium run with 120 trials. Each method had 12 chances per
+message across four durations and three schedules. The variant method
+used references for both outcomes. Appearance and visibility had only
+the success PNG. Scoped OCR used a landmark above the notification.
+
+| Check | Saved accepted / 12 | Failed accepted / 12 | Failed rejected after seeing it | Failed missed |
+| --- | ---: | ---: | ---: | ---: |
+| Visible | 11 | 11 | 0 | 1 |
+| Variant | 9 | 0 | 9 | 3 |
+| Appearance | 11 | 0 | 11 | 1 |
+| Scoped OCR | 7 | 0 | 8 | 4 |
+| Visible then OCR | 6 | 0 | 6 | 6 |
+
+A missed failure says nothing about recognition quality. The message
+must be present in the deciding screenshot to count as rejected. A
+separate visibility assertion before OCR can lose that screenshot.
+
+In the immediate 50 ms success case, visibility captured the right
+message. The next screenshot for OCR started 137 ms later and the
+toast was gone. Use scoped text directly when wording matters, or use
+a state with confirmed examples of each outcome. A strict appearance
+works for stable rendering. Visibility alone cannot prove the message.
+
+Timing is illustrative. The two retry scenarios begin with a blank miss
+and trigger 75 ms later. A fast retry can sample the blank screen again
+and spend the visible window processing it. These counts are not expected
+success rates for other applications.
