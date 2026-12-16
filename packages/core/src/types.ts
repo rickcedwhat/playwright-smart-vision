@@ -107,8 +107,8 @@ export interface ElementConfig {
   /** Unique identifier for this element */
   name: string;
   
-  /** Path to the template image for this element (if no variants) */
-  templatePath?: string | undefined;
+  /** One template path or interchangeable appearances of a single element */
+  templatePath?: string | readonly string[] | undefined;
 
   /** Baseline for an element authored from an alternate screen capture. */
   alternateCapturePath?: string | undefined;

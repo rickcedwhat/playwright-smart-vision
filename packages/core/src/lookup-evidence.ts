@@ -1,3 +1,4 @@
+import { templateFiles } from './template-files.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -126,7 +127,9 @@ export async function lookupFeedback(
     const crop = cropCandidate(source, candidate);
     const title = [screen, config.name, part].filter(Boolean).join('.');
     const templates = [
-      ...(config.templatePath ? [{ label: 'Default', file: config.templatePath }] : []),
+      ...(config.templatePath ? templateFiles(config.name, config.templatePath).map((file, i, files) => ({
+        label: files.length === 1 ? 'Default' : `Appearance ${i + 1}`, file,
+      })) : []),
       ...Object.entries(config.variants ?? {}).map(([label, variant]) => ({ label, file: variant.template })),
       ...(config.sectionTemplatePath ? [{ label: 'Section', file: config.sectionTemplatePath }] : []),
     ];

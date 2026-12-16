@@ -1,3 +1,4 @@
+import { resolveTemplates } from './template-files.js';
 import type { ElementConfig, FieldPart, Rect, ScreenComparison, ElementType } from './types.js';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -107,7 +108,7 @@ export function defineScreen(config: {
   blankScreen?: string;
   elements: Array<{
     name: string;
-    template?: string;  // For single-state elements
+    template?: string | readonly string[];  // Interchangeable images of one element
     variants?: Record<string, { template: string }>;  // For multi-state elements
     type?: ElementType;
     section?: string;  // Filename in templates/, locates a parent region first
@@ -135,9 +136,9 @@ export function defineScreen(config: {
       type: el.type,
     };
     
-    // Handle single template or variants
-    if (el.template) {
-      elementConfig.templatePath = path.join(config.baseDir, 'templates', el.template);
+    if (el.template !== undefined) {
+      if (el.variants) throw new Error(`Element "${el.name}" cannot combine template and variants.`);
+      elementConfig.templatePath = resolveTemplates(config.baseDir, el.name, el.template);
     } else if (el.variants) {
       elementConfig.variants = {};
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {
