@@ -52,3 +52,9 @@ test('published evidence covers every applicable pair and can be rescored', () =
     }
   }
 });
+
+test('a missing landmark cannot verify absence', () => {
+  const observation = { miss: 'Text scope anchor "title" is not visible for screen.below("title").' };
+  assert.equal(score({ box: null }, observation).outcome, 'unavailable');
+  assert.equal(score({ box: [0, 0, 10, 10] }, observation).outcome, 'miss');
+});

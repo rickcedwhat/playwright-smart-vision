@@ -12,6 +12,9 @@ export function score(row, observation) {
       assertionCorrect: accepted === (row.query === row.value),
     };
   }
+  if (!row.box && !click && observation.miss?.startsWith('Text scope anchor ')) {
+    return { outcome: 'unavailable' };
+  }
   if (!row.box) return { outcome: click ? 'false-pass' : 'rejected' };
   return { outcome: !click ? 'miss' : within(click, row.box) ? 'hit' : 'wrong-location' };
 }
