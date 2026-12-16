@@ -116,7 +116,11 @@ For a read-only quantity, scope to the visible labels around it. Locate the
 format first so an incorrect number still appears in the assertion failure.
 
 ```ts
-const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
-const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
-await quantity.toHaveText('24 units');
+import type { ScreenResult } from '@rickcedwhat/playwright-smart-vision';
+
+export async function checkStock(inventory: ScreenResult) {
+  const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+  const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
+  await quantity.toHaveText('24 units');
+}
 ```
