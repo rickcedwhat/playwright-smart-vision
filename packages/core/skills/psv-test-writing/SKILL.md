@@ -58,7 +58,7 @@ Selected/default values need an authored `ocrSource: "live"` and bounded `ocrRec
 Assert field data with `toHaveValue()`. If OCR reads IL as m, inspect the crop with `validateRead()` before changing the test. A saved appearance alone cannot establish a business value. Challenge any fallback with a plausible wrong value (IN for IL) and an empty field. For a field with an OCR rectangle, variant matching requires one unique matching value crop inside the template. Check `info().variantRejection` if the label is visible but no appearance matches.
 
 [Choose a state, appearance or theme check](references/appearances.md) when the design varies.
-For a known uniform resize, use `vision.screen(name, { scale: 1.25 })` with the original templates. Measure live screenshot pixels divided by authored pixels. Check another landmark and reject a wrong state. Do not guess a scale to hide a layout change or save duplicate enlarged crops.
+For a known uniform resize, use `vision.screen(name, { scale: 1.25 })` with the original templates. Measure live screenshot pixels divided by authored pixels. After a mid-test zoom, call `preview.setScale(ratio)` between actions on the same screen. Use the absolute ratio, keep named elements and repeat any OCR text lookup. Check another landmark and reject a wrong state. Do not guess a scale to hide a layout change or save duplicate enlarged crops.
 
 Keep alternate labels under one variant and use `toHaveVariant('loading')` for progress.
 For a status color, inspect `await badge.getColors()` on a tight template.

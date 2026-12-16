@@ -20,6 +20,7 @@ export type TypedResult<
   ScreenResult,
   | 'waitFor'
   | 'refresh'
+  | 'setScale'
   | 'waitForElement'
   | 'allElements'
   | 'filledElements'

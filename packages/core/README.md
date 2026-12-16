@@ -123,7 +123,26 @@ await preview.below('title').getByText('Connected');
 screenshot pixels. PSV resizes reference images in memory and scales relative
 OCR regions and parts. Each binding caches its own resized images and checks
 for changed source bytes. The original files, browser zoom and live screenshot
-stay unchanged. If the ratio changes, bind the screen again.
+stay unchanged.
+
+If the app zooms partway through the test, update the existing screen after
+the zoom finishes. `setScale()` takes an absolute ratio and returns immediately.
+
+```ts
+const save = preview.element('save');
+await save.toHaveVariant('loading');
+
+// The application returns from 125% to its original size.
+preview.setScale(1);
+await save.toHaveVariant('ready');
+```
+
+Named elements, parts and scopes such as `preview.below('title')` follow the
+new scale. Repeat `getByText()` for a fresh OCR result before clicking it.
+Changing scale clears cached observations. The next action or assertion
+captures a new frame. Call `await preview.refresh()` before reading cached
+values synchronously. Finish actions before changing scale. A lookup interrupted
+by a scale change can fail and already dispatched input cannot be undone.
 
 Use this for a known uniform resize. Device pixel ratio is already handled
 when translating a matched point to a mouse click. Don't multiply it in again

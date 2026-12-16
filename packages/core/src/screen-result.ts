@@ -1,4 +1,4 @@
-import { scaledAssets, type ScaledAssets } from './screen-scale.js';
+import { scaleRevision, scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
@@ -45,11 +45,11 @@ export type ScreenExtractor = {
 
 type TextMatchOptions = { preservePunctuation?: boolean };
 type CaptureOptions = TextMatchOptions & { strict?: boolean };
-type TextBoundary = { direction: 'below' | 'above' | 'leftOf' | 'rightOf'; anchor: ElementConfig };
+type TextBoundary = { direction: 'below' | 'above' | 'leftOf' | 'rightOf'; anchor: string };
 type TextScope = readonly TextBoundary[];
 
 function textScopeLabel(scope?: TextScope): string {
-  return 'screen' + (scope?.map(({ direction, anchor }) => `.${direction}(${JSON.stringify(anchor.name)})`).join('') ?? '');
+  return 'screen' + (scope?.map(({ direction, anchor }) => `.${direction}(${JSON.stringify(anchor)})`).join('') ?? '');
 }
 
 export interface ScopedTextLookup {
@@ -72,6 +72,7 @@ export type ScreenHost = {
   extractor: ScreenExtractor;
   screen: ScreenConfig;
   shotDir: string;
+  atScale?: (scale: number) => ScreenConfig;
   overlay?: boolean;
   /** Override global unhoverBeforeCapture for this bind. */
   unhover?: boolean;
@@ -132,6 +133,29 @@ function extractionConfigs(host: ScreenHost): ElementConfig[] {
  * Provides chainable access to elements with assertions
  */
 export class ScreenResult {
+  [scaleRevision] = 0;
+
+  /** Set the absolute live-to-authored pixel ratio. The next lookup observes a fresh frame. */
+  setScale(scale: number): void {
+    if (!this.host?.atScale) throw new Error('setScale requires a live vision.screen() or bindOcrScreen() binding.');
+    if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('Screen scale must be a positive finite number.');
+    if ((scaledAssets(this.host.screen)?.scale ?? 1) === scale) return;
+    // Rebuild from the original definition before discarding any valid observations.
+    this.host.screen = this.host.atScale(scale);
+    this[scaleRevision]++;
+    this.completedFrame = ++this.nextFrame;
+    this.locationOverrides.clear();
+    this.comparison = { elements: [], totalElements: 0, filledElements: 0, emptyElements: 0 };
+    this.refreshing = undefined;
+    this.markDirty();
+  }
+
+  private requireScale(revision: number) {
+    if (revision !== this[scaleRevision]) {
+      throw new ValueReadConfigurationError('Screen scale changed during lookup. Retry the operation at the new scale.');
+    }
+  }
+
   private dirty = false;
   private revision = 0;
   private nextFrame = 0;
@@ -166,7 +190,7 @@ export class ScreenResult {
     extractor: ScreenExtractor,
     screen: ScreenConfig,
     shotDir: string,
-    options: { locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
+    options: { atScale?: (scale: number) => ScreenConfig; locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
   ): ScreenResult {
     return new ScreenResult({
       elements: [],
@@ -175,6 +199,7 @@ export class ScreenResult {
       emptyElements: 0,
     }, page, {
       extractor,
+      ...(options.atScale && { atScale: options.atScale }),
       ...(options.locator && { locator: options.locator }),
       screen,
       shotDir,
@@ -309,6 +334,7 @@ export class ScreenResult {
     }
     const visible = options.visible !== false;
     const timeout = options.timeout ?? 15_000;
+    const generation = this[scaleRevision];
     const entries = names
       .map((name) => ({ name, config: this.host!.screen.elementConfigs.find((c) => c.name === name) }))
       .filter((e): e is { name: string; config: ElementConfig } => !!e.config);
@@ -327,6 +353,7 @@ export class ScreenResult {
     while (Date.now() < deadline) {
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
+          this.requireScale(generation);
           lastMiss = undefined;
           for (const { name, config } of entries) {
             const located = await this.host!.extractor.locateOnScreenshot(shot, config);
@@ -364,6 +391,7 @@ export class ScreenResult {
   async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false) {
     const host = this.host;
     if (!host) throw new Error('Live input requires a bound screen.');
+    const generation = this[scaleRevision];
     const config = extractionConfigs(host).find(item => item.name === name);
     if (!config) throw new Error(`Unknown element "${name}" in screen "${host.screen.name}"`);
     const deadline = Date.now() + timeout;
@@ -375,6 +403,7 @@ export class ScreenResult {
       miss = undefined;
       try {
         const observation = await this.withLiveShot(async (shot, frame) => {
+          this.requireScale(generation);
           const comparison = await withExtractorFrame(host.extractor, async () => {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
             return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
@@ -417,6 +446,7 @@ export class ScreenResult {
     }
     const visible = options.visible !== false;
     const timeout = options.timeout ?? 15_000;
+    const generation = this[scaleRevision];
     const config = this.host.screen.elementConfigs.find(c => c.name === name);
     if (!config) {
       throw new Error(`Element "${name}" is not in screen "${this.host.screen.name}"`);
@@ -430,6 +460,7 @@ export class ScreenResult {
       miss = undefined;
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
+          this.requireScale(generation);
           const located = await this.host!.extractor.locateOnScreenshot(shot, config);
           last = located.confidence ?? 0;
           if ((last >= VISIBLE_CONFIDENCE) !== visible) {
@@ -485,12 +516,16 @@ export class ScreenResult {
   private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
+    const generation = this[scaleRevision];
     const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
     try {
       const capture = await this.captureLive(shot, captureScale);
-      return await read(shot, { ...frame, ...capture });
+      this.requireScale(generation);
+      const result = await read(shot, { ...frame, ...capture });
+      this.requireScale(generation);
+      return result;
     } finally {
       if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
       fs.rmSync(shot, {force:true});
@@ -515,6 +550,7 @@ export class ScreenResult {
   async toHaveTheme(theme: string, options?: { timeout?: number }): Promise<void> {
     const host = this.host;
     if (!host || !this.page) throw new Error('toHaveTheme requires a live screen.');
+    const generation = this[scaleRevision];
     const targets = themeTargets(host.screen, theme);
     await ocrStep(`screen('${host.screen.name}').toHaveTheme(${JSON.stringify(theme)})`, async () => {
       let failure: AppearanceCheck | undefined;
@@ -523,6 +559,7 @@ export class ScreenResult {
         await retryAttempts(this, async () => {
           failure = undefined;
           return this.withLiveShot(async (shot, frame) => {
+            this.requireScale(generation);
             const decoded = PNG.sync.read(frame.image);
             for (const { config, appearance } of targets) {
               const result = await withExtractorFrame(host.extractor, () =>
@@ -646,7 +683,7 @@ export class ScreenResult {
     const anchor = this.host.screen.elementConfigs.find(config => config.name === name);
     if (!anchor) throw new Error(`Unknown text scope anchor "${name}".`);
     if (!anchor.templatePath) throw new Error(`Text scope anchor "${name}" requires a base template.`);
-    const scope = [...existing, { direction, anchor }];
+    const scope = [...existing, { direction, anchor: name }];
     return {
       below: next => this.scopeText(scope, 'below', next),
       above: next => this.scopeText(scope, 'above', next),
@@ -660,12 +697,16 @@ export class ScreenResult {
 
   /** @internal Keep panel detection and option OCR on the same post-open frame. */
   async openMenu(rect: Rect, value: string, open: () => Promise<void>): Promise<TextElement[]> {
+    const generation = this[scaleRevision];
     const before = await this.withLiveShot(async (_, frame) => frame, true);
+    this.requireScale(generation);
     await open();
+    this.requireScale(generation);
     const locator = this.host?.locator;
     const options = { preservePunctuation: true, distinct: true, wholeLine: true };
     let original: Rect | undefined;
     const readMenu = (deadline?: number) => this.withLiveShot(async (_, { image, deviceScale }) => {
+      this.requireScale(generation);
       if (deviceScale !== before.deviceScale) throw new Error('Device scale changed while opening the menu.');
       const panel = openedMenu(before.image, image, rect);
       if (!panel) return [];
@@ -682,6 +723,7 @@ export class ScreenResult {
       return matches.map(match => ({ ...match, deviceScale }));
     }, true);
     const matches = await readMenu();
+    this.requireScale(generation);
     return matches.map(match => this.textElement(match, value, undefined, options, 0, locator ? readMenu : undefined));
   }
 
@@ -707,7 +749,10 @@ export class ScreenResult {
       return matches;
     };
     if (!scope) {
-      return validate(await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined, host.locator, deadline));
+      const generation = this[scaleRevision];
+      const matches = await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined, host.locator, deadline);
+      this.requireScale(generation);
+      return validate(matches);
     }
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
@@ -718,7 +763,8 @@ export class ScreenResult {
       let bottom = Infinity;
       let left = 0;
       let right = Infinity;
-      for (const { direction, anchor } of scope) {
+      for (const { direction, anchor: name } of scope) {
+        const anchor = host.screen.elementConfigs.find(config => config.name === name)!;
         let location = locations.get(anchor);
         if (!location) {
           checkBudget();
@@ -778,6 +824,7 @@ export class ScreenResult {
     match: TextMatch, query: TextQuery, scope?: TextScope, options?: CaptureOptions, index = 0,
     refreshMenu?: (deadline?: number) => Promise<TextMatch[]>,
   ): TextElement {
+    const generation = this[scaleRevision];
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope || options?.strict || this.host?.locator
@@ -806,7 +853,9 @@ export class ScreenResult {
             }
             return candidates;
           }
-        : undefined);
+        : undefined, () => {
+          if (generation !== this[scaleRevision]) throw new Error('Screen scale changed. Repeat the text lookup.');
+        });
   }
 
   /**

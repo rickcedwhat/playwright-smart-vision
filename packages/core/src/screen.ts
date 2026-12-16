@@ -78,7 +78,9 @@ export function bindOcrScreen(
   options: BindOcrScreenOptions = {},
   locator?: LocatorScope,
 ): ScreenResult {
-  return ScreenResult.bind(page, extractor, scaleScreen(config, resizeReference, options.scale), shotDir, {
+  const atScale = (scale: number) => scaleScreen(config, resizeReference, scale);
+  return ScreenResult.bind(page, extractor, atScale(options.scale === undefined ? 1 : options.scale), shotDir, {
+    atScale,
     ...(locator && { locator }),
     ...(options.overlay !== undefined && { overlay: options.overlay }),
     ...(options.unhover !== undefined && { unhover: options.unhover }),
