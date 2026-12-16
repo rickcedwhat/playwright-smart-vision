@@ -483,6 +483,9 @@ export function applyStagedScreen(name: string, dir: string, firstPass: FirstPas
 }
 
 function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | undefined, options: ApplyScreenOptions, updateCatalog: boolean): ApplyScreenResult {
+  if (['templates.generated.mts', 'screen.mts'].some(file => fs.existsSync(path.join(dir, file)))) {
+    throw new Error('Apply would replace generated screen assets. Use a separate directory for first-pass authoring.');
+  }
   const firstPassPath = path.join(dir, 'first-pass.json');
   const blankPath = path.join(dir, 'blank.png');
   const boxesPath = path.join(dir, 'boxes.json');

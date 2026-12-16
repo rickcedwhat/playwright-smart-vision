@@ -8,6 +8,7 @@ import { digest } from './screen-evidence.js';
 
 export interface TemplateIssue {
   severity: 'error' | 'warning';
+  unreadable?: true;
   file: string;
   message: string;
 }
@@ -55,8 +56,8 @@ export async function validateScreenTemplates(
       return readPng(safeTemplatePath(parent, filename));
     } catch (error) {
       const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
-      report(key, missing ? `${label} is missing. Restore the PNG or update its path.`
-        : `${label} cannot be read. Check the path or replace the PNG. ${String(error)}`);
+      issues.push({ severity: 'error', file: key, unreadable: true, message: missing ? `${label} is missing. Restore the PNG or update its path.`
+        : `${label} cannot be read. Check the path or replace the PNG. ${String(error)}` });
     }
   }
 

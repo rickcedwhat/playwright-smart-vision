@@ -150,13 +150,18 @@ function syncWorkspace() {
   $('workspaceHeading').hidden = empty;
   $('screenTitle').textContent = selectedFile ? selectedFile.split('/').pop() : state.name || 'Screen library';
   $('screenMeta').textContent = selectedFile || `${elements.length} elements · ${state.boxes.length} detected boxes · saved screenshot`;
+  const generated = Boolean(state.generated && !selectedFile);
+  $('manageAppearances').hidden = !generated;
+  if (generated) $('screenMeta').textContent = 'Generated screen · Edit settings in screen.mts';
+  $('elementListLabel').hidden ||= generated;
+  if (generated) $('reviewSuggestions').hidden = true;
   const invalidAuthoring = !selectedFile && state.authoringValidation && !state.authoringValidation.valid && state.authoringValidation.errors.length;
   if (invalidAuthoring) $('screenMeta').textContent += ' · Authoring incomplete: ' + state.authoringValidation.errors.join(' ');
   $('screenMeta').classList.toggle('error', Boolean(invalidAuthoring));
   $('overlayLegend').hidden = empty || view !== 'catalog' || Boolean(selectedFile);
   $('viewButtons').hidden = empty || Boolean(selectedFile);
   $('deleteLibraryScreen').hidden = !screenStateValid || !selectedScreen || Boolean(selectedFile);
-  $('captureControls').hidden = !screenStateValid || empty || Boolean(selectedFile);
+  $('captureControls').hidden = generated || !screenStateValid || empty || Boolean(selectedFile);
   const captureSelect = $('referenceCapture');
   captureSelect.replaceChildren(new Option('Default', ''));
   for (const capture of state.captures || []) captureSelect.add(new Option(capture, capture));
@@ -729,3 +734,73 @@ async function openWorkspace() {
 }
 openWorkspace().catch(error => toast(error.message));
 syncWorkspace();
+
+$('manageAppearances').onclick = async () => {
+  if (!canLeaveSelection()) return;
+  const dialog = $('appearancesDialog');
+  const groups = $('appearanceGroups');
+  const status = $('appearanceStatus');
+  const screen = state.name;
+  const endpoint = '/api/appearances?name=' + encodeURIComponent(screen);
+  $('appearancesTitle').textContent = screen + ' · Appearances';
+  dialog.showModal();
+  const session = Symbol();
+  dialog.session = session;
+
+  async function refresh(message) {
+    groups.replaceChildren();
+    status.textContent = 'Checking templates…';
+    try {
+      const view = await api(endpoint);
+      if (dialog.session !== session) return;
+      status.textContent = message || (view.issues.length ? 'Review the following files.' : 'Images and references checked.');
+      for (const issue of view.issues) {
+        const line = document.createElement('p');
+        line.className = issue.severity === 'error' ? 'error' : 'muted';
+        line.textContent = issue.file + ' — ' + issue.message;
+        groups.append(line);
+      }
+      for (const group of view.groups) {
+        const heading = document.createElement('h3');
+        heading.textContent = group.element + (group.state ? ' / ' + group.state : '');
+        groups.append(heading);
+        for (const file of group.files) {
+          const row = document.createElement('div');
+          row.className = 'appearance-row';
+          const preview = document.createElement('img');
+          preview.alt = file;
+          preview.src = TM_BASE + '/file?path=' + encodeURIComponent('screens/' + screen + '/templates/' + file) + '&v=' + view.revision;
+          const caption = document.createElement('code');
+          caption.textContent = file;
+          row.append(preview, caption);
+          for (const action of ['rename', 'remove']) {
+            const button = document.createElement('button');
+            button.textContent = action === 'rename' ? 'Rename' : 'Remove';
+            button.disabled = !view.editable || (action === 'remove' && !group.usable.some(other => other !== file));
+            button.onclick = async () => {
+              let suffix;
+              if (action === 'rename') {
+                const parts = file.split('/').pop().split('.');
+                suffix = prompt('Appearance name only. Element and state stay the same.', parts.length === 3 ? parts[1] : '');
+                if (!suffix) return;
+              } else if (!confirm('Remove ' + file + ' from matching? A hidden backup will stay beside the original.')) return;
+              groups.inert = true;
+              try {
+                const result = await api(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action, file, suffix, revision: view.revision }) });
+                if (dialog.session === session) await refresh((action === 'rename' ? 'Renamed to ' : 'Archived as ') + result.path);
+              } catch (error) {
+                if (dialog.session === session) await refresh(error.message);
+              } finally { groups.inert = false; }
+            };
+            row.append(button);
+          }
+          groups.append(row);
+        }
+      }
+    } catch (error) {
+      if (dialog.session === session) status.textContent = error.message;
+    }
+  }
+  await refresh();
+};
