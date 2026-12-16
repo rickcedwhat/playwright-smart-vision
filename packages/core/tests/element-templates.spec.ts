@@ -105,7 +105,18 @@ test('a scoped click ignores a perfect match outside the preview and uses the wi
   const extractor = new FieldExtractor(new OCRUtil());
   try {
     const screen = ScreenResult.bind(page, extractor, config, info.outputDir);
+    const single = (template: string, section?: string) => ScreenResult.bind(page, extractor, defineScreen({
+      name: 'single', baseDir: info.outputDir, elements: [{ name: 'target', template, ...(section && { section }) }],
+    }), info.outputDir).element('target');
+    await single('decoy.png').toHaveAppearance('decoy.png', { timeout: 0 });
+    for (const section of ['preview.png', 'star.png']) {
+      await expect(single('decoy.png', section).toHaveAppearance('decoy.png', { timeout: 0 }))
+        .rejects.toThrow(/expected appearance/);
+    }
+    await capture('flat.png', 1, 1, 1, 1);
+    await expect(single('flat.png').toHaveAppearance('flat.png', { timeout: 0 })).rejects.toThrow(/constant-color/);
     const favorite = screen.element('favorite');
+    await favorite.toHaveAppearance('star.png', { timeout: 0 });
     await favorite.toBeVisible();
     expect(favorite.info().location).toEqual({ x: 910, y: 192, width: 58, height: 54 });
     await page.mouse.click(770, 110);

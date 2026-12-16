@@ -1,3 +1,4 @@
+import { appearanceFrame, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
 import { LiveValueUnavailableError } from './types.js';
 import type { ElementResult, Rect, ElementType } from './types.js';
@@ -11,7 +12,7 @@ import {
   type OcrOverflow,
   type OcrSwaps,
 } from './utils/ocr.js';
-import { ocrStep, expectTimeout } from './ocr-step.js';
+import { ocrStep, expectTimeout, attachOcrImage } from './ocr-step.js';
 import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrategy } from './strategies.js';
 import { cssInputRect, getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
@@ -50,6 +51,7 @@ export type WaitForOptions = {
 };
 
 export type LiveScreen = {
+  [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
   locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
     deviceScale: number;
@@ -160,6 +162,13 @@ async function retryUntil(
       throw error;
     }
   };
+  return retryAttempts(live, attempt, timeout, start);
+}
+
+async function retryAttempts(
+  live: LiveScreen | undefined, attempt: () => Promise<string | undefined>,
+  timeout: number, start: 'cached' | 'fresh',
+): Promise<void> {
   // State assertions start on a new frame and charge it to their deadline.
   // Existing value assertions may start with a cached read before polling.
   const fresh = start === 'fresh';
@@ -548,6 +557,33 @@ export class ScreenElement {
           () => this.result.value !== 'unchecked' ? `Element "${this.label}" is not unchecked` : undefined,
           expectTimeout(options?.timeout),
         );
+      } finally {
+        await this.withOverlay();
+      }
+    });
+  }
+
+  /** Check the full RGB crop of one configured PNG at the live element's matched location. */
+  async toHaveAppearance(filename: string, options?: { timeout?: number }): Promise<void> {
+    if (typeof filename !== 'string' || !/^[^/\\]+\.png$/i.test(filename)) {
+      throw new TypeError('toHaveAppearance requires a configured PNG filename without a directory.');
+    }
+    const live = this.live;
+    if (this.parentName || !live?.[appearanceFrame]) throw new Error('toHaveAppearance requires a live, template-backed element.');
+    return this.assertionStep(`element('${this.label}').toHaveAppearance(${JSON.stringify(filename)})`, async () => {
+      let last: AppearanceCheck | undefined;
+      try {
+        await retryAttempts(live, async () => {
+          last = undefined;
+          const frame = await live[appearanceFrame]!(this.rootName);
+          this.result = retainRead(frame.result, this.result);
+          last = checkAppearance(frame, filename);
+          return last.error;
+        }, expectTimeout(options?.timeout), 'fresh');
+      } catch (error) {
+        if (last?.expected) await attachOcrImage(`${this.label} expected ${filename}`, last.expected);
+        if (last?.actual) await attachOcrImage(`${this.label} actual`, last.actual);
+        throw error;
       } finally {
         await this.withOverlay();
       }
