@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { discoverTemplates } from '@rickcedwhat/playwright-smart-vision/author';
+import { defineScreen } from '@rickcedwhat/playwright-smart-vision';
+import { discoverTemplates, validateScreenTemplates } from '@rickcedwhat/playwright-smart-vision/author';
 
 function generated(body) {
   const hash = createHash('sha256').update(body).digest('hex');
@@ -26,19 +27,40 @@ function publish(file, contents, replace) {
   }
 }
 
-export function generate(directory) {
+// Only extract names for diagnostics. Never use saved references for filesystem access.
+function paths(text) {
+  return new Set(Array.from(text.matchAll(/"([\w./-]+\.png)"/gi), match => match[1]));
+}
+
+function plan(directory) {
   const base = path.resolve(directory);
   const name = path.basename(base);
   if (!name || /[\\/]/.test(name)) throw new Error('Choose a named screen folder.');
-  const elements = discoverTemplates(base);
-  const references = Object.fromEntries(elements.map(element => [element.name, element]));
   const output = path.join(base, 'templates.generated.mts');
   const scaffold = path.join(base, 'screen.mts');
+  if (fs.lstatSync(base).isSymbolicLink()) throw new Error('Choose a local screen directory without symlinks.');
   const hasScreen = existing(scaffold);
-  const contents = generated(`export const templates = ${JSON.stringify(references, null, 2)} as const;\n`);
   const hasOutput = existing(output);
   const previous = hasOutput ? fs.readFileSync(output, 'utf8').replaceAll('\r\n', '\n') : undefined;
-  if (previous !== undefined && previous !== generated(previous.slice(previous.indexOf('\n') + 1))) {
+  const edited = previous !== undefined && previous !== generated(previous.slice(previous.indexOf('\n') + 1));
+  let elements;
+  try {
+    elements = discoverTemplates(base);
+  } catch (error) {
+    if (typeof error.emptyTemplatePrefix === 'string' && previous && !edited) {
+      const missing = [...paths(previous)].filter(file => file.startsWith(error.emptyTemplatePrefix));
+      if (missing.length) throw new Error(`${error.message}. Restore missing PNGs under templates/: ${missing.join(', ')}.`);
+    }
+    throw error;
+  }
+  const references = Object.fromEntries(elements.map(element => [element.name, element]));
+  const contents = generated(`export const templates = ${JSON.stringify(references, null, 2)} as const;\n`);
+  return { name, base, elements, contents, output, previous, hasOutput, edited, hasScreen, scaffold };
+}
+
+export function generate(directory) {
+  const { name, elements, contents, output, previous, hasOutput, edited, hasScreen, scaffold } = plan(directory);
+  if (edited) {
     throw new Error(`Refusing to overwrite ${output}. Move hand edits into screen.mts and set aside the edited file before regenerating.`);
   }
   if (previous !== contents) publish(output, contents, hasOutput);
@@ -57,4 +79,35 @@ export const screen = defineScreen({
   }
   console.log(`${previous === contents ? 'Unchanged' : hasOutput ? 'Updated' : 'Created'} ${output} (${elements.length} elements)`);
   console.log(`${hasScreen ? 'Preserved' : 'Created'} ${scaffold}`);
+}
+
+// Compare deterministic output as text. Never import or run the user's TypeScript.
+export async function validate(directory, visual) {
+  const { name, base, elements, contents, previous, edited, hasScreen } = plan(directory);
+  existing(path.join(base, 'manager.json')); // defineScreen may read optional metadata.
+  const screen = defineScreen({ name, baseDir: base, elements });
+  const issues = await validateScreenTemplates(screen, { visual });
+  const generate = 'Run smart-vision generate with the same screen directory.';
+  if (!hasScreen) issues.push({ severity: 'error', file: 'screen.mts', message: 'Missing scaffold. ' + generate });
+  if (previous !== contents) {
+    const file = 'templates.generated.mts';
+    if (edited) {
+      issues.push({ severity: 'error', file, message: 'Edited references. Preserve your changes separately before regenerating.' });
+    } else {
+      issues.push({ severity: 'error', file, message: (previous ? 'Stale references. ' : 'Missing references. ') + generate });
+      if (previous) {
+        const before = paths(previous);
+        const after = paths(contents);
+        for (const png of before) {
+          if (!after.has(png)) issues.push({ severity: 'error', file: 'templates/' + png, message: 'Missing PNG. Restore it or regenerate after removal.' });
+        }
+        for (const png of after) {
+          if (!before.has(png)) issues.push({ severity: 'error', file: 'templates/' + png, message: 'New PNG. Regenerate to include it.' });
+        }
+      }
+    }
+  }
+  for (const issue of issues) console.error(`${issue.severity} ${issue.file} — ${issue.message}`);
+  if (issues.some(issue => issue.severity === 'error')) process.exitCode = 1;
+  else console.log(`Checked ${elements.length} element${elements.length === 1 ? '' : 's'} and generated references. Typecheck screen.mts separately.`);
 }

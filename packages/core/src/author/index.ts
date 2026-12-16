@@ -40,3 +40,4 @@ export { suggestElements, type ElementSuggestion } from './suggest.js';
 export { ReadGeometryError, type ReadGeometry } from '../read-geometry.js';
 
 export { discoverTemplates, type DiscoveredElement } from './discover.js';
+export { validateScreenTemplates, type TemplateIssue } from './validate-templates.js';

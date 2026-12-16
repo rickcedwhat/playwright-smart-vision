@@ -82,12 +82,12 @@ export function discoverTemplates(baseDir: string): DiscoveredElement[] {
       return entry.name;
     });
     const groups = groupFiles(files, name + '/');
-    if (!groups.size) throw new Error(`No variant PNG images found in ${name}/`);
+    if (!groups.size) throw Object.assign(new Error(`No variant PNG images found in ${name}/`), { emptyTemplatePrefix: name + '/' });
     const variants = Object.fromEntries(Array.from(groups.values(), group => [
       group.name, { template: images(group.files) },
     ]));
     elements.push({ name, variants });
   }
-  if (!elements.length) throw new Error(`No template PNG images found in ${root}`);
+  if (!elements.length) throw Object.assign(new Error(`No template PNG images found in ${root}`), { emptyTemplatePrefix: '' });
   return elements.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }

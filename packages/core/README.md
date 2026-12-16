@@ -59,6 +59,26 @@ isn't a reliable indication that the screen has loaded.
   review those screens. Discovery ignores `manager.json`, though
   `defineScreen` can still load its optional field settings.
 
+### Validate a local screen definition
+
+Run this from a test or script where you already import your screen.
+
+```ts
+import { validateScreenTemplates } from '@rickcedwhat/playwright-smart-vision/author'
+
+const issues = await validateScreenTemplates(form, { visual: true })
+for (const issue of issues) console.warn(issue.severity, issue.file, issue.message)
+if (issues.some(issue => issue.severity === 'error')) throw new Error('Check form templates')
+```
+
+The helper checks the reference screenshot, declared paths under `templates/`,
+duplicate images within an element, and element names used for readiness.
+Unused PNGs and images shared across elements produce warnings. Omit
+`visual` to skip matching against the reference. A state absent from that
+screenshot is valid. Use a running app to verify that each state matches.
+The validator accepts local non-interlaced PNGs up to 64 MiB and 32 million
+pixels each. It leaves the screen and files unchanged.
+
 ## Accept interchangeable images
 
 A hand-written `defineScreen` element can use a single filename or several
