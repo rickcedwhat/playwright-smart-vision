@@ -28,9 +28,12 @@ export function readColors(frame: AppearanceFrame) {
     const rgb = data.readUIntBE(i, 3);
     histogram.set(rgb, (histogram.get(rgb) ?? 0) + 1);
   }
-  const colors = [...histogram].sort(([a, n], [b, m]) => m - n || a - b)
+  return { histogram, crop };
+}
+
+export function rankColors(histogram: ReadonlyMap<number, number>, limit?: number): ElementColor[] {
+  return [...histogram].sort(([a, n], [b, m]) => m - n || a - b).slice(0, limit)
     .map(([rgb, pixels]) => ({ hex: '#' + rgb.toString(16).padStart(6, '0'), pixels }));
-  return { colors, crop };
 }
 
 export function colorCheck(expected: readonly string[], { minPixels = 1, tolerance = 0 }: HaveColorsOptions) {
@@ -43,22 +46,22 @@ export function colorCheck(expected: readonly string[], { minPixels = 1, toleran
     throw new TypeError('tolerance must be an integer from 0 to 255.');
   }
   const targets = [...new Set(expected.map(hex => hex.toLowerCase()))];
-  return (colors: ElementColor[]) => {
+  return (histogram: ReadonlyMap<number, number>) => {
     const missing: string[] = [];
     for (const hex of targets) {
       const target = Number.parseInt(hex.slice(1), 16);
-      let count = 0;
-      for (const color of colors) {
-        const actual = Number.parseInt(color.hex.slice(1), 16);
-        if ([0, 8, 16].every(shift => Math.abs(((target >> shift) & 255) - ((actual >> shift) & 255)) <= tolerance)) {
-          count += color.pixels;
+      let count = histogram.get(target) ?? 0;
+      if (tolerance > 0 && count < minPixels) {
+        for (const [actual, pixels] of histogram) {
+          if (actual === target) continue;
+          if ([0, 8, 16].every(shift => Math.abs(((target >> shift) & 255) - ((actual >> shift) & 255)) <= tolerance)) {
+            count += pixels;
+            if (count >= minPixels) break;
+          }
         }
       }
       if (count < minPixels) missing.push(`${hex} found ${count}/${minPixels} pixels`);
     }
-    if (missing.length) {
-      const top = colors.slice(0, 5).map(({ hex, pixels }) => `${hex} (${pixels})`);
-      return `${missing.join(', ')} with RGB tolerance ${tolerance}. Most common colors: ${top.join(', ')}.`;
-    }
+    if (missing.length) return `${missing.join(', ')} with RGB tolerance ${tolerance}.`;
   };
 }
