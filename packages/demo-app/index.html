@@ -159,6 +159,22 @@
     const dropdownsTile = { x: 32, y: 142, width: 310, height: 74 };
     const checkboxesTile = { ...dropdownsTile, x: 366 };
     const notificationsTile = { ...dropdownsTile, x: 32, y: 238 };
+    const floatingTile = { ...notificationsTile, x: 366 };
+    const nameField = { x: 64, y: 192, width: 380, height: 60 };
+    const raisedLabel = { x: nameField.x + 12, y: nameField.y - 10, width: 108, height: 20 };
+    function labelRaised() {
+      return profileName.focused || profileName.value.length > 0;
+    }
+    function hitsNameField(x, y) {
+      return !profileName.disabled && (containsPoint(nameField, x, y) ||
+        (labelRaised() && containsPoint(raisedLabel, x, y)));
+    }
+    const nameSubmit = { x: 64, y: 312, width: 112, height: 36 };
+    const nameToggle = { x: 548, y: 312, width: 148, height: 36 };
+    function newNameField() {
+      return { value: '', focused: false, selected: false, disabled: false, checked: false };
+    }
+    let profileName = newNameField();
     const notificationButton = { x: 32, y: 178, width: 160, height: 36 };
     const notificationDurations = [1000, 250, 100, 50];
     const notificationPresets = notificationDurations.map((ms, index) => ({
@@ -187,6 +203,7 @@
       { title: 'Disabled', hint: 'The selected value is read-only', inputs: [], x: 350, y: 360 },
     ];
     function resetStrats() {
+      profileName = newNameField();
       stratsControls.forEach(control => { control.value = stratsOptions[0]; });
       checkboxControls.forEach(control => { control.checked = false; });
       notificationDuration = notificationDurations[0];
@@ -207,7 +224,7 @@
       return { ...field, y: field.y + field.height + 4 + index * 28, height: 28 };
     }
     function isStratsView() {
-      return currentView === 'strats' || currentView === 'strats-dropdowns' || currentView === 'strats-checkboxes' || currentView === 'strats-notifications';
+      return currentView === 'strats' || currentView === 'strats-floating' || currentView === 'strats-dropdowns' || currentView === 'strats-checkboxes' || currentView === 'strats-notifications';
     }
     function renderStrats() {
       drawDesktop();
@@ -215,6 +232,7 @@
       const dropdowns = currentView === 'strats-dropdowns';
       const checkboxes = currentView === 'strats-checkboxes';
       const notifications = currentView === 'strats-notifications';
+      const floating = currentView === 'strats-floating';
       const chooser = currentView === 'strats';
       ctx.save();
       ctx.translate(x, y);
@@ -234,13 +252,43 @@
       }
       block({ x: 0, y: 0, width, height }, '#f6f8fb');
       block({ x: 0, y: 0, width, height: 56 }, '#173454');
-      text(dropdowns ? 'Dropdowns' : checkboxes ? 'Checkboxes' : notifications ? 'Notifications' : 'UI Strats', chooser ? 32 : 118, 28, 24, '#fff', true);
+      text(dropdowns ? 'Dropdowns' : checkboxes ? 'Checkboxes' : notifications ? 'Notifications' : floating ? 'Floating labels' : 'UI Strats', chooser ? 32 : 118, 28, 24, '#fff', true);
       button(stratsClose, 'Close');
       if (!chooser) {
         button(stratsBack, 'Back');
         button(stratsReset, 'Reset');
       }
-      if (dropdowns) {
+      if (floating) {
+        const { value, focused, selected, disabled, checked } = profileName;
+        const invalid = checked && value.trim().length < 3;
+        const raised = labelRaised();
+        const accent = disabled ? '#8291a0' : invalid ? '#b42332' : focused ? '#1762c0' : '#526477';
+        const border = focused || invalid ? 2 : 1;
+        const { x: left, y: top, width: w, height: h } = nameField;
+        block({ x: 32, y: 96, width: 444, height: 296 }, '#fff');
+        text('Profile', left, 140, 22, '#173454', true);
+        block(nameField, accent);
+        block({ x: left + border, y: top + border, width: w - border * 2, height: h - border * 2 },
+          disabled ? '#edf0f4' : '#fff');
+        if (raised) block(raisedLabel, '#fff');
+        text('Display name', left + 18, raised ? top : top + h / 2, raised ? 14 : 20, accent);
+        ctx.font = '20px Arial';
+        const valueWidth = ctx.measureText(value).width;
+        if (selected) block({ x: left + 17, y: top + 17, width: valueWidth + 2, height: 26 }, '#cfe3ff');
+        text(value, left + 18, top + h / 2, 20, disabled ? '#647386' : '#173454');
+        if (focused && !selected) block({ x: left + 19 + valueWidth, y: top + 18, width: 2, height: 24 }, accent);
+        text(disabled ? 'Editing is disabled' : invalid ? 'Use at least 3 characters' :
+          checked ? 'Name accepted' : '3 to 16 characters', left, 276, 16, invalid ? accent : '#526477');
+        if (disabled) {
+          block(nameSubmit, '#e1e6ec');
+          text('Validate', left + 14, 328, 15, '#647386');
+        } else button(nameSubmit, 'Validate');
+        text('Try the field', 548, 140, 20, '#173454', true);
+        text('Click the field to lift the label.', 548, 184);
+        text('Press Tab to leave it or Enter to validate.', 548, 218);
+        text('Try a short name, then correct it.', 548, 252);
+        button(nameToggle, disabled ? 'Enable editing' : 'Disable editing');
+      } else if (dropdowns) {
         text('Contact method', 32, 105, 20, '#24374b', true);
         for (const control of stratsControls) {
           const field = stratsField(control);
@@ -305,6 +353,9 @@
         block(notificationsTile, '#dce8f4');
         text('Notifications', 50, 264, 20, '#24374b', true);
         text('Short-lived status messages', 50, 290, 15);
+        block(floatingTile, '#dce8f4');
+        text('Floating labels', floatingTile.x + 18, 264, 20, '#24374b', true);
+        text('Focus, edit and validate a text field', floatingTile.x + 18, 290, 15);
       }
       ctx.restore();
     }
@@ -322,6 +373,9 @@
         } else if (containsPoint(checkboxesTile, x, y)) {
           resetStrats();
           currentView = 'strats-checkboxes';
+        } else if (containsPoint(floatingTile, x, y)) {
+          resetStrats();
+          currentView = 'strats-floating';
         } else if (containsPoint(notificationsTile, x, y)) {
           resetStrats();
           currentView = 'strats-notifications';
@@ -332,6 +386,16 @@
         currentView = 'strats';
       } else if (containsPoint(stratsReset, x, y)) {
         resetStrats();
+      } else if (currentView === 'strats-floating') {
+        const field = profileName;
+        field.selected = false;
+        field.focused = hitsNameField(x, y);
+        if (containsPoint(nameToggle, x, y)) {
+          field.disabled = !field.disabled;
+          field.checked = false;
+        } else if (!field.disabled && containsPoint(nameSubmit, x, y)) {
+          field.checked = true;
+        }
       } else if (currentView === 'strats-checkboxes') {
         const checkbox = checkboxControls.find(control => containsPoint(stratsCheckbox(control), x, y));
         if (checkbox) checkbox.checked = !checkbox.checked;
@@ -367,6 +431,27 @@
           }
         }
       }
+      render();
+    }
+    function handleNameKey(event) {
+      const field = profileName;
+      if (!field.focused || field.disabled) return;
+      const { key, ctrlKey, metaKey, altKey } = event;
+      if (key === 'Enter' || key === 'Tab' || key === 'Escape') {
+        if (key === 'Enter') field.checked = true;
+        field.focused = false;
+        field.selected = false;
+      } else if ((metaKey || ctrlKey) && key.toLowerCase() === 'a') {
+        field.selected = field.value.length > 0;
+      } else if (key === 'Backspace' || key === 'Delete' ||
+                 (key.length === 1 && !ctrlKey && !metaKey && !altKey)) {
+        if (field.selected) field.value = '';
+        if (key === 'Backspace') field.value = field.value.slice(0, -1);
+        else if (key !== 'Delete' && field.value.length < 16) field.value += key;
+        field.selected = false;
+        field.checked = false;
+      } else return;
+      event.preventDefault();
       render();
     }
     function handleStratsKey(event) {
@@ -1827,6 +1912,10 @@
     
     // Handle keyboard input on canvas element
     canvas.addEventListener('keydown', (e) => {
+      if (currentView === 'strats-floating') {
+        handleNameKey(e);
+        return;
+      }
       if (currentView === 'strats-dropdowns') {
         handleStratsKey(e);
         return;
@@ -1949,8 +2038,14 @@
       } else if (isStratsView()) {
         const left = x - stratsWindow.x;
         const top = y - stratsWindow.y;
+        if (currentView === 'strats-floating') {
+          if (hitsNameField(left, top)) return 'text';
+          const buttons = [stratsClose, stratsBack, stratsReset, nameToggle];
+          if (!profileName.disabled) buttons.push(nameSubmit);
+          return buttons.some(rect => containsPoint(rect, left, top)) ? 'pointer' : 'default';
+        }
         const buttons = currentView === 'strats'
-          ? [stratsClose, dropdownsTile, checkboxesTile, notificationsTile]
+          ? [stratsClose, dropdownsTile, checkboxesTile, notificationsTile, floatingTile]
           : [stratsClose, stratsBack, stratsReset, ...(currentView === 'strats-checkboxes'
             ? checkboxControls.map(stratsCheckbox)
             : currentView === 'strats-notifications'
