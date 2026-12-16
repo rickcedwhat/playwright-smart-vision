@@ -1,3 +1,4 @@
+import { appearanceSummary } from './template-evidence.js';
 import { LiveValueUnavailableError } from './types.js';
 import type { ElementResult, Rect, ElementType } from './types.js';
 import type { Page } from '@playwright/test';
@@ -101,6 +102,11 @@ function formatMatchNote(match: MatchOptions): string {
   if (match.overflow) bits.push(`overflow: ${match.overflow}`);
   if (match.read && match.read !== 'ocr') bits.push(`read: ${match.read}`);
   return bits.length ? ` (${bits.join('; ')})` : '';
+}
+
+function appearanceNote(result: ElementResult): string {
+  const summary = appearanceSummary(result);
+  return summary ? '\n' + summary : '';
 }
 
 async function retryUntil(
@@ -501,7 +507,7 @@ export class ScreenElement {
           const reason = this.result.variantRejection;
           return actual !== expected
             ? `Element "${this.label}" does not have variant "${expected}". Actual: "${actual || 'none'}"` +
-              (reason ? `. ${reason}` : '')
+              (reason ? `. ${reason}` : '') + appearanceNote(this.result)
             : undefined;
         }, expectTimeout(options?.timeout));
       } finally {
@@ -747,7 +753,7 @@ export class ScreenElement {
     if (this.resolvedMatch().ocrSource === 'live') this.live?.markDirty();
     return retryUntil(this.live, () => {
       this.syncResult();
-      if (this.result.valueState === 'unavailable') throw new LiveValueUnavailableError(this.result.unavailableReason ?? 'Value unavailable');
+      if (this.result.valueState === 'unavailable') throw new LiveValueUnavailableError((this.result.unavailableReason ?? 'Value unavailable') + appearanceNote(this.result));
     }, () => {
       const failure = check();
       const read = this.result.ocrRead;
@@ -816,11 +822,11 @@ export class NegatedScreenElement {
       try {
         await retryUntil(i.live, i.sync, () => {
           if (i.result.variantRejection) {
-            return `Element "${i.label}" cannot exclude variant "${expected}". ${i.result.variantRejection}`;
+            return `Element "${i.label}" cannot exclude variant "${expected}". ${i.result.variantRejection}` + appearanceNote(i.result);
           }
           const actual = i.result.variant;
           return actual === expected
-            ? `Element "${i.label}" still has variant "${expected}"`
+            ? `Element "${i.label}" still has variant "${expected}"` + appearanceNote(i.result)
             : undefined;
         }, expectTimeout(options?.timeout));
       } finally {

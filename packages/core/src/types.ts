@@ -182,6 +182,8 @@ export interface FieldPart extends Rect {
  * Result from extracting a single element
  */
 export interface ElementResult {
+  /** Evidence from the last template lookup. Label confidence alone cannot confirm a value. */
+  appearance?: import('./template-evidence.js').AppearanceEvidence;
   /** Element name/identifier */
   name: string;
   

@@ -1,3 +1,4 @@
+import { appearanceSummary } from './template-evidence.js';
 import { templateFiles } from './template-files.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -182,7 +183,7 @@ export async function lookupFeedback(
       index: root && path.join(root, screen, 'index.json'), ocrRect: config.ocrRect,
       candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant,
         variantRejection: candidate?.variantRejection, variantCandidates: candidate?.variantCandidates },
-      repairPrompt, suggestions, appearance, recommendations,
+      templateEvidence: candidate?.appearance, repairPrompt, suggestions, appearance, recommendations,
     }, null, 2);
     await writeFile(details, json);
     const attach = (name: string, body: Buffer | string, contentType: string) =>
@@ -195,7 +196,7 @@ export async function lookupFeedback(
       : '';
     const partial = suggestions?.complete === false || (appearance && 'library' in appearance && !appearance.library.complete);
     const check = partial ? ' · Partial library check' : '';
-    const html = report(title, status + check + (summary && !review ? ' · ' + summary : ''), targets.join(''),
+    const html = report(title, [status, candidate?.variantRejection, appearanceSummary(candidate)].filter(Boolean).join(' · ') + check + (summary && !review ? ' · ' + summary : ''), targets.join(''),
       image, outline(source, crop?.bounds), outline(source, region?.bounds, true),
       review, await nextSteps(recommendations), allowSave, crop?.png);
     await attach('visual lookup.html', html, 'text/html');

@@ -54,6 +54,11 @@ test('variant-only readiness and visibility use the current Inventory title', as
     expect(details.candidate.confidence).toBeLessThan(details.threshold);
     expect(details.candidate.variant).toBeUndefined();
     expect(details.candidate.variantRejection).toContain('Weak variant match');
+    expect(details.templateEvidence.matched).toBeUndefined();
+    expect(details.templateEvidence.candidates.map((c: { file: string }) => c.file)).toEqual([navy.template, gold.template]);
+    const html = info.attachments.find(a => a.name.endsWith('visual lookup.html'))!.body!.toString();
+    expect(html).toContain('No confirmed appearance');
+    expect(html).toContain('warehouse-title-gold.png');
     expect(details.candidate.bounds).toMatchObject({ width: 320, height: 30 });
     await expect(bind({ any: [name] }).waitFor({ timeout: 400 })).rejects.toThrow(/None of.*\nSee render feedback/);
     expect(info.attachments.filter(a => a.name.endsWith('visual lookup.html'))).toHaveLength(2);
@@ -95,10 +100,14 @@ test('a matching label cannot make an oversized variant visible', async ({ page 
     await page.setContent(`<img src="data:image/png;base64,${data}">`);
     const shot = info.outputPath('partial.png');
     await page.screenshot({ path: shot });
-    const located = await extractor.locateOnScreenshot(shot, {
-      name, variants: { navy }, ocrRect: { x: 140, y: 0, width: 180, height: 30 },
-    });
+    const config = { name, variants: { navy }, ocrRect: { x: 140, y: 0, width: 180, height: 30 } };
+    const located = await extractor.locateOnScreenshot(shot, config);
+    const title = ScreenResult.bind(page, extractor, {
+      name: 'inventory', blankScreenPath: shot, elementConfigs: [config],
+    }, info.outputDir).element(name);
+    await expect(title.toHaveVariant('navy', { timeout: 0 })).rejects.toThrow(/warehouse-title.png .*does not fit/);
     expect(located.confidence).toBe(0);
+    expect(located.appearance).toEqual({ candidates: [{ file: navy.template, variant: 'navy', skipped: 'does not fit' }] });
     expect(located.variant).toBeUndefined();
   } finally {
     extractor.cleanup();
