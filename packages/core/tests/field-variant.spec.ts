@@ -209,7 +209,7 @@ test('an action rectangle cannot turn a shared label into proof of button state'
   }
 });
 
-test('alternate label and message images still read changed text by default', async () => {
+test('alternate images preserve default label reads and explicit control OCR', async ({ page }, info) => {
   await ensureCvReady();
   const extractor = new FieldExtractor(new OCRUtil(), false, {
     name: 'label reader', languages: ['eng'], supportsCharset: true,
@@ -224,6 +224,18 @@ test('alternate label and message images still read changed text by default', as
         });
         expect(result).toMatchObject({ value: 'Indiana', isEmpty: false });
       }
+    }
+    const src = 'data:image/png;base64,' + readFileSync(asset('-in')).toString('base64');
+    await page.setContent(`<body style="margin:0"><img src="${src}"></body>`);
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'controls', blankScreenPath: asset(''),
+      elementConfigs: [ElementType.BUTTON, ElementType.ICON].map(type => ({
+        name: type, type, read: 'ocr', templatePath: [asset('-il'), asset('-in')],
+      })),
+    }, info.outputDir);
+    await screen.refresh();
+    for (const type of [ElementType.BUTTON, ElementType.ICON]) {
+      await screen.element(type).toHaveText('Indiana', { timeout: 0 });
     }
   } finally {
     await extractor.dispose();

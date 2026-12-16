@@ -107,10 +107,19 @@ async function extractComparison(
   };
 }
 
+// A default field reader is not a request to read the artwork on every
+// button and icon. An explicit element read or value geometry still opts in.
+function elementRead(config: ElementConfig, initRead?: FieldRead, globalRead?: FieldRead) {
+  if ((config.type === 'button' || config.type === 'icon') && !config.read &&
+      !config.charset && !config.ocrRect && !config.parts?.length && !config.ocrSource &&
+      !config.isCheckbox && !config.animated) return undefined;
+  return initRead ?? config.read ?? globalRead;
+}
+
 function extractionConfigs(host: ScreenHost): ElementConfig[] {
   const globalRead = getOcrStrategy()?.read;
   return host.screen.elementConfigs.map(config => ({ ...config,
-    read: host.initRead ?? config.read ?? globalRead,
+    read: elementRead(config, host.initRead, globalRead),
     ...(config.parts && { parts: config.parts.map(part => ({ ...part,
       read: part.read ?? host.initRead ?? config.read ?? globalRead })) }),
   }));
@@ -224,7 +233,7 @@ export class ScreenResult {
     const strategy = getOcrStrategy();
     const swaps = part?.swaps ?? resolveCharsetSwaps(part?.charset) ?? config.swaps ?? resolveCharsetSwaps(config.charset) ?? strategy?.swaps;
     const overflow = part?.overflow ?? config.overflow ?? strategy?.overflow;
-    const read = part?.read ?? this.host?.initRead ?? config.read ?? strategy?.read;
+    const read = part?.read ?? elementRead(config, this.host?.initRead, strategy?.read);
     if (swaps) match.swaps = swaps;
     if (overflow) match.overflow = overflow;
     if (read) match.read = read;

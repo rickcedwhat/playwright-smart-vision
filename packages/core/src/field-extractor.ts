@@ -264,7 +264,8 @@ export class FieldExtractor {
     }
     // A visual lookup needs only the live winner. In particular, a smaller blank
     // must never force a section-scoped action to relocate on the whole frame.
-    const visualOnly = config.type === ElementType.BUTTON || config.type === ElementType.ICON || options.locateOnly;
+    const visualOnly = options.locateOnly ||
+      (!config.read && (config.type === ElementType.BUTTON || config.type === ElementType.ICON));
     if (visualOnly && best && !config.charset && !config.ocrRect && !config.parts?.length &&
         !config.isCheckbox && !config.animated && !config.ocrSource &&
         config.type !== ElementType.CHECKBOX && config.type !== ElementType.FIELD &&
