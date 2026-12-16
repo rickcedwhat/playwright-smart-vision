@@ -52,10 +52,29 @@ test('variant-only readiness and visibility use the current Inventory title', as
     expect(details.templates.map((t: { label: string }) => t.label)).toEqual(['navy', 'gold']);
     expect(details.candidate.confidence).toBeGreaterThan(0);
     expect(details.candidate.confidence).toBeLessThan(details.threshold);
-    expect(['navy', 'gold']).toContain(details.candidate.variant);
+    expect(details.candidate.variant).toBeUndefined();
+    expect(details.candidate.variantRejection).toContain('Weak variant match');
     expect(details.candidate.bounds).toMatchObject({ width: 320, height: 30 });
     await expect(bind({ any: [name] }).waitFor({ timeout: 400 })).rejects.toThrow(/None of.*\nSee render feedback/);
     expect(info.attachments.filter(a => a.name.endsWith('visual lookup.html'))).toHaveLength(2);
+
+    const grouped = {
+      ...config, variants: { active: { template: [navy.template, gold.template, gold.template] } },
+    };
+    const active = ScreenResult.bind(page, extractor, {
+      name: 'inventory', blankScreenPath, elementConfigs: [grouped],
+    }, info.outputDir).element(name);
+    await expect(active.waitFor({ timeout: 400 })).rejects.toThrow(/not visible/);
+    const groupedDetails = JSON.parse(info.attachments.filter(a => a.name.endsWith('lookup details')).at(-1)!.body!.toString());
+    expect(groupedDetails.templates.map((t: { label: string }) => t.label)).toEqual(['active (1)', 'active (2)', 'active (3)']);
+    await show(gold.template);
+    const capture = page.screenshot.bind(page);
+    let captures = 0;
+    page.screenshot = async options => { captures++; return capture(options); };
+    await active.toHaveVariant('active', { timeout: 0 });
+    expect(active.info().variantCandidates).toBeUndefined();
+    expect(captures).toBe(1);
+    page.screenshot = capture;
 
     config.variants.gold = { template: info.outputPath('missing.png') };
     await expect(title.waitFor({ visible: false, timeout: 500 })).rejects.toThrow(/warehouseTitle.*gold.*missing.png/);

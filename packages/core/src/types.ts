@@ -30,8 +30,8 @@ export enum ElementType {
  * Variant configuration for elements with multiple states
  */
 export interface ElementVariant {
-  /** Path to template for this variant */
-  template: string;
+  /** One or more interchangeable images of this state */
+  template: string | readonly string[];
   
   /** Optional: Additional metadata for this variant */
   metadata?: Record<string, any>;
@@ -212,7 +212,7 @@ export interface ElementResult {
   
   /** Which variant matched (if element has variants) */
   variant?: string | undefined;
-  /** Why a located field could not establish a unique saved appearance. */
+  /** Why matching could not establish a unique saved state. */
   variantRejection?: string | undefined;
   /** Indistinguishable appearances when no unique variant can be established. */
   variantCandidates?: string[];

@@ -72,7 +72,7 @@ export function defineTypedScreen<
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {
         if (variantConfig && typeof variantConfig === 'object' && 'template' in variantConfig) {
           elementConfig.variants[variantName] = {
-            template: path.join(config.baseDir, 'templates', (variantConfig as any).template),
+            template: resolveTemplates(config.baseDir, `${el.name}.${variantName}`, variantConfig.template),
           };
         }
       }

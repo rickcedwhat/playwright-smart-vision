@@ -26,6 +26,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
   expect(moved.equals(classic)).toBe(true);
   await page.mouse.click(256 + 650, 152 + 30);
   await choose(200, 210);
+  await save('loading-now');
   const modern = await preview('modern');
   await choose(200, 450);
   const missing = await preview('missing');
@@ -66,13 +67,15 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     variants: Object.fromEntries(names.map(name => [name, template(name)])),
   });
   const full = button(['ready', 'loading', 'disabled']);
+  const loading = { template: [template('loading').template, template('loading-now').template] };
+  const grouped = { ...full, variants: { ...full.variants, loading } };
   const status = { name: 'status', type: ElementType.ICON, variants: { green: template('green') } };
   // Check visual appearance only, with no OCR value assertion.
   const field = { name: 'project', type: ElementType.LABEL, variants: { dark: template('darkField') } };
   const tie = { ...full, variants: { loading: template('loading'), other: template('loading') } };
   await ensureCvReady();
   const extractor = new FieldExtractor(new OCRUtil());
-  type Observation = Pick<ElementResult, 'variant' | 'confidence' | 'location'> & {
+  type Observation = Pick<ElementResult, 'variant' | 'confidence' | 'location' | 'variantRejection'> & {
     name: string; query: string; expected: boolean; accepted: boolean;
     decision: string; scores: Record<string, number | undefined>;
     expectedLocation: ElementResult['location'];
@@ -94,7 +97,10 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
       if (!(error instanceof Error && error.message.includes('does not have variant'))) throw error;
       accepted = false;
     }
-    const { variant, confidence, location } = target.info();
+    const { variant, confidence, location, variantRejection } = target.info();
+    if (variantRejection) {
+      await expect(target.not.toHaveVariant(query, { timeout: 0 })).rejects.toThrow(/cannot exclude/);
+    }
     const scores: Record<string, number | undefined> = {};
     for (const [key, choice] of Object.entries(config.variants!)) {
       const probe = await extractor.locateOnScreenshot(screenshot, { ...config, variants: { [key]: choice } });
@@ -107,7 +113,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
       x: 32 + dx + x * scale, y: 32 + dy + y * scale, width: width * scale, height: height * scale,
     };
     const decision = expected === accepted ? 'correct' : accepted ? 'false positive' : 'false negative';
-    const row = { name, query, expected, accepted, decision, variant, confidence, expectedLocation, location, scores };
+    const row = { name, query, expected, accepted, decision, variant, variantRejection, confidence, expectedLocation, location, scores };
     rows.push(row);
     return row;
   }
@@ -129,6 +135,22 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     await measure('red', red, status, 'green', false);
     const darkField = await measure('dark', dark, field, 'dark', true);
     await measure('partial', partial, field, 'dark', false);
+
+    // Rerun the alternate wording with explicitly approved images.
+    for (const [name, pixels] of [['classic', classic], ['modern', modern]] as const) {
+      const result = await measure('grouped-' + name, pixels, grouped, 'loading', true);
+      expect(result).toMatchObject({ accepted: true, variant: 'loading', location: result.expectedLocation });
+      expect(result.confidence).toBeGreaterThan(0.99);
+    }
+    const groupedAbsent = await measure('grouped-missing', missing, { ...full, variants: { loading } }, 'loading', false);
+    expect(groupedAbsent.accepted).toBe(false);
+    expect(groupedAbsent.variantRejection).toContain('Weak variant match');
+    for (const name of ['tie', 'tie-reversed', 'only-loading', 'locked', 'partial']) {
+      const row = rows.find(item => item.name === name)!;
+      expect(row.accepted, name).toBe(false);
+      expect(row.variant, name).toBeUndefined();
+      expect(row.variantRejection, name).toContain(name.startsWith('tie') ? 'Ambiguous' : 'Weak');
+    }
 
     // Warm each library size once. Time offline lookups including PNG reads and decoding.
     const cost = [];

@@ -1,3 +1,4 @@
+import { confidenceFloor, decideVariant } from './visual-confidence.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
@@ -64,11 +65,11 @@ function templateChoices(config: ElementConfig): TemplateChoice[] {
     }
     return templateFiles(config.name, config.templatePath).map(file => ({ file }));
   }
-  const choices = Object.entries(config.variants ?? {}).map(([variant, entry]) => {
-    if (!variant.trim() || typeof entry?.template !== 'string' || !entry.template.trim()) {
+  const choices = Object.entries(config.variants ?? {}).flatMap(([variant, entry]) => {
+    if (!variant.trim() || !entry?.template) {
       throw new ValueReadConfigurationError(`Element "${config.name}" has an invalid template for variant "${variant}".`);
     }
-    return { file: entry.template, variant };
+    return templateFiles(`${config.name}.${variant}`, entry.template).map(file => ({ file, variant }));
   });
   if (!choices.length) throw new ValueReadConfigurationError(`Element "${config.name}" has no templatePath or variants`);
   return choices;
@@ -226,17 +227,19 @@ export class FieldExtractor {
     }
 
     const choices = templateChoices(config);
-    const alternatives = Array.isArray(config.templatePath);
-    const best = choices.length > 1 || alternatives
+    const alternatives = Array.isArray(config.templatePath) || !!config.variants;
+    const best = alternatives
       ? await this.bestTemplateMatch(this.filledForm, config, choices) : undefined;
     // A visual lookup needs only the live winner. In particular, a smaller blank
     // must never force a section-scoped action to relocate on the whole frame.
-    if (alternatives && best && !config.ocrRect && !config.parts?.length &&
+    const visualOnly = Array.isArray(config.templatePath) || config.type === ElementType.BUTTON ||
+      config.type === ElementType.ICON || options.locateOnly;
+    if (visualOnly && best && !config.read && !config.charset && !config.ocrRect && !config.parts?.length &&
         !config.isCheckbox && !config.animated && !config.ocrSource &&
         config.type !== ElementType.CHECKBOX && config.type !== ElementType.FIELD &&
         config.type !== ElementType.DROPDOWN) {
       return { name: config.name, type: config.type, value: '', isEmpty: true,
-        location: best.location, confidence: best.confidence };
+        location: best.location, confidence: best.confidence, ...best.decision };
     }
     const selected = best?.choice ?? choices[0]!;
     const template = await this.loadChoice(config, selected);
@@ -246,6 +249,7 @@ export class FieldExtractor {
       return {
         name: config.name, type: config.type, value: '', isEmpty: false, valueState: 'unavailable',
         unavailableReason: 'Template is larger than the live screenshot.',
+        ...(config.variants && decideVariant(new Map())),
         confidence: 0, location: { x: 0, y: 0, width: 0, height: 0 },
       };
     }
@@ -266,7 +270,7 @@ export class FieldExtractor {
       releaseLocation = located.cleanup;
       const blankRect = located.blankRect;
       const filledRect = located.filledRect;
-      const appearance = await this.fieldAppearance(
+      const appearance = best?.decision ?? await this.fieldAppearance(
         this.filledForm, config, choices, selected, filledRect, located.filledConfidence, template,
       );
 
@@ -514,8 +518,7 @@ export class FieldExtractor {
 
   // Constrain candidate selection to the same section used during extraction.
   private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[]) {
-    const alternatives = Array.isArray(config.templatePath);
-    if (!config.sectionTemplatePath || (!alternatives && !this.usesValueAppearance(config))) {
+    if (!config.sectionTemplatePath || (!Array.isArray(config.templatePath) && !config.variants)) {
       return this.scoreTemplates(image, config, choices);
     }
     const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
@@ -536,6 +539,11 @@ export class FieldExtractor {
 
   // Score every appearance on the same frame. Keep declaration order on ties.
   private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[]) {
+    // Keep only the strongest score per state. Two copies of the same
+    // appearance must never compete with each other.
+    const scores = new Map<string, number>();
+    const pixelMatches = new Set<TemplateChoice>();
+    const visualStates = !!config.variants && !this.usesValueAppearance(config);
     let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
     for (const choice of choices) {
       const template = await this.loadChoice(config, choice);
@@ -543,15 +551,31 @@ export class FieldExtractor {
       try {
         // Reject an oversized appearance even if its label alone would fit.
         if ((choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
-        needle = this.labelNeedle(template, config);
+        // Only value-checked fields can rely on the label alone for location.
+        // A button or icon must prove its state with the whole image.
+        needle = visualStates ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
-        if (Array.isArray(config.templatePath)) {
+        if (Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
           }
         }
         const match = this.visionUtil.matchTemplate(image, needle);
+        if (!Number.isFinite(match.confidence)) continue;
+        if (choice.variant) {
+          scores.set(choice.variant, Math.max(match.confidence, scores.get(choice.variant) ?? -Infinity));
+          // Normalized correlation can hide the shading change between enabled
+          // and disabled buttons. Preserve evidence before releasing the crop.
+          if (visualStates && choices.length > 1 && match.confidence >= confidenceFloor) {
+            const actual = this.visionUtil.extractROI(image, match.rect);
+            try {
+              if (!this.visionUtil.compareRegions(template, actual, VALUE_PIXEL_TOLERANCE, 0).different) {
+                pixelMatches.add(choice);
+              }
+            } finally { actual.delete(); }
+          }
+        }
         if (!best || match.confidence > best.confidence) {
           best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
         }
@@ -560,7 +584,13 @@ export class FieldExtractor {
         template.delete();
       }
     }
-    return best;
+    if (!best) return;
+    // Evidence from another image of the same state must not validate a
+    // different winning location.
+    const confirmed = pixelMatches.has(best.choice)
+      ? new Set([...pixelMatches].map(choice => choice.variant!)) : undefined;
+    const decision = visualStates ? decideVariant(scores, confirmed) : undefined;
+    return { ...best, decision };
   }
 
   /** Label confidence locates the field. Only its value pixels can identify its appearance. */
@@ -569,9 +599,8 @@ export class FieldExtractor {
     location: Rect, confidence: number, selectedTemplate?: any,
   ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates'>> {
     const region = config.ocrRect;
-    if (!selected.variant || !region || !this.usesValueAppearance(config)) {
-      return { variant: selected.variant };
-    }
+    if (!selected.variant) return {};
+    if (!region || !this.usesValueAppearance(config)) return decideVariant(new Map());
     if (!(confidence >= 0.7)) return { variantRejection: 'Field anchor is not visible.' };
     if (!boundedValueRect(location, region, image.cols, image.rows)) {
       return { variantRejection: 'Value region is outside the screenshot.' };
@@ -579,7 +608,7 @@ export class FieldExtractor {
 
     const bounds = offsetRect(location, region, image.cols, image.rows);
     const actual = this.visionUtil.extractROI(image, bounds);
-    const matches: string[] = [];
+    const matches = new Set<string>();
     const evidence: string[] = [];
     try {
       const { minVal, maxVal } = getCv().minMaxLoc(actual);
@@ -603,16 +632,16 @@ export class FieldExtractor {
           try {
             // Even a small stroke can distinguish two values. Tolerate minor shading only.
             const { diffPixelCount } = this.visionUtil.compareRegions(expected, actual, VALUE_PIXEL_TOLERANCE, 0);
-            if (diffPixelCount === 0) matches.push(choice.variant!);
+            if (diffPixelCount === 0) matches.add(choice.variant!);
             else evidence.push(`${choice.variant}: ${diffPixelCount} differing value pixels`);
           } finally { expected.delete(); }
         } finally { if (template !== selectedTemplate) template.delete(); }
       }
     } finally { actual.delete(); }
-    if (matches.length === 1) return { variant: matches[0] };
-    if (matches.length > 1) return {
-      variantCandidates: matches,
-      variantRejection: `Ambiguous value appearance: ${matches.join(', ')}.`,
+    if (matches.size === 1) return { variant: [...matches][0] };
+    if (matches.size > 1) return {
+      variantCandidates: [...matches],
+      variantRejection: `Ambiguous value appearance: ${[...matches].join(', ')}.`,
     };
     return { variantRejection: `No matching value appearance (${evidence.join('; ')}).` };
   }
@@ -729,7 +758,8 @@ export class FieldExtractor {
       const best = await this.bestTemplateMatch(shot, config, choices);
       return {
         name: config.name, type: config.type, value: '', isEmpty: true,
-        ...(best && await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)),
+        ...(best ? best.decision ?? await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)
+          : config.variants && decideVariant(new Map())),
         confidence: best?.confidence ?? 0,
         location: best?.location ?? { x: 0, y: 0, width: 0, height: 0 },
       };

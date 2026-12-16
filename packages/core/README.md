@@ -38,6 +38,41 @@ field with a shared value region for OCR. Keep distinct states like Ready
 and Disabled in `variants`. A custom matcher still takes one template.
 Template Manager and stored screen indexes still use one base filename.
 
+## Give a state more than one image
+
+Use a named variant when the test cares which state the element is in.
+In a hand-written screen, group alternate loading labels under one name.
+
+```ts
+const form = defineScreen({
+  name: 'customer', baseDir,
+  elements: [{
+    name: 'save', type: ElementType.BUTTON,
+    variants: {
+      ready: { template: 'save.png' },
+      loading: { template: ['saving.png', 'saving-now.png'] },
+      disabled: { template: 'save-disabled.png' },
+    },
+  }],
+});
+
+await vision.screen(form).element('save').toHaveVariant('loading');
+```
+
+The strongest image represents each state on each attempt. For visual
+states the best score must reach 0.80. A different state scoring at least
+0.80 and within 0.05 of the winner makes the result ambiguous unless only
+the winning state matches the crop pixel by pixel (up to eight levels of
+grayscale variation). This distinguishes similar enabled and disabled buttons.
+Visibility
+still uses 0.70. Weak or ambiguous evidence cannot satisfy either a positive
+or a negated variant assertion. Check `info().variantRejection` for details.
+
+This stricter rule also applies to existing single-image states. Add an
+approved image for a legitimate alternate rendering. Match scores use
+grayscale, so a hue change alone can go undetected. Template Manager and
+stored screen indexes still use one filename per state.
+
 ## Debug a failed lookup
 
 When a named action or element visibility wait times out with a final match
@@ -128,8 +163,8 @@ the live read region with `validateRead()` if OCR struggles. Test the assertion
 against a plausible wrong value such as IN and a blank field.
 
 For fields and dropdowns with an authored OCR rectangle, the label locates
-the control. A named variant must also match the value pixels in exactly one
-saved appearance at that location. The rectangle must fit inside the saved
+the control. A named variant must also match the value pixels of exactly one
+logical state at that location. Several images may confirm that same state. The rectangle must fit inside the saved
 template. Comparison uses grayscale and allows up to eight levels of shading
 difference per pixel. Font or alignment changes can therefore reject a match.
 When evidence is missing or ambiguous, `getVariant()` returns `undefined`
