@@ -244,6 +244,7 @@ definitions fail. Run `validateScreenTemplates(settings)` after renames.
 | Is this control present? | `toBeVisible()` / `toBeHidden()` | Template confidence. A visible button can have an unknown state. |
 | Which state is it in? | `toHaveVariant('loading')` | Confirmed state across approved images. A field can require matching value pixels. |
 | Is this control available? | `toBeEnabled()` / `toBeDisabled()` | The matched variant's declared flag. |
+| Does the status indicator contain green? | `toHaveColors(['#008b69'], { minPixels: 50 })` | RGB counts in the live matched crop. |
 | Is this exact rendering correct? | `toHaveAppearance('modern')` | Located crop and RGB comparison. |
 | Did the required regions change together? | `toHaveTheme('dark')` | All listed appearances on one frame. |
 | What does it say? | `toHaveText()`, `toContainText()`, `toHaveValue()` | Read content, typically OCR or a configured clipboard read. |
@@ -255,9 +256,39 @@ or a screen refresh can extract other fields on that screen. Retrying
 state, availability, checkbox and confidence assertions can also trigger
 this work. The decision itself can still use image evidence. A visual menu
 strategy can read options with OCR, as can text locators and table readers.
-The built-in appearance and theme checks target only their configured
+The built-in color, appearance and theme checks target only their configured
 templates and skip field reads. `value()`, `variant()` and `info()` inspect
 the last observation without starting a new read.
+
+### Check a status color
+
+The Appearance Lab badge reads *Connected* even when its dot turns red.
+Inspect the palette once to choose an assertion for the indicator.
+
+```ts
+const badge = settings.element('status');
+const palette = await badge.getColors();
+// First entries on the green badge in Chromium
+// [{ hex: '#ffffff', pixels: 3060 }, { hex: '#008b69', pixels: 124 }, ...]
+await badge.toHaveColors(['#008b69'], { minPixels: 50 });
+```
+
+`getColors()` returns all exact RGB colors in decreasing pixel count, then
+ascending hex order for ties. It includes backgrounds and antialiasing.
+Both methods require a live template-backed element. Each attempt locates
+the element and inspects its matched rectangle on the same screenshot.
+An OCR value region outside the template is excluded.
+
+`toHaveColors()` requires every supplied `#RRGGBB` color on one frame.
+The defaults are one pixel per color and exact RGB equality. Set
+`minPixels` to reject stray pixels or `tolerance` (0–255) to allow that
+much difference per channel. Colors are tested independently, so overlapping
+tolerances can count the same pixel. Both methods accept `timeout` in ms.
+A color mismatch includes the most common colors and attaches the actual
+crop in Playwright Test.
+
+Use a tight template. A green check elsewhere inside the crop could satisfy
+the same assertion. Use `toHaveAppearance()` when placement matters.
 
 ## Debug a failed lookup
 

@@ -548,7 +548,7 @@ export class ScreenResult {
   async [appearanceFrame](name: string): Promise<AppearanceFrame> {
     const host = this.host;
     const config = host?.screen.elementConfigs.find(item => item.name === name);
-    if (!host || !config || config.customMatcher) throw new Error('toHaveAppearance requires a live template-backed element.');
+    if (!host || !config || config.customMatcher) throw new Error('Visual checks require a live template-backed element.');
     return this.withLiveShot(async (shot, frame) => {
       const result = await withExtractorFrame(host.extractor, () => host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
       return { result, image: frame.image };

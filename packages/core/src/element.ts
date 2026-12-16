@@ -1,3 +1,5 @@
+import { PNG } from 'pngjs';
+import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
 import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
 import { LiveValueUnavailableError } from './types.js';
@@ -561,6 +563,47 @@ export class ScreenElement {
         await this.withOverlay();
       }
     });
+  }
+
+  /** Exact RGB counts for the live matched crop, most common first. */
+  async getColors(options?: { timeout?: number }): Promise<ElementColor[]> {
+    return ocrStep(`element('${this.label}').getColors()`, async () => rankColors(await this.observeColors(options?.timeout)));
+  }
+
+  /** Require every requested color on one fresh observation of this element. */
+  async toHaveColors(expected: readonly string[], options: HaveColorsOptions = {}): Promise<void> {
+    const check = colorCheck(expected, options);
+    return this.assertionStep(`element('${this.label}').toHaveColors(${JSON.stringify(expected)})`, async () => {
+      await this.observeColors(options.timeout, check);
+    });
+  }
+
+  private async observeColors(timeout?: number, check?: ReturnType<typeof colorCheck>) {
+    const live = this.live;
+    if (this.parentName || !live?.[appearanceFrame]) throw new Error('Color checks require a live, template-backed element.');
+    let histogram = new Map<number, number>();
+    let crop: PNG | undefined;
+    try {
+      await retryAttempts(live, async () => {
+        crop = undefined;
+        const frame = await live[appearanceFrame]!(this.rootName);
+        this.result = retainRead(frame.result, this.result);
+        const observation = readColors(frame);
+        if (!observation.histogram) return `Element "${this.label}": ${observation.error}`;
+        histogram = observation.histogram;
+        crop = observation.crop;
+        const error = check?.(histogram);
+        return error && `Element "${this.label}": ${error}`;
+      }, expectTimeout(timeout), 'fresh');
+      return histogram;
+    } catch (error) {
+      if (crop && error instanceof Error) {
+        const top = rankColors(histogram, 5).map(({ hex, pixels }) => `${hex} (${pixels})`);
+        error.message += ` Most common colors: ${top.join(', ')}.`;
+        await attachOcrImage(`${this.label} actual colors`, PNG.sync.write(crop));
+      }
+      throw error;
+    }
   }
 
   /** Check a named appearance, or use its PNG filename to disambiguate. */

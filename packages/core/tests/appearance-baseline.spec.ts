@@ -207,7 +207,17 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     const badge = live(status);
     await show(ready, 136, 72);
     await badge.toHaveAppearance('green.png', { timeout: 0 });
+    const palette = await badge.getColors({ timeout: 0 });
+    expect(palette.reduce((sum, color) => sum + color.pixels, 0)).toBe(142 * 26);
+    await badge.toHaveColors(['#008b69', '#ffffff'], { minPixels: 50, timeout: 0 });
     await show(red);
+    const redPalette = await badge.getColors({ timeout: 0 });
+    await badge.toHaveColors(['#bb3333'], { minPixels: 50, timeout: 0 });
+    const beforeColor = info.attachments.length;
+    await expect(badge.toHaveColors(['#008b69'], { minPixels: 50, timeout: 0 }))
+      .rejects.toThrow(/#008b69 found 0\/50.*#bb3333/);
+    expect(info.attachments[beforeColor]?.name).toBe('status actual colors');
+    writeFileSync(info.outputPath('palettes.json'), JSON.stringify({ palette, redPalette }));
     await badge.toHaveVariant('green', { timeout: 0 }); // Deliberate grayscale false positive.
     const firstAttachment = info.attachments.length;
     await expect(badge.toHaveAppearance('green.png', { timeout: 0 })).rejects.toThrow(/pixels differ in RGB/);
