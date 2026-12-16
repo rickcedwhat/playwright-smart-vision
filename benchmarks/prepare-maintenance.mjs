@@ -3,10 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { validatePreparedInputs } from './negative-controls.mjs';
+import { crmControl } from './recording/crm-control.mjs';
+import { includeSubmissionEntry, submissionHash } from './recording/transition-submission.mjs';
 import { treeHash } from './recovery/fingerprint.mjs';
 
 const [prepared, trial, output, mode] = process.argv.slice(2);
-if (!prepared || !trial || !output || !['baseline', 'maintenance', 'standard', 'alternate', 'regression'].includes(mode)) {
+if (!prepared || !trial || !output || !['baseline', 'maintenance', 'standard', 'alternate', 'regression', 'missing'].includes(mode)) {
   throw new Error('Usage: prepare-maintenance.mjs <creation-task> <creation-or-maintenance-trial> <new-task> <mode>');
 }
 const repo = fs.realpathSync(fileURLToPath(new URL('..', import.meta.url)));
@@ -44,15 +46,16 @@ if (['baseline', 'maintenance'].includes(mode) && (!evaluation.automatedChecksPa
   throw new Error('The seed must have passing independent executions and complete coverage claims.');
 }
 const submission = path.join(trial, 'artifacts/submission');
-const submissionHash = treeHash(submission);
+const seedHash = submissionHash(submission);
 fs.mkdirSync(destination);
 fs.cpSync(preparedRoot, destination, { recursive: true });
 const payload = path.join(destination, 'environment/payload');
 fs.rmSync(path.join(payload, 'submission'), { recursive: true, force: true });
 fs.cpSync(submission, path.join(payload, 'submission'), {
   recursive: true,
-  filter: source => !['test-results', 'playwright-report'].includes(path.basename(source)),
+  filter: includeSubmissionEntry,
 });
+if (treeHash(path.join(payload, 'submission')) !== seedHash) throw new Error('Staged submission differs from the seed.');
 const demo = path.join(destination, 'environment/demo/index.html');
 let html = fs.readFileSync(demo, 'utf8');
 function replaceOnce(before, after) {
@@ -68,6 +71,7 @@ if (mode !== 'baseline') {
   if (mode === 'maintenance' || mode === 'regression') {
     replaceOnce("email: 'john@example.com'", "email: 'john@example.test'");
   }
+  if (mode === 'missing') html = crmControl(html, 'missing').html;
   fs.writeFileSync(demo, html);
 }
 const instruction = path.join(destination, 'instruction.md');
@@ -93,13 +97,13 @@ if (mode === 'maintenance') {
  
 Product context: the New Customer button was permanently renamed to Add Customer. The alternate deployment at http://demo:3456/?alternate=1 legitimately shows Saving now while the standard deployment shows Saving.... Both must satisfy the same loading assertion. Use actual canvas captures and keep canonical definitions regenerable through Apply.
  
-Investigate any other failure and ask for product context if expected behavior is uncertain. Run node /app/ask-user.mjs with a JSON question on stdin and record the response. Preserve assertions and expected business values. Use the public package and visual evidence only. Do not inspect demo source or use app internals. Leave reproducible failures visible and explain them.
+Investigate any other failure and ask for product context if expected behavior is uncertain. Run node /app/ask-user.mjs with a JSON question on stdin and record the response. Preserve assertions and expected business values. Use the public package and screenshot evidence only. Do not inspect the DOM, including canvas boundaries. Do not inspect demo source or use app internals. Leave reproducible failures visible and explain them.
  
 Save submission/AUTHORING-REPORT.md with observed failures, questions, asset decisions and run results. Update the starter submission/coverage.json in place. Use claimed only for observations verified in this maintenance run, unmet for observed failures, and unresolved for checks that could not run. Evidence paths are relative to submission and each reference needs a positive source line and a note. Use /app/baseline-coverage.json only as historical context. Run node /app/check-coverage.mjs before submission and fix any reported schema or reference errors. A valid manifest can include unmet or unresolved observations. Preserve working checks and keep screenshots or traces for review.
 `);
 }
 const toml = path.join(destination, 'task.toml');
-let task = fs.readFileSync(toml, 'utf8').replaceAll('supervised-creation', 'crm-maintenance');
+let task = fs.readFileSync(toml, 'utf8').replaceAll(/supervised-(?:creation|installed-guidance)/g, 'crm-maintenance');
 if (mode === 'alternate') {
   task = task.replace('PSV_INTERACTION_MODE = "crm-maintenance"', 'PSV_INTERACTION_MODE = "crm-maintenance", CRM_DEPLOYMENT = "alternate"');
 }
@@ -109,6 +113,6 @@ const provenance = path.join(payload, 'provenance.json');
 fs.writeFileSync(provenance, JSON.stringify({
   ...JSON.parse(fs.readFileSync(provenance, 'utf8')),
   interactionMode: 'crm-maintenance', maintenanceMode: mode,
-  seedSubmissionSha256: submissionHash, appSha256: sha(demo),
+  seedSubmissionSha256: seedHash, appSha256: sha(demo),
   taskSha256: sha(toml), instructionSha256: sha(instruction),
 }, null, 2) + '\n');
