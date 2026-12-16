@@ -149,8 +149,9 @@ await preview.below('title').getByText('Connected');
 A plain `LABEL` with alternative templates can anchor a search even when the
 matched heading is larger than the reference. PSV reports its text as
 unavailable because it cannot compare differently sized crops. An empty-text
-assertion fails. Equal-size labels still support changed-text OCR. Fields and
-labels with explicit value reads still require compatible comparison regions.
+OCR assertion fails. Choosing an OCR or clipboard reader alone does not block
+the refresh. Equal-size labels still support changed-text OCR. Fields and labels
+with explicit changed-ink regions still require compatible comparison regions.
 
 This simulates a uniformly stretched bitmap. Both enlarged references derive
 from the same source artwork as the test frame. Browser zoom that redraws

@@ -370,11 +370,14 @@ export class FieldExtractor {
           const reason = `Element "${config.name}": different appearance sizes require a shared value region for comparison.`;
           // Refreshing another control can also visit a plain heading. Keep its
           // live landmark, but never treat incomparable pixels as an empty read.
+          // The read method alone may be inherited from the whole screen.
           if (config.type === ElementType.LABEL && Array.isArray(config.templatePath) &&
-              !config.read && !config.ocrSource && !config.ocrRect && !config.charset &&
+              !config.ocrSource && !config.ocrRect && !config.charset &&
               !config.options && !config.swaps && !config.overflow && !config.animated && !isCheckbox) {
-            return { ...unavailableTarget(config, reason), ...appearance,
-              location: filledRect, blankLocation: blankRect, confidence: located.filledConfidence };
+            throw new LiveValueUnavailableError(reason, {
+              ...unavailableTarget(config, reason), ...appearance,
+              location: filledRect, blankLocation: blankRect, confidence: located.filledConfidence,
+            });
           }
           throw new ValueReadConfigurationError(reason);
         }
