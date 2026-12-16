@@ -14,3 +14,12 @@ export function resolveTemplates(baseDir: string, name: string, input: string | 
   const files = templateFiles(name, input).map(file => path.join(baseDir, 'templates', file));
   return files.length === 1 ? files[0]! : files;
 }
+
+/** Never treat a string such as "false" as an enabled control. */
+export function enabledFlag(label: string, enabled: unknown): { enabled?: boolean } {
+  if (enabled === undefined) return {};
+  if (typeof enabled !== 'boolean') {
+    throw new ValueReadConfigurationError(`${label}.enabled must be a boolean or omitted.`);
+  }
+  return { enabled };
+}

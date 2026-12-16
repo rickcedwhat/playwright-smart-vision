@@ -229,8 +229,8 @@ await release();
 | `.toBeUnchecked()` | Checkbox is not checked |
 | `.toBeVisible()` | Element template found on screen |
 | `.toBeEmpty()` | Field contains no text |
-| `.toBeEnabled()` | Button matches enabled variant template |
-| `.toBeDisabled()` | Button matches disabled variant template |
+| `.toBeEnabled()` | Matched variant declares `enabled: true` |
+| `.toBeDisabled()` | Matched variant declares `enabled: false` |
 
 Pass `{ caseInsensitive: true }` to `toHaveText` or `toHaveValue` to ignore
 case when comparing strings. By default, `toHaveText` checks for a substring
@@ -338,22 +338,39 @@ For fields where text may be truncated:
 
 ## Button Variants
 
-Define multiple states for buttons:
+Give each visual state a name. Set `enabled` when that state tells you whether the control can be used.
 
 ```ts
+// An element in defineScreen({ elements: [...] })
 {
   name: 'saveButton',
   type: ElementType.BUTTON,
   variants: {
-    enabled: { template: 'save-enabled.png' },
-    disabled: { template: 'save-disabled.png' },
+    ready: { template: 'save.png', enabled: true },
+    loading: { template: ['saving.png', 'saving-now.png'], enabled: false },
+    locked: { template: 'locked.png', enabled: false },
+    pending: { template: 'pending.png' },
   }
 }
 
-// Test specific states
-await form.element('saveButton').toBeEnabled();
-await form.element('saveButton').toBeDisabled();
+// In a test
+const save = form.element('saveButton')
+await save.toBeEnabled()
+await save.click()
+await save.toHaveVariant('loading')
 ```
+
+Use `toBeDisabled()` when either loading or locked is acceptable. Use
+`toHaveVariant('loading')` when you need to prove that saving started.
+`save.info().enabled` reflects the most recent match. A missing flag, weak
+match or ambiguous result leaves availability unknown. Neither assertion
+passes in that case, including their `.not` forms.
+
+**Migration** — The names `enabled` and `disabled` no longer imply a flag.
+Add the boolean beside `template` (or `filename` in a saved screen), or
+use `toHaveVariant('disabled')` to check the exact name. The flag records
+your interpretation of the pixels. It does not affect checkbox values or
+prevent clicks. Assert availability explicitly before clicking when it matters.
 
 ## Demo Application
 

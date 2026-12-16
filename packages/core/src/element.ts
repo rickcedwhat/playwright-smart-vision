@@ -348,18 +348,33 @@ export class ScreenElement {
     });
   }
 
-  /**
-   * Assert element has the "enabled" variant.
-   */
+  /** Require a matched variant explicitly marked enabled. */
   async toBeEnabled(options?: { timeout?: number }): Promise<void> {
-    return this.toHaveVariant('enabled', options);
+    return this.assertEnabled(true, options);
   }
 
-  /**
-   * Assert element has the "disabled" variant.
-   */
+  /** Require a matched variant explicitly marked disabled. */
   async toBeDisabled(options?: { timeout?: number }): Promise<void> {
-    return this.toHaveVariant('disabled', options);
+    return this.assertEnabled(false, options);
+  }
+
+  private async assertEnabled(expected: boolean, options?: { timeout?: number }): Promise<void> {
+    const method = expected ? 'toBeEnabled' : 'toBeDisabled';
+    return this.assertionStep(`element('${this.label}').${method}()`, async () => {
+      try {
+        await this.retryAssertion(() => {
+          const { enabled, variant, variantRejection } = this.result;
+          if (variant && !variantRejection && enabled === expected) return;
+          const reason = variantRejection ?? (!variant ? 'No confirmed variant.'
+            : enabled === undefined ? `Variant "${variant}" has no enabled flag.`
+            : `Variant "${variant}" has enabled=${enabled}.`);
+          return `Expected "${this.label}" to be ${expected ? 'enabled' : 'disabled'}. ${reason}` +
+            appearanceNote(this.result);
+        }, expectTimeout(options?.timeout));
+      } finally {
+        await this.withOverlay();
+      }
+    });
   }
 
   /**

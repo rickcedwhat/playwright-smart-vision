@@ -181,7 +181,7 @@ export async function lookupFeedback(
       schemaVersion: 1, screen, element: config.name, part, expected, threshold, templates,
       test: { file: info.file, title: info.title }, screenshot, libraryRoot: root,
       index: root && path.join(root, screen, 'index.json'), ocrRect: config.ocrRect,
-      candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant,
+      candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant, enabled: candidate?.enabled,
         variantRejection: candidate?.variantRejection, variantCandidates: candidate?.variantCandidates },
       templateEvidence: candidate?.appearance, repairPrompt, suggestions, appearance, recommendations,
     }, null, 2);

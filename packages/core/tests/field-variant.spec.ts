@@ -59,8 +59,9 @@ test('a matching State label cannot prove Illinois on a moved form', async ({ pa
     expect((await extractor.locateOnScreenshot(other, config)).variant).toBe('indiana');
     await state.toHaveVariant('indiana', { timeout: 0 });
     await state.not.toHaveVariant('illinois', { timeout: 0 });
-    config.variants = { midwest: { template: [illinois.template, indiana.template, indiana.template] } };
+    config.variants = { midwest: { template: [illinois.template, indiana.template, indiana.template], enabled: false } };
     await state.toHaveVariant('midwest', { timeout: 0 });
+    await state.toBeDisabled({ timeout: 0 });
     expect(state.info().appearance?.matched).toEqual({
       file: indiana.template, variant: 'midwest', differingPixels: 0,
     });

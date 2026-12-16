@@ -36,6 +36,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
   await save('disabled');
   const disabled = await preview('inactive');
   await choose(200, 325);
+  await save('locked');
   const locked = await preview('locked');
   await choose(60, 285);
   await choose(200, 410);
@@ -129,6 +130,36 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
   }
 
   try {
+    // One business assertion can cover multiple distinct visual states.
+    const variants = {
+      ready: { ...template('ready'), enabled: true },
+      loading: { ...loading, enabled: false },
+      locked: { ...template('locked'), enabled: false },
+      disabled: template('disabled'), // deliberately unclassified
+    };
+    const control = (config: ElementConfig) => ScreenResult.bind(page, extractor, {
+      name: 'preview', blankScreenPath, elementConfigs: [config],
+    }, info.outputDir).element('save');
+    for (const [image, state] of [[classic, 'loading'], [modern, 'loading'], [locked, 'locked']] as const) {
+      await show(image);
+      const save = control({ ...full, variants });
+      await save.toBeDisabled({ timeout: 0 });
+      await save.toHaveVariant(state, { timeout: 0 });
+      expect(save.info().enabled).toBe(false);
+      await expect(save.not.toBeDisabled({ timeout: 0 })).rejects.toThrow(/enabled=false/);
+    }
+    await show(ready);
+    await control({ ...full, variants }).toBeEnabled({ timeout: 0 });
+    await show(disabled);
+    const unclassified = control({ ...full, variants });
+    await unclassified.toHaveVariant('disabled', { timeout: 0 });
+    await expect(unclassified.toBeDisabled({ timeout: 0 })).rejects.toThrow(/no enabled flag/);
+    await expect(unclassified.not.toBeEnabled({ timeout: 0 })).rejects.toThrow(/no enabled flag/);
+    await show(classic);
+    const conflict = control({ ...full, variants: { loading: variants.loading, other: { ...loading, enabled: true } } });
+    await expect(conflict.toBeDisabled({ timeout: 0 })).rejects.toThrow(/Ambiguous variants/);
+    expect(conflict.info().enabled).toBeUndefined();
+
     const original = await measure('classic', classic, full, 'loading', true);
     const shifted = await measure('moved', moved, full, 'loading', true, 136, 72);
     await measure('scaled', classic, full, 'loading', true, 0, 0, 1.25);

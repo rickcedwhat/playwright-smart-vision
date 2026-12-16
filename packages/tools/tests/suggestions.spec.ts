@@ -172,3 +172,20 @@ test('review after an inspector save preserves the edit and excludes boxes owned
   await expect(dialog).toBeHidden();
   expect((await screen()).firstPass.elements).toMatchObject([{ ...person, read: 'clipboard' }, named('address')]);
 });
+
+test('recapturing a variant preserves availability by name only', async ({ request }) => {
+  const { dir, query } = await setup(request, 'recapture-states', crm);
+  const index = path.join(dir, 'index.json');
+  const variants = {
+    ready: { filename: 'save/ready.png', enabled: true },
+    locked: { filename: 'save/locked.png', enabled: false },
+  };
+  await fs.writeFile(index, JSON.stringify({ elements: [{ name: 'save', type: 'button', variants }] }));
+  const b64 = (await fs.readFile(path.resolve(here, crm))).toString('base64');
+  const response = await request.post(api + 'element-variants' + query, { data: {
+    element: 'save', variants: ['locked', 'new', 'ready'].map(name => ({ name, b64 })),
+  } });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  expect(JSON.parse(await fs.readFile(index, 'utf8')).elements[0].variants)
+    .toEqual({ ...variants, new: { filename: 'save/new.png' } });
+});

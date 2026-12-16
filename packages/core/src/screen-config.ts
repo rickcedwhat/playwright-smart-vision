@@ -1,4 +1,4 @@
-import { resolveTemplates } from './template-files.js';
+import { enabledFlag, resolveTemplates } from './template-files.js';
 import type { ElementConfig, FieldPart, Rect, ScreenComparison, ElementType } from './types.js';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -109,7 +109,7 @@ export function defineScreen(config: {
   elements: Array<{
     name: string;
     template?: string | readonly string[];  // Interchangeable images of one element
-    variants?: Record<string, { template: string | readonly string[] }>;  // For multi-state elements
+    variants?: Record<string, { template: string | readonly string[]; enabled?: boolean }>;  // For multi-state elements
     type?: ElementType;
     section?: string;  // Filename in templates/, locates a parent region first
     sectionTemplatePath?: string;
@@ -143,6 +143,7 @@ export function defineScreen(config: {
       elementConfig.variants = {};
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {
         elementConfig.variants[variantName] = {
+          ...enabledFlag(`${el.name}.${variantName}`, variantConfig.enabled),
           template: resolveTemplates(config.baseDir, `${el.name}.${variantName}`, variantConfig.template),
         };
       }
