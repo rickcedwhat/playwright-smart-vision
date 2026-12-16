@@ -815,6 +815,9 @@ export class NegatedScreenElement {
     return i.assertionStep(`element('${i.label}').not.toHaveVariant(${JSON.stringify(expected)})`, async () => {
       try {
         await retryUntil(i.live, i.sync, () => {
+          if (i.result.variantCandidates?.includes(expected)) {
+            return `Element "${i.label}" cannot exclude variant "${expected}". ${i.result.variantRejection}`;
+          }
           const actual = i.result.variant;
           return actual === expected
             ? `Element "${i.label}" still has variant "${expected}"`

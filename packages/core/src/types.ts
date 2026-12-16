@@ -214,6 +214,8 @@ export interface ElementResult {
   variant?: string | undefined;
   /** Why a located field could not establish a unique saved appearance. */
   variantRejection?: string | undefined;
+  /** Indistinguishable appearances when no unique variant can be established. */
+  variantCandidates?: string[];
   
   /** Custom metadata from custom matcher (e.g., { percentage: 47 }) */
   metadata?: Record<string, any> | undefined;

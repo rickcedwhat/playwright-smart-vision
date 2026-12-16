@@ -228,7 +228,7 @@ export class FieldExtractor {
       const blankRect = located.blankRect;
       const filledRect = located.filledRect;
       const appearance = await this.fieldAppearance(
-        this.filledForm, config, best?.coLocated ?? [selected], selected, filledRect, located.filledConfidence, template,
+        this.filledForm, config, choices, selected, filledRect, located.filledConfidence, template,
       );
 
       const source = config.read === 'clipboard' ? 'changes' : config.ocrSource;
@@ -475,11 +475,31 @@ export class FieldExtractor {
     }
   }
 
-  // Score every appearance on the same frame. Keep declaration order on ties.
+  private usesValueAppearance(config: ElementConfig): boolean {
+    return !!config.variants && !!config.ocrRect && !config.isCheckbox &&
+      (!config.type || config.type === ElementType.FIELD || config.type === ElementType.DROPDOWN);
+  }
+
+  // Constrain candidate selection to the same section used during extraction.
   private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[]) {
-    type Candidate = { choice: TemplateChoice; confidence: number; location: Rect };
-    let best: Candidate | undefined;
-    const candidates: Candidate[] = [];
+    if (!config.sectionTemplatePath || !this.usesValueAppearance(config)) {
+      return this.scoreTemplates(image, config, choices);
+    }
+    const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
+    try {
+      if (section.cols > image.cols || section.rows > image.rows) return;
+      const origin = this.visionUtil.matchTemplate(image, section).rect;
+      const crop = this.visionUtil.extractROI(image, origin);
+      try {
+        const best = await this.scoreTemplates(crop, config, choices);
+        return best && { ...best, location: addOrigin(best.location, origin) };
+      } finally { crop.delete(); }
+    } finally { section.delete(); }
+  }
+
+  // Score every appearance on the same frame. Keep declaration order on ties.
+  private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[]) {
+    let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
     for (const choice of choices) {
       const template = await this.loadChoice(config, choice);
       let needle = template;
@@ -489,29 +509,24 @@ export class FieldExtractor {
         needle = this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         const match = this.visionUtil.matchTemplate(image, needle);
-        const candidate = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
-        if (choice.variant && match.confidence >= 0.7) candidates.push(candidate);
-        if (!best || match.confidence > best.confidence) best = candidate;
+        if (!best || match.confidence > best.confidence) {
+          best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
+        }
       } finally {
         if (needle !== template) needle.delete();
         template.delete();
       }
     }
-    if (!best) return;
-    // A variant anchored elsewhere must never borrow this field's value pixels.
-    const { x, y } = best.location;
-    const coLocated = candidates.filter(c => c.location.x === x && c.location.y === y).map(c => c.choice);
-    return { ...best, coLocated };
+    return best;
   }
 
   /** Label confidence locates the field. Only its value pixels can identify its appearance. */
   private async fieldAppearance(
     image: any, config: ElementConfig, choices: TemplateChoice[], selected: TemplateChoice,
     location: Rect, confidence: number, selectedTemplate?: any,
-  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection'>> {
+  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates'>> {
     const region = config.ocrRect;
-    if (!selected.variant || !region || config.isCheckbox ||
-        (config.type && config.type !== ElementType.FIELD && config.type !== ElementType.DROPDOWN)) {
+    if (!selected.variant || !region || !this.usesValueAppearance(config)) {
       return { variant: selected.variant };
     }
     if (!(confidence >= 0.7)) return { variantRejection: 'Field anchor is not visible.' };
@@ -535,6 +550,12 @@ export class FieldExtractor {
             evidence.push(`${choice.variant}: value region outside template`);
             continue;
           }
+          // A different variant must support this exact field, even if it also
+          // has a stronger match elsewhere on the page.
+          if (choice !== selected && !this.anchorMatchesAt(image, template, config, location)) {
+            evidence.push(`${choice.variant}: different anchor`);
+            continue;
+          }
           const expected = this.visionUtil.extractROI(template, offsetRect(origin, region, template.cols, template.rows));
           try {
             // Even a small stroke can distinguish two values. Tolerate minor shading only.
@@ -546,9 +567,21 @@ export class FieldExtractor {
       }
     } finally { actual.delete(); }
     if (matches.length === 1) return { variant: matches[0] };
-    return { variantRejection: matches.length
-      ? `Ambiguous value appearance: ${matches.join(', ')}.`
-      : `No matching value appearance (${evidence.join('; ')}).` };
+    if (matches.length > 1) return {
+      variantCandidates: matches,
+      variantRejection: `Ambiguous value appearance: ${matches.join(', ')}.`,
+    };
+    return { variantRejection: `No matching value appearance (${evidence.join('; ')}).` };
+  }
+
+  private anchorMatchesAt(image: any, template: any, config: ElementConfig, location: Rect): boolean {
+    if (location.x + template.cols > image.cols || location.y + template.rows > image.rows) return false;
+    const needle = this.labelNeedle(template, config);
+    try {
+      const anchor = this.visionUtil.extractROI(image, { ...location, width: needle.cols, height: needle.rows });
+      try { return this.visionUtil.matchTemplate(anchor, needle).confidence >= 0.7; }
+      finally { anchor.delete(); }
+    } finally { if (needle !== template) needle.delete(); }
   }
 
   private labelNeedle(template: any, config: ElementConfig): any {
@@ -653,7 +686,7 @@ export class FieldExtractor {
       const best = await this.bestTemplateMatch(shot, config, choices);
       return {
         name: config.name, type: config.type, value: '', isEmpty: true,
-        ...(best && await this.fieldAppearance(shot, config, best.coLocated, best.choice, best.location, best.confidence)),
+        ...(best && await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)),
         confidence: best?.confidence ?? 0,
         location: best?.location ?? { x: 0, y: 0, width: 0, height: 0 },
       };

@@ -57,10 +57,47 @@ test('a matching State label cannot prove Illinois on a moved form', async ({ pa
     await state.toHaveVariant('indiana', { timeout: 0 });
     config.variants = { indiana, duplicate: indiana };
     await expect(state.toHaveVariant('indiana', { timeout: 0 })).rejects.toThrow(/Ambiguous.*indiana, duplicate/);
+    await expect(state.not.toHaveVariant('indiana', { timeout: 0 })).rejects.toThrow(/cannot exclude.*Ambiguous/);
     config.variants = { illinois };
     await show('', 20);
     await expect(state.toHaveVariant('illinois', { timeout: 0 })).rejects.toThrow(/value pixels|blank/);
     expect(await state.getVariant()).toBeUndefined();
+  } finally {
+    await extractor.dispose();
+  }
+});
+
+test('a stronger label outside the section cannot disambiguate identical values', async ({ page }, info) => {
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const src = 'data:image/png;base64,' + readFileSync(indiana.template).toString('base64');
+    await page.setViewportSize({ width: 460, height: 160 });
+    await page.setContent(`
+      <img src="${src}" style="position:absolute;left:10px;top:40px">
+      <div style="position:absolute;left:220px;top:20px;width:200px;height:90px;background:#125394">
+        <img src="${src}" style="position:absolute;left:15px;top:20px">
+        <div style="position:absolute;left:17px;top:22px;width:3px;height:3px;background:black"></div>
+      </div>`);
+    const shot = info.outputPath('two.png');
+    const section = info.outputPath('section.png');
+    const duplicate = info.outputPath('copy.png');
+    await page.screenshot({ path: shot });
+    await page.screenshot({ path: section, clip: { x: 220, y: 20, width: 200, height: 90 } });
+    await page.screenshot({ path: duplicate, clip: { x: 235, y: 40, width: 129, height: 36 } });
+    const config: ElementConfig = {
+      name: 'state', type: ElementType.FIELD, ocrRect: region, sectionTemplatePath: section,
+      variants: { indiana, inside: { template: duplicate } },
+    };
+    await extractor.loadForms(shot, shot);
+    for (const result of [
+      await extractor.locateOnScreenshot(shot, config),
+      await extractor.extractElement(config, { locateOnly: true }),
+    ]) {
+      expect(result.location.x).toBe(235);
+      expect(result.variant).toBeUndefined();
+      expect(result.variantRejection).toContain('Ambiguous');
+    }
   } finally {
     await extractor.dispose();
   }
