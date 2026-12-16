@@ -70,6 +70,7 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
     const expectedVersion = releaseCore || JSON.parse(await fs.readFile(path.join(core, 'package.json'), 'utf8')).version;
     await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({
       private: true,
+      devDependencies: { typescript: '^5.8.0', '@types/node': '^22.0.0' },
       dependencies: { [coreName]: coreDependency, [toolsName]: 'file:' + manager },
       ...(releaseCore ? {} : { pnpm: { overrides: { [coreName]: coreDependency } } }),
     }));
@@ -102,6 +103,46 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
     await assert.rejects(fs.access(env.SMART_VISION_HOME), { code: 'ENOENT' });
     assert.throws(() => execFileSync(command, [...entryArgs, '--port', '65536'], { ...options, stdio: 'pipe' }),
       error => error.status === 1 && /Port must be an integer/.test(error.stderr));
+
+    await t.test('generates typed images once and preserves authored settings in a clean project', async () => {
+      const base = path.join(cwd, 'new form');
+      const images = path.join(base, 'templates');
+      const screen = path.join(base, 'screen.mts');
+      const refs = path.join(base, 'templates.generated.mts');
+      const generate = () => execFileSync(command, [...entryArgs, 'generate', 'new form'], { ...options, stdio: 'pipe' });
+      await fs.mkdir(path.join(images, 'save'), { recursive: true });
+      await fs.writeFile(path.join(images, 'save/ready.png'), 'fixture');
+      await fs.writeFile(path.join(images, 'title.png'), 'fixture');
+      assert.match(generate(), /Created .*screen.mts/);
+      const first = await fs.readFile(refs, 'utf8');
+      assert.match(first, /save\/ready.png/);
+      const compile = () => execFileSync(process.execPath, [path.join(installed, 'typescript/bin/tsc'),
+        '--strict', '--skipLibCheck', '--module', 'nodenext', '--target', 'esnext', '--noEmit', screen], options);
+      compile();
+      const authored = (await fs.readFile(screen, 'utf8')).replace('elements: Object.values(templates),',
+        "ready: 'save', elements: [{ ...templates.save, variants: { ...templates.save.variants, ready: { ...templates.save.variants.ready, enabled: true } } }],");
+      await fs.writeFile(screen, authored);
+      assert.match(generate(), /Unchanged .*templates.generated.mts/);
+      assert.equal(await fs.readFile(refs, 'utf8'), first);
+      await fs.unlink(path.join(images, 'title.png'));
+      await fs.writeFile(path.join(images, 'save/loading.classic.png'), 'fixture');
+      await fs.writeFile(path.join(images, 'save/loading.modern.png'), 'fixture');
+      assert.match(generate(), /Updated .*templates.generated.mts/);
+      assert.equal(await fs.readFile(screen, 'utf8'), authored);
+      const updated = await fs.readFile(refs, 'utf8');
+      assert.doesNotMatch(updated, /title.png/);
+      assert.match(updated, /loading.classic.png[\s\S]*loading.modern.png/);
+      compile();
+      await fs.unlink(path.join(images, 'save/ready.png'));
+      generate();
+      assert.throws(compile, error => error.status === 2 && /Property 'ready' does not exist/.test(error.stdout));
+      assert.equal(await fs.readFile(screen, 'utf8'), authored);
+      await fs.writeFile(refs, first + '// user changes');
+      assert.throws(generate, /Refusing to overwrite/);
+      assert.equal(await fs.readFile(refs, 'utf8'), first + '// user changes');
+      assert.equal(await fs.readFile(screen, 'utf8'), authored);
+      await assert.rejects(fs.access(env.SMART_VISION_HOME), { code: 'ENOENT' });
+    });
 
     const launchArgs = [...entryArgs, '--dir', './project screens', '--port', '0'];
     const selected = path.join(cwd, 'project screens');
@@ -206,7 +247,7 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
         assert.match(await fs.readFile(catalog, 'utf8'), /"defaultCharset": "warehouseSku"/);
         // Compile the catalog against the packed dependency installed in the consumer.
         execFileSync(process.execPath, [
-          path.join(core, 'node_modules/typescript/bin/tsc'),
+          path.join(installed, 'typescript/bin/tsc'),
           '--noEmit', '--strict', '--skipLibCheck', '--target', 'ES2022',
           '--module', 'ESNext', '--moduleResolution', 'Bundler', catalog,
         ], { cwd, stdio: 'pipe' });
