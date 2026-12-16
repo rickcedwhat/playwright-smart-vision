@@ -44,3 +44,28 @@ expired. See the [independent replay results](agent.json).
 
 See the [paired follow-up](paired-agents.md) for a fresh recording-only run
 and a matched run with transition crops.
+
+## Can a different retry schedule catch a brief toast? (#287)
+
+[Reproduction instructions](../../README.md#retry-timing-experiment-287).
+Three local Chromium runs, each with five click offsets per positive case.
+The search started before the click. Each cell counts accepted screenshots
+that also contained the exact saved message in the notification area.
+
+| Toast | 150 ms | 40 ms | 150 ms, skip repeats | Frame signal, skip repeats |
+| --- | ---: | ---: | ---: | ---: |
+| 50 ms | 3/15 | 12/15 | 3/15 | 15/15 |
+| 100 ms | 6/15 | 15/15 | 6/15 | 15/15 |
+| 250 ms | 15/15 | 15/15 | 15/15 | 15/15 |
+| 100 ms with unrelated animation | 6/15 | 15/15 | 6/15 | 15/15 |
+
+In the final no-toast trial, 40 ms polling ran nine template searches versus
+four at 150 ms. Both schedules that skipped identical screenshots ran one.
+All four methods rejected the missing and duplicate-text controls but
+**accepted the wrong message** in all three runs. The whole-toast match for
+*Settings failed* scored 0.828 against the *Settings saved* image (cutoff
+0.70). Use scoped text when the wording matters.
+
+The signal merits more testing. This sample covers one seeded canvas in
+Chromium. Even the 40 ms schedule varied from 3/5 to 5/5 on the shortest
+toast. Keep the current defaults while testing other surfaces and engines.
