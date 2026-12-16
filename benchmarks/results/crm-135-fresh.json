@@ -1,0 +1,146 @@
+{
+  "issue": 135,
+  "model": "openai/gpt-6-sol",
+  "codex": "0.174.0",
+  "harbor": "0.28.0",
+  "approval": "Pending human coverage review",
+  "design": "One fresh agent per installed package. Same suggestions prompt. Earlier normal, Saving and contact results reused. Both state controls rerun on frozen submissions.",
+  "apps": {
+    "normal": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1",
+    "saving": "f30ca8dfab0d5ae1add039a5da5e9f3238f31fe7b4eefafed1dae5154f571dec",
+    "ada": "fe25e7344384d5a584dcf87754a3586b16e68f9c41c5fe299174a0eb6e1edc3c",
+    "john": "15925708984a6d0d86032418c52ab142a8c7a241de8c4823a773d98a07c45c34",
+    "state": "d3b65fac43cd827495c20e7d3e7ee233c5fbd6c3fe7220b25c70b1850e2e2b4b"
+  },
+  "instructionSha256": "189f5e861a4361064bcb0984e5f1b22536ec97511704caea070a886b2658254a",
+  "videoSha256": "fa94d581cf96590c3e24c23f832c5a53836a6550e8ace1b0c1791f8d33ded087",
+  "taskSha256": "c2799493730ed7ac5a0dedf60677c5d9317b5a12e85437946ce45f376e55e477",
+  "acceptanceContractSha256": "b1a6629539c0a44dccda57795d4f13d69b51caf674d656851d20151bb06f2e65",
+  "verifierInputsSha256": "9084e406890b1568b37456e12a0a128e0343422eb77b09cc7a69b97d2b69004d",
+  "before": {
+    "commit": "f53c37e7932dc9c52122f8eb95bcc8101d74ca71",
+    "packageSha256": "e654d44aceeb2e3a033a307f17fdbffe258caa614d2dd4a65163da751c306afa",
+    "submissionSha256": "415beb6c7b50587ae77c250085f759816f7cc6d832a2f9918900ad1f496c702e",
+    "authorSeconds": 588,
+    "uncachedInputTokens": 85098,
+    "outputTokens": 19180,
+    "namedElements": 22,
+    "templateImages": 25,
+    "trials": {
+      "normal": {
+        "id": "84283660-acc7-424a-bf6d-0d6fd00beeec",
+        "outcomes": [
+          "passed",
+          "passed",
+          "passed"
+        ]
+      },
+      "saving": {
+        "id": "9b7439cd-7350-4fe8-8f8e-4f30cce82314",
+        "outcomes": [
+          "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+          "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+          "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\""
+        ]
+      },
+      "ada": {
+        "id": "29dfc870-b283-4c3c-9440-f581010d62b3",
+        "outcomes": [
+          "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+          "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+          "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\""
+        ]
+      },
+      "john": {
+        "id": "5fdcef97-2178-4af2-969e-e4378861c2a8",
+        "outcomes": [
+          "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+          "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+          "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+        ]
+      },
+      "state": {
+        "id": "da3665c7-f06f-4199-b818-ec485337791e",
+        "outcomes": [
+          "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\"",
+          "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\"",
+          "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\""
+        ]
+      }
+    }
+  },
+  "after": {
+    "commit": "b8d38509ef9ef5feae44fa02b30f2006c174cb0f",
+    "packageSha256": "dbde284c7eddd020e682d1f80f80c378b8f7d96bbe2f7e4b0951255bafac3071",
+    "submissionSha256": "55093f21b4cfdcac360a991ee4f8106a6e9d2ce9e41ef226dd9663429307cdeb",
+    "authorSeconds": 830,
+    "uncachedInputTokens": 106306,
+    "outputTokens": 23232,
+    "namedElements": 22,
+    "templateImages": 26,
+    "trials": {
+      "normal": {
+        "id": "aadbe69b-be90-4d56-9e91-216be9d00cb7",
+        "outcomes": [
+          "passed",
+          "passed",
+          "passed"
+        ]
+      },
+      "saving": {
+        "id": "60b84350-2aa2-4564-b55e-899135d31ae7",
+        "outcomes": [
+          "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+          "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+          "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\""
+        ]
+      },
+      "ada": {
+        "id": "4cfca75c-58b5-4973-9417-264645675649",
+        "outcomes": [
+          "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+          "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+          "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\""
+        ]
+      },
+      "john": {
+        "id": "df8d3cd6-ac44-41af-9612-c63db1fc7e57",
+        "outcomes": [
+          "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+          "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+          "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+        ]
+      },
+      "state": {
+        "id": "2d59c2ef-8422-4fa5-a6a6-1cd699595dac",
+        "outcomes": [
+          "passed",
+          "passed",
+          "passed"
+        ]
+      }
+    }
+  },
+  "supervisedReplay": {
+    "change": "Disposable copy only. Replaced the Illinois variant with the original state.png anchor, previous live value crop and toHaveValue(IL). No custom state charset.",
+    "checks": {
+      "normal": {
+        "trial": "7f24d882-fe98-46bd-a131-8fafc7819ebb",
+        "outcomes": [
+          "passed",
+          "passed",
+          "passed"
+        ]
+      },
+      "state": {
+        "trial": "a01979b3-1e36-4581-83a8-e692fe856f9e",
+        "outcomes": [
+          "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\"",
+          "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\"",
+          "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\""
+        ]
+      }
+    },
+    "submissionSha256": "3d175544e622f4e873e701c9883839c157710b1710a30a4c91eac1aafb1b099b"
+  }
+}
