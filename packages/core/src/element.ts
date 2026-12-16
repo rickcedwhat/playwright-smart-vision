@@ -109,11 +109,46 @@ function appearanceNote(result: ElementResult): string {
   return summary ? '\n' + summary : '';
 }
 
+function assertVariant(
+  element: ScreenElement, expected: string | readonly string[], negated: boolean, timeout?: number,
+): Promise<void> {
+  const names = typeof expected === 'string' ? [expected] : Array.isArray(expected) ? Array.from(expected) : [];
+  if (!names.length || names.some(name => typeof name !== 'string' || !name.trim())) {
+    throw new TypeError('toHaveVariant requires a non-empty variant name or a non-empty list of names.');
+  }
+  const allowed = new Set(names);
+  const label = JSON.stringify(typeof expected === 'string' ? expected : names);
+  const i = element._internals();
+  return i.assertionStep(`element('${i.label}').${negated ? 'not.' : ''}toHaveVariant(${label})`, async () => {
+    try {
+      await retryUntil(i.live, i.sync, () => {
+        const result = i.result;
+        const actual = result.variant;
+        const reason = result.variantRejection ?? (result.valueState === 'unavailable'
+          ? result.unavailableReason ?? 'Value unavailable.' : undefined);
+        if (!reason && actual && allowed.has(actual) !== negated) return;
+        const prefix = `Element "${i.label}"`;
+        const note = appearanceNote(result);
+        if (negated) {
+          return reason || !actual
+            ? `${prefix} cannot exclude variant ${label}. ${reason ?? 'No confirmed variant.'}${note}`
+            : `${prefix} still has variant "${actual}"` + (names.length > 1 ? ` from ${label}` : '') + note;
+        }
+        return `${prefix} does not have variant ${label}. Actual: "${actual || 'none'}"` +
+          (reason ? `. ${reason}` : '') + note;
+      }, expectTimeout(timeout), 'fresh');
+    } finally {
+      await i.overlay();
+    }
+  });
+}
+
 async function retryUntil(
   live: LiveScreen | undefined,
   sync: () => void,
   check: () => string | undefined,
   timeout: number,
+  start: 'cached' | 'fresh' = 'cached',
 ): Promise<void> {
   const attempt = async (): Promise<string | undefined> => {
     try {
@@ -125,14 +160,21 @@ async function retryUntil(
       throw error;
     }
   };
+  // State assertions start on a new frame and charge it to their deadline.
+  // Existing value assertions may start with a cached read before polling.
+  const fresh = start === 'fresh';
+  const started = Date.now();
+  if (fresh) live?.markDirty();
   const first = await attempt();
   if (first === undefined) return;
   if (!live || timeout === 0) throw new Error(first);
-  const deadline = Date.now() + timeout;
+  const deadline = (fresh ? started : Date.now()) + timeout;
   let lastErr = first;
   while (Date.now() < deadline) {
+    const delay = fresh ? Math.min(150, deadline - Date.now()) : 150;
+    await new Promise<void>((r) => setTimeout(r, delay));
+    if (fresh && Date.now() >= deadline) break;
     live.markDirty();
-    await new Promise<void>((r) => setTimeout(r, 150));
     const next = await attempt();
     if (next === undefined) return;
     lastErr = next;
@@ -220,7 +262,8 @@ export class ScreenElement {
    */
   async getVariant(options?: { timeout?: number }): Promise<string | undefined> {
     return ocrStep(`element('${this.label}').getVariant()`, async () => {
-      await this.ensureLocated(options?.timeout);
+      if (this.live) await this.waitUntil(options);
+      else await this.ensureLocated(options?.timeout);
       await this.withOverlay();
       return this.result.variant;
     });
@@ -362,15 +405,16 @@ export class ScreenElement {
     const method = expected ? 'toBeEnabled' : 'toBeDisabled';
     return this.assertionStep(`element('${this.label}').${method}()`, async () => {
       try {
-        await this.retryAssertion(() => {
-          const { enabled, variant, variantRejection } = this.result;
+        await retryUntil(this.live, () => this.syncResult(), () => {
+          const { enabled, variant, variantRejection, valueState } = this.result;
+          if (valueState === 'unavailable') return (this.result.unavailableReason ?? 'Value unavailable') + appearanceNote(this.result);
           if (variant && !variantRejection && enabled === expected) return;
           const reason = variantRejection ?? (!variant ? 'No confirmed variant.'
             : enabled === undefined ? `Variant "${variant}" has no enabled flag.`
             : `Variant "${variant}" has enabled=${enabled}.`);
           return `Expected "${this.label}" to be ${expected ? 'enabled' : 'disabled'}. ${reason}` +
             appearanceNote(this.result);
-        }, expectTimeout(options?.timeout));
+        }, expectTimeout(options?.timeout), 'fresh');
       } finally {
         await this.withOverlay();
       }
@@ -510,25 +554,9 @@ export class ScreenElement {
     });
   }
 
-  /**
-   * Assert element is in specific variant state
-   * @throws if variant doesn't match after timeout
-   */
-  async toHaveVariant(expected: string, options?: { timeout?: number }): Promise<void> {
-    return this.assertionStep(`element('${this.label}').toHaveVariant(${JSON.stringify(expected)})`, async () => {
-      try {
-        await this.retryAssertion(() => {
-          const actual = this.result.variant;
-          const reason = this.result.variantRejection;
-          return actual !== expected
-            ? `Element "${this.label}" does not have variant "${expected}". Actual: "${actual || 'none'}"` +
-              (reason ? `. ${reason}` : '') + appearanceNote(this.result)
-            : undefined;
-        }, expectTimeout(options?.timeout));
-      } finally {
-        await this.withOverlay();
-      }
-    });
+  /** Require one confirmed state from the supplied names, within one retry budget. */
+  async toHaveVariant(expected: string | readonly string[], options?: { timeout?: number }): Promise<void> {
+    return assertVariant(this, expected, false, options?.timeout);
   }
 
   /**
@@ -831,23 +859,9 @@ export class NegatedScreenElement {
     return this.el.toBeEnabled(options);
   }
 
-  async toHaveVariant(expected: string, options?: { timeout?: number }): Promise<void> {
-    const i = this.el._internals();
-    return i.assertionStep(`element('${i.label}').not.toHaveVariant(${JSON.stringify(expected)})`, async () => {
-      try {
-        await retryUntil(i.live, i.sync, () => {
-          if (i.result.variantRejection) {
-            return `Element "${i.label}" cannot exclude variant "${expected}". ${i.result.variantRejection}` + appearanceNote(i.result);
-          }
-          const actual = i.result.variant;
-          return actual === expected
-            ? `Element "${i.label}" still has variant "${expected}"` + appearanceNote(i.result)
-            : undefined;
-        }, expectTimeout(options?.timeout));
-      } finally {
-        await i.overlay();
-      }
-    });
+  /** Require a confirmed state outside the supplied names. Unknown never proves exclusion. */
+  async toHaveVariant(expected: string | readonly string[], options?: { timeout?: number }): Promise<void> {
+    return assertVariant(this.el, expected, true, options?.timeout);
   }
 
   async toContainText(expected: string, options?: HaveTextOptions): Promise<void> {

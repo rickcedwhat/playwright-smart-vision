@@ -413,7 +413,7 @@ export class ScreenResult {
     let last = 0;
     let miss: LookupMiss | undefined;
 
-    while (Date.now() < deadline) {
+    do {
       miss = undefined;
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
@@ -432,8 +432,9 @@ export class ScreenResult {
         if (error instanceof ValueReadConfigurationError) throw error;
         // Navigation, partial screenshots and recoverable anchor misses retry.
       }
+      if (timeout <= 0) break;
       await new Promise((resolve) => setTimeout(resolve, 150));
-    }
+    } while (Date.now() < deadline);
 
     const feedback = await lookupFeedback(this.page, this.host.screen.name, config, miss, VISIBLE_CONFIDENCE, visible);
     throw new Error(

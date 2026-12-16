@@ -69,6 +69,28 @@ a stored screen). Without a declared flag on a confirmed state, both
 availability assertions and their negations fail. For an exact name use
 `toHaveVariant('disabled')`.
 
+### Accept several distinct states
+
+Use a list when **different states** satisfy the same checkpoint. Both
+assertions below use one screenshot per attempt and one timeout per call.
+
+```ts
+const save = vision.screen(form).element('save')
+await save.toHaveVariant(['loading', 'disabled'], { timeout: 2000 })
+await save.not.toHaveVariant(['loading', 'disabled']) // requires a known state outside this list
+```
+
+Keep one name with multiple images for wording changes like Saving and
+Saving now. A list of names cannot resolve ambiguous evidence. Both forms
+require a confirmed state, including a negated assertion on a single name.
+Use `toBeHidden()` for absence. Lists must contain at least one nonblank
+name. Matching uses exact names. A zero timeout takes one observation.
+An in-flight capture can finish after the deadline.
+
+`variant()` returns the last observation. On a live element, `getVariant()`
+takes a new observation. After an assertion, inspect `info().appearance`
+for the matched file and competing candidates without another screenshot.
+
 The strongest image represents each state on each attempt. For visual
 states the best score must reach 0.80. A different state scoring at least
 0.80 and within 0.05 of the winner makes the result ambiguous unless only
