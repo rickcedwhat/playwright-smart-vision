@@ -110,6 +110,14 @@ and 50 ms duration presets. **Save settings** triggers the toast, and
 [toast benchmark report](../../benchmarks/results/notification-toast/README.md)
 covers timing and false-positive controls.
 
+Open **UI Strats → Floating labels** to try an outlined canvas input.
+Click *Display name* to raise the label. Tab leaves the field and Enter
+validates it. Try *Al*, correct it to *Morgan*, then disable editing.
+The [browser test](../core/tests/floating-labels.spec.ts) saves both label
+positions for one element. It uses `Strategies.Fill.clearAndType()` because
+this canvas handles key presses. Verify the displayed value after filling
+since dispatching input can succeed even when the control ignores it.
+
 ## Appearance Lab
 
 Open **Appearance Lab** from the desktop. The controls on the left change
