@@ -26,9 +26,19 @@ test('a failed click and a hidden wait preserve separate frames and restore the 
     }, info.outputDir);
     const target = screen.element('searchCustomers');
     await button.evaluate(el => { el.textContent = 'Search by VIN'; });
+    const pages = page.context().pages();
+    await page.evaluate(() => {
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node instanceof HTMLIFrameElement && node.srcdoc) document.body.dataset.sawFeedback = 'yes';
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    });
     const before = await page.screenshot();
     await expect(target.click({ timeout: 400 })).rejects.toThrow(/searchCustomers.*visible.*\nSee render feedback/);
     expect(await page.screenshot()).toEqual(before);
+    expect(await page.locator('body').getAttribute('data-saw-feedback')).toBeNull();
+    expect(page.context().pages()).toEqual(pages);
     await expect(page.locator('iframe')).toHaveCount(0);
     const attachments = (suffix: string) => info.attachments.filter(a => a.name.endsWith(suffix));
     const html = attachments('visual lookup.html')[0]!.body!.toString();

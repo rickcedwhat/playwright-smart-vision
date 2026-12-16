@@ -264,7 +264,8 @@ the last observation without starting a new read.
 When a named action or element visibility wait times out with a final match
 observation, open **render feedback** in the Playwright trace. Compare the
 saved images with the best candidate from that frame and its position on the
-screen. **Remove feedback** restores the app. For interactive inspection use
+screen. A temporary Playwright page keeps saved images outside the app
+document. **Remove feedback** closes that page and returns to the app. For interactive inspection use
 `await configure({ keepFeedbackOpen: true })` with `--headed` and click Resume
 in Playwright Inspector to continue. The default is off.
 

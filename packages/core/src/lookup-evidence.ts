@@ -86,10 +86,16 @@ ${alternatives}</main><div class="context"><div><h2>Final screenshot${marker ? '
 
 // Keep filesystem paths and the repair prompt out of the application document.
 async function render(page: Page, html: string, inspect: boolean) {
+  // Keep saved PNGs outside the application document. A sandboxed iframe
+  // alone cannot hide its srcdoc from a script running in the parent.
+  let feedback: Page | undefined;
   const id = 'vision-' + randomUUID();
   try {
     const png = await ocrStep('render feedback', async () => {
-      await page.evaluate(({ id, html }) => {
+      feedback = await page.context().newPage();
+      const viewport = page.viewportSize();
+      if (viewport) await feedback.setViewportSize(viewport);
+      await feedback.evaluate(({ id, html }) => {
         const frame = document.createElement('iframe');
         frame.id = id;
         frame.title = 'Visual lookup feedback';
@@ -98,17 +104,19 @@ async function render(page: Page, html: string, inspect: boolean) {
         frame.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647';
         document.documentElement.appendChild(frame);
       }, { id, html });
-      const frame = page.frameLocator('#' + id);
+      const frame = feedback.frameLocator('#' + id);
       await frame.locator('aside img').waitFor({ timeout: 800 });
       await frame.locator('img').evaluateAll(images =>
         Promise.all(images.map(img => (img as HTMLImageElement).decode().catch(() => {}))));
-      return page.screenshot({ timeout: 1000 });
+      return feedback.screenshot({ timeout: 1000 });
     });
-    if (inspect) await ocrStep('inspect feedback — Resume to return to app', () => page.pause());
+    if (inspect) await ocrStep('inspect feedback — Resume to return to app', () => feedback!.pause());
     return png;
   } finally {
-    if (!page.isClosed()) await ocrStep('remove feedback', async () => {
-      await page.evaluate(id => document.getElementById(id)?.remove(), id);
+    await ocrStep('remove feedback', async () => {
+      await feedback?.close();
+      if (page.isClosed()) return;
+      await page.bringToFront();
       // Include the restored application in the trace filmstrip.
       await page.screenshot({ timeout: 700 });
     });
