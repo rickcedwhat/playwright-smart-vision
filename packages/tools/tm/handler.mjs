@@ -1,3 +1,4 @@
+import { appearances, editAppearance } from '../generate.mjs';
 import { archiveScreen, moveScreenElement, previewElementMove, previewScreenDeletion } from './screen-library.mjs';
 /**
  * Template Manager — Local screen authoring and management.
@@ -199,9 +200,13 @@ async function ensureConfigured() {
   _configured = true;
 }
 
+function generatedScreen(dir) {
+  return ['screen.mts', 'templates.generated.mts'].some(file => fs.existsSync(path.join(dir, file)));
+}
+
 function resetScreenDir(name) {
   const dir = screenDir(name);
-  if (!fs.existsSync(dir)) return false;
+  if (!fs.existsSync(dir) || generatedScreen(dir)) return false;
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ent.name === 'blank.png') continue;
     if (ent.name === 'captures' && ent.isDirectory()) {
@@ -326,18 +331,23 @@ async function handleInternal(req, res, url, standalone) {
     return;
   }
 
-  if (['/api/import-screen', '/api/import-capture', '/api/move-element', '/api/delete-screen', '/api/element-definition', '/api/detect', '/api/boxes'].includes(url.pathname)) {
+  if (['/api/appearances', '/api/import-screen', '/api/import-capture', '/api/move-element', '/api/delete-screen', '/api/element-definition', '/api/detect', '/api/boxes'].includes(url.pathname)) {
     if ((req.headers.origin && req.headers.origin !== url.origin) || req.headers['sec-fetch-site'] === 'cross-site') {
       send(res, 403, { error: 'Open this action from the local Template Manager.' });
       return;
     }
   }
 
-  if (req.method === 'POST' && ['/api/move-element', '/api/delete-screen'].includes(url.pathname)) {
+  if (req.method === 'POST' && ['/api/move-element', '/api/delete-screen', '/api/appearances'].includes(url.pathname)) {
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
       && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
     if (!loopback) {
       send(res, 403, { error: 'Open Library editing on this machine using localhost.' });
+      return;
+    }
+    if (url.pathname === '/api/appearances') {
+      if (!name || name === '.') throw new Error('Choose a screen.');
+      send(res, 200, await editAppearance(screenDir(name), JSON.parse(await readBody(req, 8192))));
       return;
     }
     await ensureConfigured();
@@ -543,6 +553,11 @@ async function handleInternal(req, res, url, standalone) {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/appearances' && name && name !== '.') {
+    send(res, 200, await appearances(screenDir(name)));
+    return;
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/screen' && name) {
     const dir = screenDir(name);
     await ensureConfigured();
@@ -593,9 +608,10 @@ async function handleInternal(req, res, url, standalone) {
       boxes,
       labels,
       firstPass,
-      review: !firstPass || (authoringValidation.valid && !(standalone && newerFirstPass)) ? reviewFor(dir, source, capture, geometry, firstPass, version) : undefined,
+      review: !generatedScreen(dir) && (!firstPass || (authoringValidation.valid && !(standalone && newerFirstPass))) ? reviewFor(dir, source, capture, geometry, firstPass, version) : undefined,
       authoringValidation,
       captures,
+      generated: generatedScreen(dir),
       hasBlank: fs.existsSync(path.join(source, 'blank.png')),
       hasAnnotated: fs.existsSync(path.join(source, 'boxes-annotated.png')),
       applied,
@@ -689,11 +705,14 @@ async function handleInternal(req, res, url, standalone) {
     const body = JSON.parse(await readBody(req) || '{}');
     if (body.all) {
       const names = listLocalScreens();
-      for (const screen of names) resetScreenDir(screen);
-      send(res, 200, { ok: true, reset: names });
+      send(res, 200, { ok: true, reset: names.filter(resetScreenDir) });
       return;
     }
     const screen = assertScreenName(body.name || name);
+    if (generatedScreen(screenDir(screen))) {
+      send(res, 409, { error: 'Reset is unavailable for generated screens.' });
+      return;
+    }
     if (!resetScreenDir(screen)) {
       send(res, 404, { error: 'screen not in local cache' });
       return;
@@ -723,6 +742,10 @@ async function handleInternal(req, res, url, standalone) {
   }
 
   if (req.method === 'PUT' && url.pathname === '/api/elements' && name) {
+    if (generatedScreen(screenDir(name))) {
+      send(res, 409, { error: 'Use Manage appearances for generated screen assets.' });
+      return;
+    }
     const dir = screenDir(name);
     const blankPath = path.join(dir, 'blank.png');
     if (!fs.existsSync(blankPath)) {

@@ -560,7 +560,7 @@
   <div id="storagePath" title="Screen library location"></div>
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
-<main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><button type="button" id="deleteLibraryScreen" hidden>Delete screen…</button><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
+<main id="main"><div id="workspaceHeading"><div><h1 id="screenTitle">Screen library</h1><span id="screenMeta" class="muted"></span></div><button type="button" id="manageAppearances" class="primary" hidden>Manage appearances…</button><button type="button" id="deleteLibraryScreen" hidden>Delete screen…</button><div id="viewButtons" role="group" aria-label="Screenshot overlays"></div></div>
 <div id="captureControls" hidden><label>Reference capture <select id="referenceCapture"></select></label> <button type="button" id="addCapture">Add capture…</button></div>
 <section id="welcome"><h1>Capture a screen to get started.</h1><p>Open the app you want to test with smart-vision's capture controls. Save a screenshot, then review its targets here.</p><div class="capture-instructions"><div class="hub-only"><b>For this demo</b><code>pnpm capture</code><p>In the Chromium app window, expand the <b>+</b> button at the bottom right. The eye captures a screen; the record button captures state changes.</p></div><p class="standalone-only">Import a PNG from your test app to add it to the screens folder shown in the sidebar.</p><button id="welcomeCapture" type="button">Capture instructions / import image</button></div><p class="muted">Already have screens? Select one from the library. Nothing is selected automatically.</p></section>
 <div id="overlayLegend" hidden><span>Blue · template bounds</span><span>Gold · selection</span><span>Red dot · click point</span><span class="muted">Ctrl + wheel to zoom</span></div>
@@ -715,7 +715,14 @@
     <div class="dialog-actions"><button type="button" id="previewMoveElement">Preview move</button><button type="button" id="commitMoveElement" class="primary" disabled>Move element</button><button value="cancel">Cancel</button></div>
   </form>
 </dialog>
-<dialog id="deleteScreenDialog" aria-labelledby="deleteScreenTitle">
+<dialog id="appearancesDialog" aria-labelledby="appearancesTitle">
+  <form method="dialog"><button style="float:right">Close</button></form>
+  <h2 id="appearancesTitle">Appearances</h2>
+  <p class="muted">Each row is an accepted image. Edits refresh generated references and leave screen.mts untouched.</p>
+  <p id="appearanceStatus" role="status"></p>
+  <div id="appearanceGroups"></div>
+</dialog>
+<dialog id="deleteScreenDialog"  aria-labelledby="deleteScreenTitle">
   <form method="dialog">
     <h2 id="deleteScreenTitle">Delete screen</h2>
     <p>The screen and its files will move to a recoverable archive in your screen library.</p>
@@ -1741,6 +1748,7 @@ async function loadScreen(name, opts = {}) {
   state = {
     name,
     capture: opts.capture || undefined,
+    generated: data.generated,
     captures: data.captures || [],
     elements: data.elements || [],
     sections: data.sections || [],

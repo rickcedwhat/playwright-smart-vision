@@ -5,6 +5,15 @@ import { fileURLToPath } from 'node:url';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-workspace-test-'));
 const here = path.dirname(fileURLToPath(import.meta.url));
 fs.cpSync(path.resolve(here, '../../demo-tests/screens'), path.join(root, 'screens'), { recursive: true });
+const { generate } = await import('../generate.mjs');
+const generated = path.join(root, 'screens', 'generated-form');
+const crm = path.join(root, 'screens', 'customer-information');
+fs.mkdirSync(path.join(generated, 'templates', 'save'), { recursive: true });
+fs.copyFileSync(path.join(crm, 'blank.png'), path.join(generated, 'blank.png'));
+for (const [oldName, newName] of [['enabled', 'ready'], ['disabled', 'locked'], ['loading', 'loading.classic'], ['loading', 'loading.copy']]) {
+  fs.copyFileSync(path.join(crm, 'templates/save', oldName + '.png'), path.join(generated, 'templates/save', newName + '.png'));
+}
+generate(generated);
 // A runtime-valid but authoring-invalid legacy screen must remain inspectable.
 const invalidDir = path.join(root, 'screens', 'invalid-authoring');
 fs.cpSync(path.join(root, 'screens', 'customer-information'), invalidDir, { recursive: true });

@@ -82,8 +82,7 @@ export const screen = defineScreen({
 }
 
 // Compare deterministic output as text. Never import or run the user's TypeScript.
-export async function validate(directory, visual) {
-  const { name, base, elements, contents, previous, edited, hasScreen } = plan(directory);
+async function checkPlan({ name, base, elements, contents, previous, edited, hasScreen }, visual) {
   existing(path.join(base, 'manager.json')); // defineScreen may read optional metadata.
   const screen = defineScreen({ name, baseDir: base, elements });
   const issues = await validateScreenTemplates(screen, { visual });
@@ -107,7 +106,91 @@ export async function validate(directory, visual) {
       }
     }
   }
+  return issues;
+}
+
+export async function validate(directory, visual) {
+  const current = plan(directory);
+  const { elements } = current;
+  const issues = await checkPlan(current, visual);
   for (const issue of issues) console.error(`${issue.severity} ${issue.file} — ${issue.message}`);
   if (issues.some(issue => issue.severity === 'error')) process.exitCode = 1;
   else console.log(`Checked ${elements.length} element${elements.length === 1 ? '' : 's'} and generated references. Typecheck screen.mts separately.`);
+}
+
+// Only change an appearance suffix. Keep the logical element and variant names intact.
+function snapshot(current) {
+  const groups = [];
+  const hash = createHash('sha256').update(current.base).update(current.contents);
+  if (current.hasScreen) {
+    const stat = fs.lstatSync(current.scaffold, { bigint: true });
+    hash.update([stat.ino, stat.size, stat.ctimeNs].join(':') + ';');
+  }
+  for (const element of current.elements) {
+    for (const [state, value] of Object.entries(element.variants ?? { '': element })) {
+      const files = [value.template].flat();
+      for (const file of files) {
+        const stat = fs.lstatSync(path.join(current.base, 'templates', file), { bigint: true });
+        hash.update([stat.ino, stat.size, stat.ctimeNs].join(':') + ';');
+      }
+      groups.push({ element: element.name, state, files });
+    }
+  }
+  return { groups, revision: hash.digest('hex'), editable: current.hasScreen && current.contents === current.previous };
+}
+
+export async function appearances(directory) {
+  const current = plan(directory);
+  const view = snapshot(current);
+  const issues = await checkPlan(current, false);
+  const broken = new Set(issues.filter(issue => issue.unreadable).map(issue => issue.file));
+  for (const group of view.groups) {
+    group.usable = group.files.filter(file => !broken.has('templates/' + file));
+  }
+  return { ...view, issues };
+}
+
+export async function editAppearance(directory, { action, file, suffix, revision }) {
+  if (action === 'remove') {
+    const checked = await appearances(directory);
+    const group = checked.groups.find(group => group.files.includes(file));
+    if (checked.revision !== revision) throw new Error('Screen changed. Reopen appearances.');
+    if (!group?.usable.some(other => other !== file)) throw new Error('Keep at least one readable image per element or variant.');
+  }
+  // Recheck after async validation, immediately before changing the files.
+  const current = plan(directory);
+  const view = snapshot(current);
+  if (!view.editable || view.revision !== revision) throw new Error('Screen changed. Reopen appearances and check the references.');
+  const group = view.groups.find(group => group.files.includes(file));
+  if (!group) throw new Error('Unknown appearance.');
+  const root = path.join(current.base, 'templates');
+  const source = path.join(root, file);
+  let target;
+  if (action === 'rename') {
+    if (typeof suffix !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(suffix)) {
+      throw new Error('Start the appearance name with a letter. Use letters, digits, _ or -.');
+    }
+    const stem = path.basename(file).split('.')[0];
+    target = path.join(path.dirname(source), stem + '.' + suffix + '.png');
+  } else if (action === 'remove') {
+    if (group.files.length === 1) throw new Error('Keep at least one image per element or variant.');
+    target = path.join(path.dirname(source), '.removed-' + randomUUID() + '-' + path.basename(source));
+  } else throw new Error('Unknown appearance action.');
+
+  // Reserve the destination without overwriting another file. All operations before
+  // publication are synchronous so another manager request cannot interleave here.
+  fs.linkSync(source, target);
+  let moved = false;
+  try {
+    fs.unlinkSync(source);
+    moved = true;
+    const next = plan(directory);
+    if (next.previous !== current.previous || !next.hasScreen) throw new Error('Generated references changed. Reopen appearances.');
+    publish(next.output, next.contents, true);
+  } catch (error) {
+    if (moved) fs.linkSync(target, source);
+    fs.unlinkSync(target);
+    throw error;
+  }
+  return { path: path.relative(root, target).split(path.sep).join('/') };
 }

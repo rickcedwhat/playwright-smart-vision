@@ -179,3 +179,25 @@ be absent from that screenshot.
 The CLI never executes `screen.mts`. Typecheck it separately. To check
 custom paths, readiness and unused PNGs in the actual definition, call
 `validateScreenTemplates` from the core package's `/author` entry point.
+
+### Review generated appearances in Template Manager
+
+Start the manager with `pnpm exec smart-vision --dir ./screens`, select
+the generated screen and choose **Manage appearances**. Each group shows
+the element and, when applicable, the variant. The preview lists images
+from the folder, including any that your custom `screen.mts` leaves out.
+
+- Rename changes the appearance suffix. For example, renaming
+  `save/loading.modern.png` to `updated` produces `save/loading.updated.png`.
+- Remove archives the PNG beside the original under a hidden
+  `.removed-…` name. Discovery ignores it. To restore it, rename the
+  backup to the original filename and run `generate` again. Keep at
+  least one readable image in each group.
+- Both operations refresh `templates.generated.mts` and leave `screen.mts`
+  untouched. Recheck manually written paths, inferred types and image
+  ordering after edits. Renaming can change the order used to break ties.
+
+Editing requires a local filesystem with hard links and current generated
+references. Resolve stale references or hand edits before making changes.
+Use a separate folder for Apply-managed screens. They keep their existing
+variant editor and one image per state.

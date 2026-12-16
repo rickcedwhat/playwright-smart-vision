@@ -1,0 +1,68 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { applyStagedScreen } from '@rickcedwhat/playwright-smart-vision/author';
+import { appearances, editAppearance, generate } from '../generate.mjs';
+
+test('preview, rename, archive and reopen a generated variant', async ({ page, request }) => {
+  const endpoint = '/template-manager/api/appearances?name=generated-form';
+  const original = await (await request.get(endpoint)).json();
+  expect((await request.post('/template-manager/api/reset', { data: { name: 'generated-form' } })).status()).toBe(409);
+  expect((await request.put('/template-manager/api/elements?name=generated-form', { data: {} })).status()).toBe(409);
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="generated-form"]').click();
+  await page.getByRole('button', { name: 'Manage appearances…' }).click();
+  const dialog = page.locator('#appearancesDialog');
+  await expect(dialog).toContainText('duplicates');
+  await expect(dialog.getByRole('heading', { name: 'save / loading' })).toBeVisible();
+  const image = dialog.getByAltText('save/loading.copy.png');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  page.once('dialog', prompt => prompt.accept('alternate'));
+  await dialog.locator('.appearance-row').filter({ hasText: 'loading.copy.png' }).getByText('Rename').click();
+  await expect(dialog).toContainText('Renamed to save/loading.alternate.png');
+  const stale = await request.post(endpoint, { data: { revision: original.revision, action: 'remove', file: 'save/loading.classic.png' } });
+  expect(stale.ok()).toBe(false);
+  page.once('dialog', confirm => confirm.accept());
+  await dialog.locator('.appearance-row').filter({ hasText: 'loading.alternate.png' }).getByText('Remove').click();
+  await expect(dialog).toContainText('Archived as');
+  await dialog.getByText('Close').click();
+  await page.getByRole('button', { name: 'Manage appearances…' }).click();
+  await expect(dialog).toContainText('Images and references checked');
+  await expect(dialog.getByRole('img')).toHaveCount(3);
+  await expect(dialog.locator('.appearance-row').filter({ hasText: 'loading.classic.png' }).getByText('Remove')).toBeDisabled();
+});
+
+test('preserves authored settings, rejects collisions and protects generated assets from Apply', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'psv-edit-'));
+  try {
+    const root = path.join(base, 'templates');
+    fs.mkdirSync(root);
+    const crop = fs.readFileSync(fileURLToPath(new URL('../../demo-tests/screens/customer-information/templates/save/enabled.png', import.meta.url)));
+    for (const file of ['title.png', 'title.dark.png']) fs.writeFileSync(path.join(root, file), crop);
+    generate(base);
+    const screen = path.join(base, 'screen.mts');
+    const refs = path.join(base, 'templates.generated.mts');
+    const settings = 'throw new Error("never execute user code")';
+    fs.writeFileSync(screen, settings);
+    const { revision } = await appearances(base);
+    const edit = (suffix: string) => editAppearance(base, { action: 'rename', file: 'title.png', suffix, revision });
+    await expect(edit('dark')).rejects.toThrow();
+    await expect(edit('../outside')).rejects.toThrow();
+    await expect(edit('con')).rejects.toThrow();
+    expect(fs.readFileSync(path.join(root, 'title.png'))).toEqual(crop);
+    await editAppearance(base, { action: 'rename', file: 'title.png', suffix: 'light', revision: (await appearances(base)).revision });
+    expect(fs.readFileSync(refs, 'utf8')).toContain('title.light.png');
+    expect(fs.readFileSync(screen, 'utf8')).toBe(settings);
+    expect(() => applyStagedScreen('form', base, { elements: [] })).toThrow(/replace generated/);
+    fs.writeFileSync(path.join(root, 'title.light.png'), 'broken');
+    const changed = await appearances(base);
+    await expect(editAppearance(base, { action: 'remove', file: 'title.dark.png', revision: changed.revision })).rejects.toThrow(/readable/);
+    fs.appendFileSync(refs, '// preserve this');
+    await expect(editAppearance(base, { action: 'remove', file: 'title.light.png', revision: changed.revision })).rejects.toThrow(/changed/);
+    expect(fs.readFileSync(path.join(root, 'title.dark.png'))).toEqual(crop);
+    fs.unlinkSync(refs);
+    expect(() => applyStagedScreen('form', base, { elements: [] })).toThrow(/replace generated/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
