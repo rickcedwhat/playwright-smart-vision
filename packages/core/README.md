@@ -107,7 +107,9 @@ difference per pixel. Font or alignment changes can therefore reject a match.
 When evidence is missing or ambiguous, `getVariant()` returns `undefined`
 for the located field. Inspect `info().variantRejection` or the failure from
 `toHaveVariant()` for the reason. The field remains available for value reads.
-If multiple variants match, `not.toHaveVariant()` also fails for each of those names.
+When the appearance is inconclusive, `not.toHaveVariant()` keeps retrying until
+a different appearance is confirmed or the assertion times out. With only one
+saved variant, use a value assertion to check for a different field value.
 
 ## Require a single OCR target
 

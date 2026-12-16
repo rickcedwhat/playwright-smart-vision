@@ -58,6 +58,10 @@ function templateChoices(config: ElementConfig): TemplateChoice[] {
   return choices;
 }
 
+function fitsInside(inner: { cols: number; rows: number }, outer: { cols: number; rows: number }): boolean {
+  return inner.cols <= outer.cols && inner.rows <= outer.rows;
+}
+
 /** Expand a label-needle match to the full template size, clamped to the image. */
 function templateRectAt(match: MatchResult, template: { cols: number; rows: number }, image: { cols: number; rows: number }): Rect {
   const x = Math.max(0, Math.round(match.rect.x));
@@ -416,27 +420,15 @@ export class FieldExtractor {
 
     if (config.sectionTemplatePath) {
       const sectionTemplate = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
-      let blankSection: MatchResult;
-      let filledSection: MatchResult;
       try {
-        blankSection = this.visionUtil.matchTemplate(blankForm, sectionTemplate);
-        filledSection = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate);
+        if (fitsInside(template, sectionTemplate) && fitsInside(sectionTemplate, blankForm)
+          && fitsInside(sectionTemplate, this.filledForm!)) {
+          blankOrigin = this.visionUtil.matchTemplate(blankForm, sectionTemplate).rect;
+          filledOrigin = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate).rect;
+          sourceBlank = this.visionUtil.extractROI(blankForm, blankOrigin);
+          sourceFilled = this.visionUtil.extractROI(this.filledForm!, filledOrigin);
+        }
       } finally { sectionTemplate.delete(); }
-      // Search the element inside the matched section crop (dropdown+field strip, not full-width-below).
-      const blankSectionRect = blankSection.rect;
-      const filledSectionRect = filledSection.rect;
-      const sectionBlank = this.visionUtil.extractROI(blankForm, blankSectionRect);
-      const sectionFilled = this.visionUtil.extractROI(this.filledForm!, filledSectionRect);
-      if (sectionBlank.rows >= template.rows && sectionBlank.cols >= template.cols
-        && sectionFilled.rows >= template.rows && sectionFilled.cols >= template.cols) {
-        sourceBlank = sectionBlank;
-        sourceFilled = sectionFilled;
-        blankOrigin = blankSectionRect;
-        filledOrigin = filledSectionRect;
-      } else {
-        sectionBlank.delete();
-        sectionFilled.delete();
-      }
     }
 
     const needle = this.labelNeedle(template, config);
@@ -487,12 +479,16 @@ export class FieldExtractor {
     }
     const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
     try {
-      if (section.cols > image.cols || section.rows > image.rows) return;
+      if (!fitsInside(section, image)) {
+        return this.scoreTemplates(image, config, choices);
+      }
       const origin = this.visionUtil.matchTemplate(image, section).rect;
       const crop = this.visionUtil.extractROI(image, origin);
       try {
         const best = await this.scoreTemplates(crop, config, choices);
-        return best && { ...best, location: addOrigin(best.location, origin) };
+        // Mirror locateOnBoth when no saved field fits the section.
+        if (!best) return this.scoreTemplates(image, config, choices);
+        return { ...best, location: addOrigin(best.location, origin) };
       } finally { crop.delete(); }
     } finally { section.delete(); }
   }
@@ -505,7 +501,7 @@ export class FieldExtractor {
       let needle = template;
       try {
         // Extraction rejects an oversized variant even if its label alone would fit.
-        if (choice.variant && (template.cols > image.cols || template.rows > image.rows)) continue;
+        if (choice.variant && !fitsInside(template, image)) continue;
         needle = this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         const match = this.visionUtil.matchTemplate(image, needle);
@@ -575,9 +571,9 @@ export class FieldExtractor {
   }
 
   private anchorMatchesAt(image: any, template: any, config: ElementConfig, location: Rect): boolean {
-    if (location.x + template.cols > image.cols || location.y + template.rows > image.rows) return false;
     const needle = this.labelNeedle(template, config);
     try {
+      if (location.x + needle.cols > image.cols || location.y + needle.rows > image.rows) return false;
       const anchor = this.visionUtil.extractROI(image, { ...location, width: needle.cols, height: needle.rows });
       try { return this.visionUtil.matchTemplate(anchor, needle).confidence >= 0.7; }
       finally { anchor.delete(); }
