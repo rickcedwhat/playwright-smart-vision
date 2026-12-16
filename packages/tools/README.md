@@ -90,3 +90,69 @@ printf '\n'
 npm publish "$TARBALL" --ignore-scripts --access public
 npm view @rickcedwhat/playwright-smart-vision-tools version
 ```
+
+## Generate a screen from hand-authored templates
+
+With the tools and matching core packages installed, point the CLI at **one
+screen directory**. The command does not start a server.
+
+```text
+screens/form/
+  blank.png
+  templates/
+    title.png
+    save/
+      ready.png
+      loading.classic.png
+      loading.modern.png
+```
+
+```sh
+pnpm exec smart-vision generate ./screens/form
+```
+
+- **Edit `screen.mts`.** The CLI creates this file only when absent. It
+  starts with all discovered elements. Add types, OCR options, readiness
+  and availability flags here.
+- **Regenerate `templates.generated.mts`.** This file exports the typed
+  `templates` object. Run the same command after adding, renaming or
+  removing images. Exclude the file from automatic formatting. The CLI
+  refuses to overwrite edited output. If you need to recover, move the
+  edited file aside, regenerate and transfer your customizations to
+  `screen.mts`.
+
+For example, customize the generated screen's `elements` and `ready` entries
+to make both loading images count as disabled. Keep the other state references
+so new variants appear automatically.
+
+```ts
+ready: 'title',
+elements: [
+  templates.title,
+  {
+    ...templates.save,
+    variants: {
+      ...templates.save.variants,
+      loading: { ...templates.save.variants.loading, enabled: false },
+    },
+  },
+],
+```
+
+Use the screen from an ESM Playwright test. The `.mjs` import resolves to
+the `.mts` source in Playwright without changing your project's module type.
+
+```ts
+import { screen as form } from './screens/form/screen.mjs'
+
+// Inside a Smart Vision fixture callback
+await vision.screen(form).element('save').toHaveVariant('loading')
+```
+
+Review the generated diff and typecheck the screen after changes. If you
+replace the initial `Object.values(templates)` with a hand-picked list,
+new elements must be added there manually. Removing a referenced name
+will surface as a TypeScript error. The command uses the core library's
+`discoverTemplates` conventions and refuses Apply-managed directories.
+It does not validate image contents. Run tests from the source tree or
+copy the PNGs alongside the emitted modules when compiling ahead of time.

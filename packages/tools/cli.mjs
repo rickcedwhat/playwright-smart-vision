@@ -7,6 +7,9 @@ import { parseArgs } from 'node:util';
 const HELP = `Playwright Smart Vision · Template Manager
 
 Usage: smart-vision [options]
+       smart-vision generate <screen-directory>
+
+  generate         Refresh templates.generated.mts and create screen.mts once
 
   --port <number>  Local HTTP port (default: PORT or 2020; 0 picks a free port)
   --dir <path>     Screens directory, relative to the current directory or absolute
@@ -82,7 +85,8 @@ async function start(port, open) {
 }
 
 try {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
     options: {
       help: { type: 'boolean', short: 'h' },
       port: { type: 'string' },
@@ -92,6 +96,12 @@ try {
   });
   if (values.help) {
     console.log(HELP);
+  } else if (positionals.length) {
+    if (positionals[0] !== 'generate' || positionals.length !== 2 || !positionals[1].trim() || Object.keys(values).length) {
+      throw new Error('Expected smart-vision generate <screen-directory> without server options.');
+    }
+    const { generate } = await import('./generate.mjs');
+    generate(positionals[1]);
   } else {
     const value = values.port ?? (process.env.PORT || '2020');
     const port = Number(value);
