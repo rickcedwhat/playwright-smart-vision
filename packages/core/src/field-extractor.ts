@@ -1,5 +1,5 @@
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
-import { VisionUtil } from './utils/vision.js';
+import { getCv, VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
 import { CHARSET_PRESETS, getOcrStrategy, normalizeOcrText, OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
 import * as fs from 'fs/promises';
@@ -40,6 +40,9 @@ function addOrigin(rect: Rect, origin: Rect | undefined): Rect {
   if (!origin) return rect;
   return { ...rect, x: rect.x + origin.x, y: rect.y + origin.y };
 }
+
+// Allow minor grayscale rounding, but never discard a small distinguishing stroke.
+const VALUE_PIXEL_TOLERANCE = 8;
 
 type TemplateChoice = { file: string; variant?: string };
 
@@ -203,9 +206,8 @@ export class FieldExtractor {
     }
 
     const choices = templateChoices(config);
-    const selected = choices.length === 1 ? choices[0]!
-      : (await this.bestTemplateMatch(this.filledForm, config, choices))?.choice ?? choices[0]!;
-    const activeVariant = selected.variant;
+    const best = choices.length > 1 ? await this.bestTemplateMatch(this.filledForm, config, choices) : undefined;
+    const selected = best?.choice ?? choices[0]!;
     const template = await this.loadChoice(config, selected);
 
     if (template.cols > this.filledForm.cols || template.rows > this.filledForm.rows) {
@@ -225,6 +227,9 @@ export class FieldExtractor {
       releaseLocation = located.cleanup;
       const blankRect = located.blankRect;
       const filledRect = located.filledRect;
+      const appearance = await this.fieldAppearance(
+        this.filledForm, config, best?.coLocated ?? [selected], selected, filledRect, located.filledConfidence, template,
+      );
 
       const source = config.read === 'clipboard' ? 'changes' : config.ocrSource;
       const partSource = (part: NonNullable<ElementConfig['parts']>[number]) =>
@@ -242,7 +247,7 @@ export class FieldExtractor {
         });
         return { name: config.name, value: '', confidence: located.filledConfidence,
           location: filledRect, ...(readLocation ? {ocrLocation:readLocation} : {}), blankLocation: blankRect, isEmpty: true, type: config.type,
-          variant: activeVariant, parts: parts.length ? parts : undefined };
+          ...appearance, parts: parts.length ? parts : undefined };
       }
       const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
       const hasLive = config.parts?.length
@@ -373,7 +378,7 @@ export class FieldExtractor {
         blankLocation: blankRect,
         isEmpty,
         type: config.type,
-        variant: activeVariant,
+        ...appearance,
         parts,
         traceImage,
         traceName,
@@ -472,7 +477,9 @@ export class FieldExtractor {
 
   // Score every appearance on the same frame. Keep declaration order on ties.
   private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[]) {
-    let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
+    type Candidate = { choice: TemplateChoice; confidence: number; location: Rect };
+    let best: Candidate | undefined;
+    const candidates: Candidate[] = [];
     for (const choice of choices) {
       const template = await this.loadChoice(config, choice);
       let needle = template;
@@ -482,15 +489,66 @@ export class FieldExtractor {
         needle = this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         const match = this.visionUtil.matchTemplate(image, needle);
-        if (!best || match.confidence > best.confidence) {
-          best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
-        }
+        const candidate = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
+        if (choice.variant && match.confidence >= 0.7) candidates.push(candidate);
+        if (!best || match.confidence > best.confidence) best = candidate;
       } finally {
         if (needle !== template) needle.delete();
         template.delete();
       }
     }
-    return best;
+    if (!best) return;
+    // A variant anchored elsewhere must never borrow this field's value pixels.
+    const { x, y } = best.location;
+    const coLocated = candidates.filter(c => c.location.x === x && c.location.y === y).map(c => c.choice);
+    return { ...best, coLocated };
+  }
+
+  /** Label confidence locates the field. Only its value pixels can identify its appearance. */
+  private async fieldAppearance(
+    image: any, config: ElementConfig, choices: TemplateChoice[], selected: TemplateChoice,
+    location: Rect, confidence: number, selectedTemplate?: any,
+  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection'>> {
+    const region = config.ocrRect;
+    if (!selected.variant || !region || config.isCheckbox ||
+        (config.type && config.type !== ElementType.FIELD && config.type !== ElementType.DROPDOWN)) {
+      return { variant: selected.variant };
+    }
+    if (!(confidence >= 0.7)) return { variantRejection: 'Field anchor is not visible.' };
+    if (!boundedValueRect(location, region, image.cols, image.rows)) {
+      return { variantRejection: 'Value region is outside the screenshot.' };
+    }
+
+    const bounds = offsetRect(location, region, image.cols, image.rows);
+    const actual = this.visionUtil.extractROI(image, bounds);
+    const matches: string[] = [];
+    const evidence: string[] = [];
+    try {
+      const { minVal, maxVal } = getCv().minMaxLoc(actual);
+      if (maxVal - minVal <= VALUE_PIXEL_TOLERANCE) return { variantRejection: 'Value region is blank or lacks contrast.' };
+      for (const choice of choices) {
+        const template = choice === selected && selectedTemplate
+          ? selectedTemplate : await this.loadChoice(config, choice);
+        try {
+          const origin = { x: 0, y: 0, width: template.cols, height: template.rows };
+          if (!boundedValueRect(origin, region, template.cols, template.rows)) {
+            evidence.push(`${choice.variant}: value region outside template`);
+            continue;
+          }
+          const expected = this.visionUtil.extractROI(template, offsetRect(origin, region, template.cols, template.rows));
+          try {
+            // Even a small stroke can distinguish two values. Tolerate minor shading only.
+            const { diffPixelCount } = this.visionUtil.compareRegions(expected, actual, VALUE_PIXEL_TOLERANCE, 0);
+            if (diffPixelCount === 0) matches.push(choice.variant!);
+            else evidence.push(`${choice.variant}: ${diffPixelCount} differing value pixels`);
+          } finally { expected.delete(); }
+        } finally { if (template !== selectedTemplate) template.delete(); }
+      }
+    } finally { actual.delete(); }
+    if (matches.length === 1) return { variant: matches[0] };
+    return { variantRejection: matches.length
+      ? `Ambiguous value appearance: ${matches.join(', ')}.`
+      : `No matching value appearance (${evidence.join('; ')}).` };
   }
 
   private labelNeedle(template: any, config: ElementConfig): any {
@@ -595,7 +653,7 @@ export class FieldExtractor {
       const best = await this.bestTemplateMatch(shot, config, choices);
       return {
         name: config.name, type: config.type, value: '', isEmpty: true,
-        variant: best?.choice.variant,
+        ...(best && await this.fieldAppearance(shot, config, best.coLocated, best.choice, best.location, best.confidence)),
         confidence: best?.confidence ?? 0,
         location: best?.location ?? { x: 0, y: 0, width: 0, height: 0 },
       };

@@ -93,6 +93,21 @@ authored live OCR region. Detached or delayed menus may need a custom strategy.
 `visualMenu(region)` still accepts bounds relative to the live value.
 Omitting the strategy keeps the keyboard default.
 
+## Check field data separately from appearance
+
+Use `await form.element('state').toHaveValue('IL')` for a state code. Check
+the live read region with `validateRead()` if OCR struggles. Test the assertion
+against a plausible wrong value such as IN and a blank field.
+
+For fields and dropdowns with an authored OCR rectangle, the label locates
+the control. A named variant must also match the value pixels in exactly one
+saved appearance at that location. The rectangle must fit inside the saved
+template. Comparison uses grayscale and allows up to eight levels of shading
+difference per pixel. Font or alignment changes can therefore reject a match.
+When evidence is missing or ambiguous, `getVariant()` returns `undefined`
+for the located field. Inspect `info().variantRejection` or the failure from
+`toHaveVariant()` for the reason. The field remains available for value reads.
+
 ## Require a single OCR target
 
 By default, `getByText` returns the first matching occurrence. Sorting a list

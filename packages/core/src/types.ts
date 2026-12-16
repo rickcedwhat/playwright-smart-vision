@@ -212,6 +212,8 @@ export interface ElementResult {
   
   /** Which variant matched (if element has variants) */
   variant?: string | undefined;
+  /** Why a located field could not establish a unique saved appearance. */
+  variantRejection?: string | undefined;
   
   /** Custom metadata from custom matcher (e.g., { percentage: 47 }) */
   metadata?: Record<string, any> | undefined;

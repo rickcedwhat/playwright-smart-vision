@@ -498,8 +498,10 @@ export class ScreenElement {
       try {
         await this.retryAssertion(() => {
           const actual = this.result.variant;
+          const reason = this.result.variantRejection;
           return actual !== expected
-            ? `Element "${this.label}" does not have variant "${expected}". Actual: "${actual || 'none'}"`
+            ? `Element "${this.label}" does not have variant "${expected}". Actual: "${actual || 'none'}"` +
+              (reason ? `. ${reason} Use toHaveValue() for field data.` : '')
             : undefined;
         }, expectTimeout(options?.timeout));
       } finally {

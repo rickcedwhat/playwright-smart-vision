@@ -55,6 +55,8 @@ Use named parts for multi-cell fields, asserting every required segment. Locate 
 
 Selected/default values need an authored `ocrSource: "live"` and bounded `ocrRect` excluding labels/menu options. Call `toHaveValue()` on that named element or part. The legacy changed-ink default can read nothing when current text equals the reference. Live OCR returns text; it does not snap to the nearest allowed option.
 
+Assert field data with `toHaveValue()`. If OCR reads IL as m, inspect the crop with `validateRead()` before changing the test. A saved appearance alone cannot establish a business value. Challenge any fallback with a plausible wrong value (IN for IL) and an empty field. For a field with an OCR rectangle, variant matching requires one unique matching value crop inside the template. Check `info().variantRejection` if the label is visible but no appearance matches.
+
 For stateful controls, assert the observed transition: disabled → enabled → loading → disabled is different from proving persistence. Prefer `check()`/`uncheck()` plus state assertions where the authored checkbox is readable. Use authored variants for legitimate appearances, not to accept an unconfirmed defect.
 
 Keep required observations, optional checks and exclusions explicit. A green run or a coverage manifest is not proof of coverage. Challenge important assertions in separate diagnostic copies with an incorrect input/state while retaining the expected assertion; confirm failure at that assertion. Preserve original outputs. Ask the user about unknown product intent; an unanswered question is not approval.
