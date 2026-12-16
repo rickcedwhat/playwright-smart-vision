@@ -1,4 +1,4 @@
-import { decideVariant } from './visual-confidence.js';
+import { confidenceFloor, decideVariant } from './visual-confidence.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
@@ -542,6 +542,8 @@ export class FieldExtractor {
     // Keep only the strongest score per state. Two copies of the same
     // appearance must never compete with each other.
     const scores = new Map<string, number>();
+    const pixelMatches = new Set<TemplateChoice>();
+    const visualStates = !!config.variants && !this.usesValueAppearance(config);
     let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
     for (const choice of choices) {
       const template = await this.loadChoice(config, choice);
@@ -551,9 +553,9 @@ export class FieldExtractor {
         if ((choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         // Only value-checked fields can rely on the label alone for location.
         // A button or icon must prove its state with the whole image.
-        needle = choice.variant && !this.usesValueAppearance(config) ? template : this.labelNeedle(template, config);
+        needle = visualStates ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
-        if (Array.isArray(config.templatePath) || (choice.variant && !this.usesValueAppearance(config))) {
+        if (Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
@@ -563,6 +565,16 @@ export class FieldExtractor {
         if (!Number.isFinite(match.confidence)) continue;
         if (choice.variant) {
           scores.set(choice.variant, Math.max(match.confidence, scores.get(choice.variant) ?? -Infinity));
+          // Normalized correlation can hide the shading change between enabled
+          // and disabled buttons. Preserve evidence before releasing the crop.
+          if (visualStates && choices.length > 1 && match.confidence >= confidenceFloor) {
+            const actual = this.visionUtil.extractROI(image, match.rect);
+            try {
+              if (!this.visionUtil.compareRegions(template, actual, VALUE_PIXEL_TOLERANCE, 0).different) {
+                pixelMatches.add(choice);
+              }
+            } finally { actual.delete(); }
+          }
         }
         if (!best || match.confidence > best.confidence) {
           best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
@@ -573,7 +585,11 @@ export class FieldExtractor {
       }
     }
     if (!best) return;
-    const decision = best.choice.variant && !this.usesValueAppearance(config) ? decideVariant(scores) : undefined;
+    // Evidence from another image of the same state must not validate a
+    // different winning location.
+    const confirmed = pixelMatches.has(best.choice)
+      ? new Set([...pixelMatches].map(choice => choice.variant!)) : undefined;
+    const decision = visualStates ? decideVariant(scores, confirmed) : undefined;
     return { ...best, decision };
   }
 

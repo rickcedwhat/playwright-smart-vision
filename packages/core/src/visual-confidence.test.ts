@@ -18,3 +18,11 @@ test('close, credible states are ambiguous in either declaration order', () => {
     .toEqual(['ready', 'loading']);
   expect(decideVariant(new Map([['ready', 0.99], ['loading', 0.91]]))).toEqual({ variant: 'ready' });
 });
+
+test('only a unique pixel match supporting the winner can settle close scores', () => {
+  const scores = new Map([['disabled', 1], ['enabled', 0.96]]);
+  expect(decideVariant(scores, new Set(['disabled']))).toEqual({ variant: 'disabled' });
+  for (const evidence of [[], ['enabled'], ['disabled', 'enabled']]) {
+    expect(decideVariant(scores, new Set(evidence)).variantCandidates).toEqual(['disabled', 'enabled']);
+  }
+});

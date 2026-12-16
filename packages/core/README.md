@@ -61,7 +61,10 @@ await vision.screen(form).element('save').toHaveVariant('loading');
 
 The strongest image represents each state on each attempt. For visual
 states the best score must reach 0.80. A different state scoring at least
-0.80 and within 0.05 of the winner makes the result ambiguous. Visibility
+0.80 and within 0.05 of the winner makes the result ambiguous unless only
+the winning state matches the crop pixel by pixel (up to eight levels of
+grayscale variation). This distinguishes similar enabled and disabled buttons.
+Visibility
 still uses 0.70. Weak or ambiguous evidence cannot satisfy either a positive
 or a negated variant assertion. Check `info().variantRejection` for details.
 
