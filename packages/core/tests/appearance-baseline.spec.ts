@@ -36,7 +36,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
   await save('disabled');
   const disabled = await preview('inactive');
   await choose(200, 325);
-  await save('locked');
+  await save('locked-button');
   const locked = await preview('locked');
   await choose(60, 285);
   await choose(200, 410);
@@ -134,7 +134,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     const variants = {
       ready: { ...template('ready'), enabled: true },
       loading: { ...loading, enabled: false },
-      locked: { ...template('locked'), enabled: false },
+      locked: { ...template('locked-button'), enabled: false },
       disabled: template('disabled'), // deliberately unclassified
     };
     const control = (config: ElementConfig) => ScreenResult.bind(page, extractor, {
@@ -146,6 +146,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
       await save.toBeDisabled({ timeout: 0 });
       await save.toHaveVariant(state, { timeout: 0 });
       expect(save.info().enabled).toBe(false);
+      expect(save.info().location).toMatchObject({ width: 180, height: 48 });
       await expect(save.not.toBeDisabled({ timeout: 0 })).rejects.toThrow(/enabled=false/);
     }
     await show(ready);
