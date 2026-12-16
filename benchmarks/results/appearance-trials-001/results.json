@@ -1,0 +1,115 @@
+{
+  "commit": "abe39cc013634fb80584fab9ebbf20ed53786dde",
+  "playwright": "1.63.0",
+  "mode": "Four independent Codex subagents, local screenshot-only instructions, no Harbor. Replays reuse the same submissions.",
+  "tarballs": {
+    "rickcedwhat-playwright-smart-vision-0.5.0.tgz": "2e5669e2b5fd00bd5c6ad6be8a41921405ad3a0bbb94e870c520d62416d8eebc",
+    "rickcedwhat-playwright-smart-vision-tools-0.1.0.tgz": "816a1de71daaea5e91cd7d00bb1c821789320c885a8fa1afb42cfa04a8a622b1"
+  },
+  "replays": {
+    "crm-before": {
+      "consumerHash": "9e9a27701421ae25e2ffeee905fa6a4de0592a2078916099771e0977d41a9d0a",
+      "deployments": {
+        "crm": {
+          "runs": 3,
+          "status": "passed"
+        },
+        "alternate": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"save\" does not have variant \"saving\". Actual: \"disabled\""
+        }
+      }
+    },
+    "crm-create": {
+      "consumerHash": "9e9a27701421ae25e2ffeee905fa6a4de0592a2078916099771e0977d41a9d0a",
+      "deployments": {
+        "baseline": {
+          "runs": 3,
+          "status": "passed"
+        },
+        "missing": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"save\" does not have variant \"saving\". Actual: \"disabled\""
+        }
+      }
+    },
+    "crm-maintain": {
+      "consumerHash": "0c9a5ed4d5c7634b182e3b42f232afa996662c182211bf1f4dbc503532326920",
+      "deployments": {
+        "crm": {
+          "runs": 3,
+          "status": "passed"
+        },
+        "alternate": {
+          "runs": 3,
+          "status": "passed"
+        },
+        "missingUpdated": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"save\" does not have variant \"saving\". Actual: \"disabled\""
+        }
+      }
+    },
+    "lab-before": {
+      "consumerHash": "8b6ff06d569ab1d349187f14e1449af1a3ca4f2177cebc0e4e017d2e501756cf",
+      "deployments": {
+        "lab": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"save\" does not have variant \"loading\". Actual: \"none\". Weak variant match: \"ready\" scored 0.516 (minimum 0.8)."
+        }
+      }
+    },
+    "lab-create": {
+      "consumerHash": "8b6ff06d569ab1d349187f14e1449af1a3ca4f2177cebc0e4e017d2e501756cf",
+      "deployments": {
+        "baseline": {
+          "runs": 3,
+          "status": "passed"
+        },
+        "red": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"connection\" expected appearance \"green\". 172 of 4104 pixels differ in RGB. Matched green.png (1.000)"
+        },
+        "partial": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Theme \"dark\" failed. Element \"projectName\" expected appearance \"dark\". 24373 of 24384 pixels differ in RGB. Matched project.light.png (1.000). Alternatives: project.dark.png (0.547)"
+        },
+        "noLoading": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"save\" does not have variant \"loading\". Actual: \"ready\""
+        }
+      }
+    },
+    "lab-maintain": {
+      "consumerHash": "83874768d77e981fb9fb57397356d46b48fa776a30fefa4ff6571699f9c88af4",
+      "deployments": {
+        "lab": {
+          "runs": 3,
+          "status": "passed"
+        },
+        "redUpdated": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"connection\" expected appearance \"green\". 172 of 4104 pixels differ in RGB. Matched green.png (1.000)"
+        },
+        "partialUpdated": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Theme \"dark\" failed. Element \"projectName\" expected appearance \"dark\". 24373 of 24384 pixels differ in RGB. Matched project.light.png (1.000). Alternatives: project.dark.png (0.547)"
+        },
+        "noLoadingUpdated": {
+          "runs": 3,
+          "status": "failed",
+          "firstLine": "Error: Element \"save\" does not have variant \"loading\". Actual: \"ready\""
+        }
+      }
+    }
+  }
+}
