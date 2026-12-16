@@ -5,6 +5,7 @@ import { includeSubmissionEntry, submissionHash } from './transition-submission.
 import fs from 'node:fs';
 import path from 'node:path';
 import { treeHash } from '../recovery/fingerprint.mjs';
+import { crmControl } from './crm-control.mjs';
 import { validatePreparedInputs } from '../negative-controls.mjs';
 
 const [base, output, evidence, control] = process.argv.slice(2);
@@ -12,7 +13,7 @@ const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const provenancePath = 'environment/payload/provenance.json';
-assert(base && output && evidence, 'Usage: prepare-transition-trial.mjs <base> <new-output> <transition-evidence | collected-trial missing>');
+assert(base && output && evidence, 'Usage: prepare-transition-trial.mjs <base> <new-output> <transition-evidence | collected-trial [missing|ada|john|state]>');
 
 const source = fs.realpathSync(base);
 const input = fs.realpathSync(evidence);
@@ -25,7 +26,7 @@ const original = readJson(path.join(source, provenancePath));
 validatePreparedInputs(source, original);
 
 if (control) {
-  assert.equal(control, 'missing');
+  const variant = crmControl(fs.readFileSync(path.join(source, 'environment/demo/index.html'), 'utf8'), control);
   const collected = readJson(path.join(input, 'artifacts/provenance.json'));
   for (const key of ['libraryCommit', 'appSha256', 'videoSha256', 'tarballSha256',
     'instructionSha256', 'acceptanceContractSha256', 'consumerLockSha256', 'taskSha256', 'verifierInputsSha256']) {
@@ -54,14 +55,10 @@ if (control) {
   fs.writeFileSync(testScript, originalScript.replace(verifierStart,
     'node /tests/recording/transition-submission.mjs /app/submission /app/provenance.json /logs/verifier/submission-identity.json\n' + verifierStart));
   const demo = path.join(destination, 'environment/demo/index.html');
-  const html = fs.readFileSync(demo, 'utf8');
-  const savingPaint = /        if \(isSaving\) \{\r?\n          \/\/ Loading state[\s\S]*?\} else if \(!formIsDirty\) \{/g;
-  assert.equal([...html.matchAll(savingPaint)].length, 1, 'Expected one loading appearance branch.');
-  // Keep the same save delay and completion. Only the interim button paint differs.
-  fs.writeFileSync(demo, html.replace(savingPaint, '        if (!formIsDirty) {'));
+  fs.writeFileSync(demo, variant.html);
   writeJson(path.join(destination, provenancePath), {
     ...original,
-    control: 'missing-saving-appearance',
+    control: variant.name,
     normalAppSha256: original.appSha256,
     appSha256: hash(demo),
     frozenSubmissionSha256,

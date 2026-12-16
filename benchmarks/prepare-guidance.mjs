@@ -50,6 +50,15 @@ withPreparationLock(repo,()=>{
     fs.writeFileSync(path.join(payload,'AGENTS.md'),mode==='plain'?plainGuidance:intentGuidance);
     let instruction=fs.readFileSync(path.join(task,'instruction.md'),'utf8').replace('The installed library, public types, /app/README.md and /app/vendor/tools are available for learning the supported APIs.','The library is installed from /app/packages/library.tgz. Use its installed README, public types and packaged guidance via the project AGENTS.md route. Repository tools/source and prior authored assets are not supplied. Do not change the configured guidance route or install an alternative integration.');
     instruction=instruction.replace(/This is an unassisted baseline:[\s\S]*?A human will review the recording against your tests\./,'This is a supervised fresh creation using installed-package guidance. Ask product questions by piping {"question":"..."} JSON to node /app/ask-user.mjs. Do not write your own answers. Unknown intent must be escalated to Cedrick; silence is not approval. Produce submission/AUTHORING-REPORT.md and coverage.json as required by the contract. Also write submission/guidance-evidence.json naming the installed package version, guidance route, skills/references actually read, commands used and any guidance gaps. The supervisor independently checks these claims against your trajectory.');
+    if (process.argv[3] === '--crm-suggestions') {
+      const permission = 'DOM inspection only to find the canvas boundary is allowed; do not';
+      if (!instruction.includes(permission)) throw new Error('Check the CRM screenshot-only instruction against the base task.');
+      instruction = instruction.replace(permission, 'Do not inspect the DOM, including canvas boundaries. Do not');
+      instruction += `
+Authoring method for this run (takes precedence over package examples): Call suggestElements() on Detect results for each screen before assigning elements. Review suggestions against the images, then keep, edit, skip or supplement them as needed.
+In AUTHORING-REPORT.md briefly note the evidence used and any manual corrections per screen. Use screenshots only for the app.
+`;
+    }
     fs.writeFileSync(path.join(task,'instruction.md'),instruction);
     const toml=path.join(task,'task.toml');
     fs.writeFileSync(toml,fs.readFileSync(toml,'utf8').replace('artifacts = [','artifacts = [\n  { source = "/app/AGENTS.md", destination = "AGENTS.md" },\n  { source = "/app/guidance-manifest.json", destination = "guidance-manifest.json" },\n  { source = "/app/acceptance-contract.json", destination = "acceptance-contract.json" },\n  { source = "/app/packages/library.tgz", destination = "library.tgz" },').replace('interaction_mode = "unassisted"','interaction_mode = "supervised-installed-guidance"').replace('PSV_PLAYWRIGHT_BUDGET_MS = "270000"','PSV_PLAYWRIGHT_BUDGET_MS = "270000", PSV_INTERACTION_MODE = "supervised-installed-guidance"'));
