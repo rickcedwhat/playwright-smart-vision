@@ -1,0 +1,112 @@
+import { expect } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { configure } from '../src/configure.js';
+import { addScreenHandler, createFixture, ElementType } from '../src/index.js';
+
+const test = createFixture();
+
+test('an unexpected canvas notification must clear before the covered target is used', async ({ page, vision }, info) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.setContent('<body style="margin:0"><canvas width="640" height="360"></canvas>');
+  const show = (kind: 'clear' | 'dismiss' | 'auto') => page.evaluate(kind => {
+    const canvas = document.querySelector('canvas')!;
+    const ctx = canvas.getContext('2d')!;
+    let blocked = kind !== 'clear';
+    const events: string[] = [];
+    const log = (event: string) => { events.push(event); document.title = events.join(','); };
+    document.title = '';
+    function paint() {
+      ctx.fillStyle = '#eaf0f3';
+      ctx.fillRect(0, 0, 640, 360);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(56, 48, 528, 264);
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillStyle = '#24374b';
+      ctx.fillText('Project settings', 88, 103);
+      ctx.font = '18px sans-serif';
+      ctx.fillText('Notifications are enabled', 88, 146);
+      ctx.fillStyle = '#2855ac';
+      ctx.fillRect(376, 228, 168, 48);
+      ctx.fillStyle = '#fff';
+      ctx.fillText('Continue   →', 407, 258);
+      if (blocked) {
+        ctx.fillStyle = '#273948';
+        ctx.fillRect(88, 208, 464, 84);
+        ctx.fillStyle = '#fff';
+        ctx.fillText('Sync complete', 112, 256);
+        if (kind === 'dismiss') {
+          ctx.fillStyle = '#eaf0f3';
+          ctx.fillRect(406, 228, 124, 44);
+          ctx.fillStyle = '#24374b';
+          ctx.fillText('Dismiss', 434, 256);
+        }
+      }
+    }
+    function clear(reason: string) {
+      log(reason);
+      blocked = false;
+      paint();
+    }
+    canvas.onclick = ({ offsetX: x, offsetY: y }) => {
+      if (blocked) {
+        if (kind === 'dismiss' && x >= 406 && x < 530 && y >= 228 && y < 272) clear('dismiss');
+        else log('blocked');
+      } else if (x >= 376 && x < 544 && y >= 228 && y < 276) log('continue');
+      else log('miss');
+    };
+    paint();
+    if (kind === 'auto') setTimeout(() => clear('expired'), 1200);
+  }, kind);
+
+  const dir = info.outputPath('screens', 'notice');
+  mkdirSync(dir + '/templates', { recursive: true });
+  await show('clear');
+  const blankScreenPath = info.outputPath('clear.png');
+  await page.screenshot({ path: blankScreenPath });
+  const templatePath = info.outputPath('continue.png');
+  await page.screenshot({ path: templatePath, clip: { x: 376, y: 228, width: 168, height: 48 } });
+  await show('dismiss');
+  await page.screenshot({ path: dir + '/blank.png' });
+  await page.screenshot({ path: dir + '/templates/message.png', clip: { x: 98, y: 227, width: 164, height: 48 } });
+  await page.screenshot({ path: dir + '/templates/dismiss.png', clip: { x: 406, y: 228, width: 124, height: 44 } });
+  writeFileSync(dir + '/index.json', JSON.stringify({
+    ready: 'message', elements: [
+      { name: 'message', filename: 'message.png', type: 'label' },
+      { name: 'dismiss', filename: 'dismiss.png', type: 'button' },
+    ],
+  }));
+  await configure({ storage: { root: info.outputPath('screens') } });
+  const settings = vision.screen({ name: 'settings', blankScreenPath,
+    elementConfigs: [{ name: 'continue', templatePath, type: ElementType.BUTTON }] });
+  const next = settings.element('continue');
+
+  // Without a handler a single attempt must fail without dispatching input.
+  await expect(next.click({ timeout: 0 })).rejects.toThrow(/not visible/);
+  expect(await page.title()).toBe('');
+
+  const dismiss = () => addScreenHandler('notice', async notice => {
+    await notice.element('dismiss').click();
+  }, { times: 1 });
+  const remove = dismiss();
+  try {
+    await next.click({ timeout: 0 });
+    expect(await page.title()).toBe('dismiss,continue');
+  } finally { remove(); }
+
+  let handled = 0;
+  const wait = addScreenHandler('notice.message', async () => { handled++; });
+  try {
+    await show('auto');
+    await page.screenshot({ path: info.outputPath('auto.png') });
+    await next.click({ timeout: 0 });
+    expect(handled).toBe(1);
+    expect(await page.title()).toBe('expired,continue');
+  } finally { wait(); }
+
+  await show('dismiss');
+  const cleanup = dismiss();
+  try {
+    await next.toBeVisible({ timeout: 0 });
+    expect(await page.title()).toBe('dismiss');
+  } finally { cleanup(); }
+});
