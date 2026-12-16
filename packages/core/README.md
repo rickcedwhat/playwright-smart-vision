@@ -108,6 +108,36 @@ and Disabled in `variants`. A custom matcher still takes one template.
 Apply-managed indexes still use one base filename. Template Manager also
 supports generated screens with multiple appearances.
 
+## Match a uniformly scaled screen
+
+If a remote desktop displays a 180-pixel button at 225 screenshot pixels,
+reuse the original PNGs. Set the ratio once on the screen you bind.
+
+```ts
+const preview = vision.screen('preview', { scale: 1.25 });
+await preview.element('save').toHaveVariant('loading');
+await preview.below('title').getByText('Connected');
+```
+
+`scale` defaults to 1. Use a positive finite ratio of live to authored
+screenshot pixels. PSV resizes reference images in memory and scales relative
+OCR regions and parts. Each binding caches its own resized images and checks
+for changed source bytes. The original files, browser zoom and live screenshot
+stay unchanged. If the ratio changes, bind the screen again.
+
+Use this for a known uniform resize. Device pixel ratio is already handled
+when translating a matched point to a mouse click. Don't multiply it in again
+if you measured screenshot pixels. A resized reference is limited to
+16,777,216 pixels. A layout change, a font redrawn at another size or an
+unscaled overlay may need separate appearances. Check strict RGB assertions
+carefully because interpolation can change colors. On our 125% replay,
+`toHaveVariant('loading')` passed while `toHaveAppearance('save.png')`
+flagged 598 pixels on the unchanged button. For pixel-level checks, prefer
+a reference captured at the actual size with the same renderer and `scale: 1`.
+Scaled lookup failures
+show the resized reference and skip library suggestions and crop downloads
+to avoid mixing pixel sizes.
+
 ## Give a state more than one image
 
 [Compare state, appearance and theme checks](skills/psv-test-writing/references/appearances.md)

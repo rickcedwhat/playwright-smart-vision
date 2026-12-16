@@ -1,6 +1,7 @@
 // @ts-ignore - @techstark/opencv-js doesn't have complete type definitions
 import cvModule from '@techstark/opencv-js';
 import { PNG } from 'pngjs';
+import { ValueReadConfigurationError } from '../types.js';
 
 // The opencv-js package exports a Promise (WASM init), not the API directly.
 // cv is set once ensureCvReady() resolves.
@@ -562,4 +563,24 @@ export class VisionUtil {
       diffBuffer: PNG.sync.write(diff),
     };
   }
+}
+
+/** Resize authored RGBA pixels, preserving the original image on disk. */
+export function resizeReference(original: Buffer, scale: number, file: string): Buffer {
+  const cv = getCv();
+  const vision = new VisionUtil();
+  const input = vision.loadImage(original);
+  try {
+    const width = Math.round(input.cols * scale);
+    const height = Math.round(input.rows * scale);
+    // Limit a single expanded RGBA reference to 64 MiB before allocating in WASM.
+    if (!width || !height || width * height > 16 * 1024 * 1024) {
+      throw new ValueReadConfigurationError(`Invalid scaled size ${width} × ${height} for "${file}" at scale ${scale}.`);
+    }
+    const output = new cv.Mat();
+    try {
+      cv.resize(input, output, new cv.Size(width, height), 0, 0, cv.INTER_LINEAR);
+      return vision.matToBuffer(output);
+    } finally { output.delete(); }
+  } finally { input.delete(); }
 }

@@ -1,3 +1,4 @@
+import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
 import { confidenceFloor, decideVariant } from './visual-confidence.js';
@@ -187,12 +188,12 @@ export class FieldExtractor {
    * Blank is the whole screen; widgets on it can move. Do not warp the live
    * shot onto blank — match each template on both images independently.
    */
-  async loadForms(blankFormPath: string, filledFormPath: string): Promise<void> {
+  async loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void> {
     this.cleanup();
     const blankBuffer = await fs.readFile(blankFormPath);
     const filledBuffer = await fs.readFile(filledFormPath);
 
-    this.blankColor = this.visionUtil.loadImage(blankBuffer);
+    this.blankColor = this.visionUtil.loadImage(references?.image(blankFormPath, blankBuffer) ?? blankBuffer);
     this.filledColor = this.visionUtil.loadImage(filledBuffer);
     this.blankForm = this.visionUtil.toGrayscale(this.blankColor);
     this.filledForm = this.visionUtil.toGrayscale(this.filledColor);
@@ -252,7 +253,7 @@ export class FieldExtractor {
     }
 
     if (!config.alternateCapturePath) return this.extractAgainst(config, options, this.blankForm);
-    const alternate = await this.loadGrayscaleTemplate(config.alternateCapturePath);
+    const alternate = await this.loadGrayscaleTemplate(config.alternateCapturePath, config);
     try {
       return await this.extractAgainst(config, options, alternate);
     } finally {
@@ -520,40 +521,57 @@ export class FieldExtractor {
     let blankOrigin: Rect | undefined;
     let filledOrigin: Rect | undefined;
     const toDelete: any[] = [];
-
-    if (config.sectionTemplatePath) {
-      const sectionTemplate = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
-      try {
-        if (fitsInside(template, sectionTemplate) && fitsInside(sectionTemplate, blankForm)
-          && fitsInside(sectionTemplate, this.filledForm!)) {
-          blankOrigin = this.visionUtil.matchTemplate(blankForm, sectionTemplate).rect;
-          filledOrigin = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate).rect;
-          sourceBlank = this.visionUtil.extractROI(blankForm, blankOrigin);
-          sourceFilled = this.visionUtil.extractROI(this.filledForm!, filledOrigin);
-        }
-      } finally { sectionTemplate.delete(); }
-    }
-
-    const needle = this.labelNeedle(template, config);
-    const blankMatch = this.visionUtil.matchTemplate(sourceBlank, needle);
-    const filledMatch = this.visionUtil.matchTemplate(sourceFilled, needle);
-    if (needle !== template) toDelete.push(needle);
-
-    return {
-      blankRect: addOrigin(templateRectAt(blankMatch, template, sourceBlank), blankOrigin),
-      filledRect: addOrigin(templateRectAt(filledMatch, template, sourceFilled), filledOrigin),
-      blankConfidence: blankMatch.confidence,
-      filledConfidence: filledMatch.confidence,
-      cleanup: () => {
-        for (const mat of toDelete) mat.delete();
-        if (sourceBlank !== blankForm) sourceBlank.delete();
-        if (sourceFilled !== this.filledForm) sourceFilled.delete();
-      },
+    const cleanup = () => {
+      for (const mat of toDelete) mat.delete();
+      if (sourceBlank !== blankForm) sourceBlank.delete();
+      if (sourceFilled !== this.filledForm) sourceFilled.delete();
     };
+
+    try {
+      if (config.sectionTemplatePath) {
+        const sectionTemplate = await this.loadGrayscaleTemplate(config.sectionTemplatePath, config);
+        try {
+          this.checkScaledNeedle(sectionTemplate, config);
+          if (fitsInside(template, sectionTemplate) && fitsInside(sectionTemplate, blankForm)
+            && fitsInside(sectionTemplate, this.filledForm!)) {
+            blankOrigin = this.visionUtil.matchTemplate(blankForm, sectionTemplate).rect;
+            filledOrigin = this.visionUtil.matchTemplate(this.filledForm!, sectionTemplate).rect;
+            sourceBlank = this.visionUtil.extractROI(blankForm, blankOrigin);
+            sourceFilled = this.visionUtil.extractROI(this.filledForm!, filledOrigin);
+          }
+        } finally { sectionTemplate.delete(); }
+      }
+
+      const needle = this.labelNeedle(template, config);
+      if (needle !== template) toDelete.push(needle);
+      this.checkScaledNeedle(needle, config);
+      const blankMatch = this.visionUtil.matchTemplate(sourceBlank, needle);
+      const filledMatch = this.visionUtil.matchTemplate(sourceFilled, needle);
+
+      return {
+        blankRect: addOrigin(templateRectAt(blankMatch, template, sourceBlank), blankOrigin),
+        filledRect: addOrigin(templateRectAt(filledMatch, template, sourceFilled), filledOrigin),
+        blankConfidence: blankMatch.confidence,
+        filledConfidence: filledMatch.confidence,
+        cleanup,
+      };
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
   }
 
-  private async loadGrayscaleTemplate(file: string) {
-    const color = this.visionUtil.loadImage(await fs.readFile(file));
+  // Normalized correlation returns a spurious perfect score for a flat needle.
+  // A detailed original can collapse to a single shade after downsampling.
+  private checkScaledNeedle(needle: any, config: ElementConfig) {
+    if (!scaledAssets(config)) return;
+    const { minVal, maxVal } = getCv().minMaxLoc(needle);
+    if (minVal === maxVal) throw new ValueReadConfigurationError(`Element "${config.name}": scaled template has no visible detail.`);
+  }
+
+  private async loadGrayscaleTemplate(file: string, config?: ElementConfig) {
+    const bytes = await fs.readFile(file);
+    const color = this.visionUtil.loadImage(config ? scaledAssets(config)?.image(file, bytes) ?? bytes : bytes);
     try {
       return this.visionUtil.toGrayscale(color);
     } finally { color.delete(); }
@@ -561,7 +579,7 @@ export class FieldExtractor {
 
   private async loadChoice(config: ElementConfig, choice: TemplateChoice) {
     try {
-      return await this.loadGrayscaleTemplate(choice.file);
+      return await this.loadGrayscaleTemplate(choice.file, config);
     } catch (error) {
       const variant = choice.variant ? ` variant "${choice.variant}"` : '';
       throw new ValueReadConfigurationError(
@@ -580,8 +598,9 @@ export class FieldExtractor {
     if (!config.sectionTemplatePath) {
       return this.scoreTemplates(image, config, choices);
     }
-    const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
+    const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath, config);
     try {
+      this.checkScaledNeedle(section, config);
       if (!fitsInside(section, image)) {
         if (strictSection) return;
         return this.scoreTemplates(image, config, choices);
@@ -628,7 +647,8 @@ export class FieldExtractor {
         // A button or icon must prove its state with the whole image.
         needle = visualStates || config.valueMask ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
-        if (Array.isArray(config.templatePath) || visualStates) {
+        if (scaledAssets(config)) this.checkScaledNeedle(needle, config);
+        else if (Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
@@ -765,6 +785,7 @@ export class FieldExtractor {
   private anchorMatchesAt(image: any, template: any, config: ElementConfig, location: Rect): boolean {
     const needle = this.labelNeedle(template, config);
     try {
+      this.checkScaledNeedle(needle, config);
       if (location.x + needle.cols > image.cols || location.y + needle.rows > image.rows) return false;
       const anchor = this.visionUtil.extractROI(image, { ...location, width: needle.cols, height: needle.rows });
       try { return this.visionUtil.matchTemplate(anchor, needle).confidence >= 0.7; }
@@ -903,12 +924,8 @@ export class FieldExtractor {
       throw new ValueReadConfigurationError(`Element "${config.name}" with customMatcher requires a single templatePath`);
     }
 
-    const templateBuffer = await fs.readFile(config.templatePath);
-    const template = this.visionUtil.toGrayscale(
-      this.visionUtil.loadImage(templateBuffer)
-    );
-
-    const located = await this.locateOnBoth(template, config, blankForm);
+    const template = await this.loadGrayscaleTemplate(config.templatePath, config);
+    const located = await this.locateOnBoth(template, config, blankForm).catch(error => { template.delete(); throw error; });
     const filledROI = this.visionUtil.extractROI(this.filledForm!, located.filledRect);
     const blankROI = this.visionUtil.extractROI(blankForm, located.blankRect);
 

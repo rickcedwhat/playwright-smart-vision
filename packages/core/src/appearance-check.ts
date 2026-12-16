@@ -1,3 +1,4 @@
+import type { ScaledAssets } from './screen-scale.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
@@ -6,7 +7,7 @@ import type { ScreenConfig } from './screen-config.js';
 import { appearanceSummary } from './template-evidence.js';
 
 export const appearanceFrame = Symbol('appearanceFrame');
-export type AppearanceFrame = { result: ElementResult; image: Buffer };
+export type AppearanceFrame = { result: ElementResult; image: Buffer; references?: ScaledAssets | undefined };
 
 export interface AppearanceCheck {
   error?: string;
@@ -62,7 +63,7 @@ export function matchedCrop({ result, image }: AppearanceFrame, decoded?: Return
 }
 
 /** Verify the located crop, never search for a better color match elsewhere. */
-export function checkAppearance({ result, image }: AppearanceFrame, filename: string, decoded?: ReturnType<typeof PNG.sync.read>): AppearanceCheck {
+export function checkAppearance({ result, image, references }: AppearanceFrame, filename: string, decoded?: ReturnType<typeof PNG.sync.read>): AppearanceCheck {
   const { appearance, name } = result;
   const prefix = `Element "${name}" expected appearance "${filename}".`;
   if (!appearance) return { error: prefix + ' No template evidence.' };
@@ -71,7 +72,8 @@ export function checkAppearance({ result, image }: AppearanceFrame, filename: st
     throw new Error(prefix + (choices.length ? ' Use a unique template filename.' : ' No configured template has this filename.'));
   }
   const choice = choices[0]!;
-  const reference = PNG.sync.read(readFileSync(choice.file));
+  const bytes = readFileSync(choice.file);
+  const reference = PNG.sync.read(references?.image(choice.file, bytes) ?? bytes);
   // Attach only the decoded image, never ancillary chunks from the source file.
   const expected = () => PNG.sync.write(reference);
   const matched = appearance.matched;
