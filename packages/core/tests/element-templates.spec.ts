@@ -42,16 +42,21 @@ test('one Lab element finds either wording in a single capture and rejects Save'
   };
   try {
     await saving.toBeVisible();
+    expect(saving.info().appearance?.matched?.file).toBe(info.outputPath('templates/modern.png'));
+    expect(saving.info().appearance?.candidates).toHaveLength(2);
     expect(captures).toBe(1);
     expect(saving.info().location).toEqual({ ...clip, x: 936, y: 592 });
     expect(saving.info().variant).toBeUndefined();
     await page.mouse.click(256 + 60, 152 + 210);
     captures = 0;
     await saving.toBeVisible();
+    expect(saving.info().appearance?.matched?.file).toBe(info.outputPath('templates/classic.png'));
+    expect(saving.info().appearance?.candidates).toHaveLength(2);
     expect(captures).toBe(1);
     expect(saving.info().confidence).toBeGreaterThan(0.99);
     await page.mouse.click(256 + 200, 152 + 450);
     await saving.toBeHidden();
+    expect(saving.info().appearance?.matched).toBeUndefined();
 
     const single = define('classic.png').elementConfigs[0]!;
     const both = config.elementConfigs[0]!;

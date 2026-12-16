@@ -97,7 +97,17 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
       if (!(error instanceof Error && error.message.includes('does not have variant'))) throw error;
       accepted = false;
     }
-    const { variant, confidence, location, variantRejection } = target.info();
+    const { variant, confidence, location, variantRejection, appearance } = target.info();
+    if (name === 'grouped-modern' || name === 'grouped-classic') {
+      expect(appearance?.matched?.file).toBe(template(name === 'grouped-modern' ? 'loading-now' : 'loading').template);
+      expect(appearance?.matched?.confidence).toBe(confidence);
+      expect(appearance?.candidates).toHaveLength(4);
+    }
+    if (name === 'tie' || name === 'grouped-missing') {
+      expect(appearance?.matched).toBeUndefined();
+      expect(appearance?.candidates).toHaveLength(2);
+      await expect(target.toHaveVariant(query, { timeout: 0 })).rejects.toThrow(/No confirmed appearance.*loading.png/);
+    }
     if (variantRejection) {
       await expect(target.not.toHaveVariant(query, { timeout: 0 })).rejects.toThrow(/cannot exclude/);
     }

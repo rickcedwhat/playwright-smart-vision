@@ -1,3 +1,4 @@
+import type { AppearanceCandidate } from './template-evidence.js';
 import { confidenceFloor, decideVariant } from './visual-confidence.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
@@ -57,6 +58,11 @@ function addOrigin(rect: Rect, origin: Rect | undefined): Rect {
 const VALUE_PIXEL_TOLERANCE = 8;
 
 type TemplateChoice = { file: string; variant?: string };
+
+function singleAppearance(choice: TemplateChoice, confidence: number) {
+  const candidate = { ...choice, confidence };
+  return { candidates: [candidate], ...(confidence >= 0.7 && { matched: candidate }) };
+}
 
 function templateChoices(config: ElementConfig): TemplateChoice[] {
   if (config.templatePath !== undefined) {
@@ -249,6 +255,7 @@ export class FieldExtractor {
       return {
         name: config.name, type: config.type, value: '', isEmpty: false, valueState: 'unavailable',
         unavailableReason: 'Template is larger than the live screenshot.',
+        appearance: { candidates: choices.map(c => ({ ...c, skipped: 'does not fit' })) },
         ...(config.variants && decideVariant(new Map())),
         confidence: 0, location: { x: 0, y: 0, width: 0, height: 0 },
       };
@@ -305,7 +312,7 @@ export class FieldExtractor {
         const reason = `Element "${config.name}": live OCR anchor was not located (confidence ${located.filledConfidence.toFixed(3)}).`;
         const unavailable = { value: '', valueState: 'unavailable' as const, unavailableReason: reason,
           isEmpty: false, confidence: located.filledConfidence, location: filledRect, type: config.type };
-        throw new LiveValueUnavailableError(reason, { ...unavailable, name: config.name,
+        throw new LiveValueUnavailableError(reason, { ...unavailable, ...appearance, name: config.name,
           parts: config.parts?.map(part => ({ ...unavailable, name: part.name })) });
       }
       const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
@@ -541,11 +548,14 @@ export class FieldExtractor {
   private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[]) {
     // Keep only the strongest score per state. Two copies of the same
     // appearance must never compete with each other.
+    const candidates: AppearanceCandidate[] = [];
     const scores = new Map<string, number>();
     const pixelMatches = new Set<TemplateChoice>();
     const visualStates = !!config.variants && !this.usesValueAppearance(config);
     let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
     for (const choice of choices) {
+      const candidate: AppearanceCandidate = { ...choice, skipped: 'does not fit' };
+      candidates.push(candidate);
       const template = await this.loadChoice(config, choice);
       let needle = template;
       try {
@@ -562,7 +572,12 @@ export class FieldExtractor {
           }
         }
         const match = this.visionUtil.matchTemplate(image, needle);
-        if (!Number.isFinite(match.confidence)) continue;
+        if (!Number.isFinite(match.confidence)) {
+          candidate.skipped = 'no finite score';
+          continue;
+        }
+        delete candidate.skipped;
+        candidate.confidence = match.confidence;
         if (choice.variant) {
           scores.set(choice.variant, Math.max(match.confidence, scores.get(choice.variant) ?? -Infinity));
           // Normalized correlation can hide the shading change between enabled
@@ -589,21 +604,28 @@ export class FieldExtractor {
     // different winning location.
     const confirmed = pixelMatches.has(best.choice)
       ? new Set([...pixelMatches].map(choice => choice.variant!)) : undefined;
+    if (this.usesValueAppearance(config)) return { ...best, decision: undefined };
     const decision = visualStates ? decideVariant(scores, confirmed) : undefined;
-    return { ...best, decision };
+    const accepted = visualStates ? !!decision?.variant : best.confidence >= 0.7;
+    const appearance = { candidates, ...(accepted && { matched: candidates[choices.indexOf(best.choice)]! }) };
+    return { ...best, decision: { ...decision, appearance } };
   }
 
   /** Label confidence locates the field. Only its value pixels can identify its appearance. */
   private async fieldAppearance(
     image: any, config: ElementConfig, choices: TemplateChoice[], selected: TemplateChoice,
     location: Rect, confidence: number, selectedTemplate?: any,
-  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates'>> {
+  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates' | 'appearance'>> {
     const region = config.ocrRect;
-    if (!selected.variant) return {};
+    if (!selected.variant) return { appearance: singleAppearance(selected, confidence) };
+    const candidates: AppearanceCandidate[] = choices.map(c => ({ ...c }));
+    const unavailable = (variantRejection: string) => ({
+      variantRejection, appearance: { candidates: candidates.map(c => ({ ...c, skipped: variantRejection })) },
+    });
     if (!region || !this.usesValueAppearance(config)) return decideVariant(new Map());
-    if (!(confidence >= 0.7)) return { variantRejection: 'Field anchor is not visible.' };
+    if (!(confidence >= 0.7)) return unavailable('Field anchor is not visible.');
     if (!boundedValueRect(location, region, image.cols, image.rows)) {
-      return { variantRejection: 'Value region is outside the screenshot.' };
+      return unavailable('Value region is outside the screenshot.');
     }
 
     const bounds = offsetRect(location, region, image.cols, image.rows);
@@ -612,19 +634,22 @@ export class FieldExtractor {
     const evidence: string[] = [];
     try {
       const { minVal, maxVal } = getCv().minMaxLoc(actual);
-      if (maxVal - minVal <= VALUE_PIXEL_TOLERANCE) return { variantRejection: 'Value region is blank or lacks contrast.' };
-      for (const choice of choices) {
+      if (maxVal - minVal <= VALUE_PIXEL_TOLERANCE) return unavailable('Value region is blank or lacks contrast.');
+      for (const [index, choice] of choices.entries()) {
+        const candidate = candidates[index]!;
         const template = choice === selected && selectedTemplate
           ? selectedTemplate : await this.loadChoice(config, choice);
         try {
           const origin = { x: 0, y: 0, width: template.cols, height: template.rows };
           if (!boundedValueRect(origin, region, template.cols, template.rows)) {
+            candidate.skipped = 'value region outside template';
             evidence.push(`${choice.variant}: value region outside template`);
             continue;
           }
           // A different variant must support this exact field, even if it also
           // has a stronger match elsewhere on the page.
           if (choice !== selected && !this.anchorMatchesAt(image, template, config, location)) {
+            candidate.skipped = 'different anchor';
             evidence.push(`${choice.variant}: different anchor`);
             continue;
           }
@@ -632,18 +657,21 @@ export class FieldExtractor {
           try {
             // Even a small stroke can distinguish two values. Tolerate minor shading only.
             const { diffPixelCount } = this.visionUtil.compareRegions(expected, actual, VALUE_PIXEL_TOLERANCE, 0);
+            candidate.differingPixels = diffPixelCount;
             if (diffPixelCount === 0) matches.add(choice.variant!);
             else evidence.push(`${choice.variant}: ${diffPixelCount} differing value pixels`);
           } finally { expected.delete(); }
         } finally { if (template !== selectedTemplate) template.delete(); }
       }
     } finally { actual.delete(); }
-    if (matches.size === 1) return { variant: [...matches][0] };
+    if (matches.size === 1) return {
+      variant: [...matches][0], appearance: { candidates, matched: candidates.find(c => c.differingPixels === 0)! },
+    };
     if (matches.size > 1) return {
-      variantCandidates: [...matches],
+      appearance: { candidates }, variantCandidates: [...matches],
       variantRejection: `Ambiguous value appearance: ${[...matches].join(', ')}.`,
     };
-    return { variantRejection: `No matching value appearance (${evidence.join('; ')}).` };
+    return { appearance: { candidates }, variantRejection: `No matching value appearance (${evidence.join('; ')}).` };
   }
 
   private anchorMatchesAt(image: any, template: any, config: ElementConfig, location: Rect): boolean {
@@ -759,7 +787,8 @@ export class FieldExtractor {
       return {
         name: config.name, type: config.type, value: '', isEmpty: true,
         ...(best ? best.decision ?? await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)
-          : config.variants && decideVariant(new Map())),
+          : { ...(config.variants && decideVariant(new Map())),
+            appearance: { candidates: choices.map(c => ({ ...c, skipped: 'does not fit' })) } }),
         confidence: best?.confidence ?? 0,
         location: best?.location ?? { x: 0, y: 0, width: 0, height: 0 },
       };
