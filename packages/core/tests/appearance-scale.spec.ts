@@ -42,25 +42,21 @@ test('Appearance Lab at 125% with original, resized and recaptured appearances',
     const rows = [];
     for (const [method, extra] of Object.entries({ original: null, resized, captured })) {
       const files = (key: keyof typeof original) => extra ? [original[key], extra[key]] : [original[key]];
-      // Keep the two methods independent. Refreshing a LABEL as a value would
-      // compare differently sized regions on the blank and live screens.
-      const base = { name: 'preview', blankScreenPath: frame('original') };
-      const buttons = bindOcrScreen(page, {
-        ...base, elementConfigs: [
+      const preview = bindOcrScreen(page, {
+        name: 'preview', blankScreenPath: frame('original'),
+        elementConfigs: [
+          { name: 'title', type: ElementType.LABEL, templatePath: files('title') },
           { name: 'save', type: ElementType.BUTTON, variants: {
             ready: { template: files('ready') }, loading: { template: files('loading') },
           } },
         ],
       }, extractor, info.outputDir, { overlay: false });
-      const headings = bindOcrScreen(page, {
-        ...base, elementConfigs: [{ name: 'title', type: ElementType.LABEL, templatePath: files('title') }],
-      }, extractor, info.outputDir, { overlay: false });
-      const below = headings.below('title');
+      const below = preview.below('title');
       const bytes = extra ? Object.values(extra).reduce((n, path) => n + statSync(path).size, 0) : 0;
       for (const state of ['scaled', 'ready', 'moved']) {
         if (state === 'ready') await show(frame('original'), 715, 32);
         else await show(frame(state + '-frame'), 840);
-        const save = buttons.element('save');
+        const save = preview.element('save');
         const start = performance.now();
         let accepted = true;
         try {
@@ -84,6 +80,15 @@ test('Appearance Lab at 125% with original, resized and recaptured appearances',
             expect(state).toBe('scaled');
             expect(location).toEqual(expected);
           }
+        }
+
+        if (extra && !moved) {
+          const title = preview.element('title');
+          expect(title.info()).toMatchObject({
+            valueState: 'unavailable', location: { x: 62, y: 62, width: 260, height: 60 },
+          });
+          expect(() => title.value()).toThrow(/shared value region/);
+          await expect(title.toHaveText('', { timeout: 0 })).rejects.toThrow(/shared value region/);
         }
 
         async function lookup(text: string) {

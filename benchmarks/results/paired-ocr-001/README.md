@@ -137,11 +137,21 @@ variants: {
 await preview.element('save').toHaveVariant('loading');
 ```
 
-The independent OCR check used a heading crop aligned to whole pixels at both
-sizes. With either enlarged heading, `below('title')` found *Connected* but
-still missed *Saving*. The title and button were tested in separate bindings.
-Refreshing a label as a value can require matching region sizes on the blank
-and live screens.
+The heading crop aligns to whole pixels at both sizes. With either enlarged
+heading, `below('title')` found *Connected* but still missed *Saving*. The
+heading and button now share one screen definition.
+
+```ts
+await preview.element('save').toHaveVariant('loading');
+await preview.below('title').getByText('Connected');
+```
+
+A plain `LABEL` with alternative templates can anchor a search even when the
+matched heading is larger than the reference. PSV reports its text as
+unavailable because it cannot compare differently sized crops. An empty-text
+OCR assertion fails. Choosing an OCR or clipboard reader alone does not block
+the refresh. Equal-size labels still support changed-text OCR. Fields and labels
+with explicit changed-ink regions still require compatible comparison regions.
 
 This simulates a uniformly stretched bitmap. Both enlarged references derive
 from the same source artwork as the test frame. Browser zoom that redraws
