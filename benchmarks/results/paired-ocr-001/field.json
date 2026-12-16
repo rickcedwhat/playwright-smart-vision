@@ -1,0 +1,10 @@
+{"method":"field","initMs":86,"cold":{"captures":1,"pages":[],"reads":1,"accepted":true,"matches":[{"name":"firstName","confidence":1,"location":{"x":235,"y":119,"width":105,"height":30}}],"read":"Ada","region":{"x":373,"y":119,"width":143,"height":28},"ms":130},"browser":"153.0.8010.12","bytes":{"save":1147,"contact":2238,"firstName":1328,"customer":2643,"ada":682,"apply":3081,"sku":847,"details":2531,"row":1185,"stock":1510,"tape":2769,"toast":8411,"saving":1897,"now":2524,"title":4776,"darkTitle":4683,"green":2118,"star":1233},
+"results":[
+{"id":"crm-value","regionCorrect":true,"readCorrect":true,"assertionCorrect":true,"captures":1,"pages":[],"reads":1,"accepted":true,"matches":[{"name":"firstName","confidence":1,"location":{"x":235,"y":119,"width":105,"height":30}}],"read":"Ada","region":{"x":373,"y":119,"width":143,"height":28},"ms":[95,88,85]},
+{"id":"stock","regionCorrect":true,"readCorrect":true,"assertionCorrect":true,"captures":1,"pages":[],"reads":1,"accepted":true,"matches":[{"name":"tape","confidence":0.9999980330467224,"location":{"x":580,"y":190,"width":180,"height":32}}],"read":"24 units","region":{"x":744,"y":226,"width":102,"height":42},"ms":[95,85,81]},
+{"id":"wrong-stock","regionCorrect":true,"readCorrect":true,"assertionCorrect":true,"captures":1,"pages":[],"reads":1,"accepted":false,"matches":[{"name":"tape","confidence":0.9999999403953552,"location":{"x":580,"y":190,"width":180,"height":32}}],"read":"0 units","region":{"x":744,"y":226,"width":102,"height":42},"ms":[95,81,84]},
+{"id":"unseen-stock","regionCorrect":true,"readCorrect":true,"assertionCorrect":true,"captures":1,"pages":[],"reads":1,"accepted":true,"matches":[{"name":"tape","confidence":0.9999999403953552,"location":{"x":580,"y":190,"width":180,"height":32}}],"read":"0 units","region":{"x":744,"y":226,"width":102,"height":42},"ms":[93,83,82]}
+],
+"controls":[
+
+]}
