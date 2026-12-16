@@ -1,4 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { PNG } from 'pngjs';
+
+function dotColor(bytes: Buffer) {
+  const { data, width } = PNG.sync.read(bytes);
+  const offset = (7 * width + 7) * 4;
+  const [r, g, b] = data.subarray(offset, offset + 3);
+  return { rgb: [r, g, b], gray: Math.round(0.299 * r + 0.587 * g + 0.114 * b) };
+}
 
 // Fixture wiring checks only. Crop the preview to exclude the selected controls.
 test('Appearance Lab isolates alternate labels, states and missing loading feedback', async ({ page }, info) => {
@@ -50,7 +58,7 @@ test('Appearance Lab preserves shared pixels, isolates defects and resets after 
   const shared = await badge();
   await click(200, 125);
   const dark = await preview();
-  const green = await dot();
+  const green = dotColor(await dot());
   expect((await field()).equals(light)).toBe(false);
   expect((await badge()).equals(shared)).toBe(true);
   await page.screenshot({ path: info.outputPath('dark.png') });
@@ -58,15 +66,24 @@ test('Appearance Lab preserves shared pixels, isolates defects and resets after 
   expect((await field()).equals(light)).toBe(true);
   await page.screenshot({ path: info.outputPath('defect.png') });
   await click(200, 410);
-  expect((await dot()).equals(green)).toBe(false);
+  const red = dotColor(await dot());
+  expect(green.rgb).toEqual([0, 139, 105]);
+  expect(red.rgb).toEqual([187, 51, 51]);
+  expect(Math.abs(red.gray - green.gray)).toBeLessThanOrEqual(2);
   await click(60, 410);
   expect((await preview()).equals(dark)).toBe(true);
+  const star = () => crop(790, 112, 58, 54);
+  const checkbox = () => crop(352, 307, 22, 22);
+  const emptyStar = await star();
+  const checked = await checkbox();
   await click(810, 138);
-  const starred = await preview();
-  expect(starred.equals(dark)).toBe(false);
+  const filledStar = await star();
+  expect(filledStar.equals(emptyStar)).toBe(false);
+  expect((await checkbox()).equals(checked)).toBe(true);
   await click(365, 318);
   const changed = await preview();
-  expect(changed.equals(starred)).toBe(false);
+  expect((await star()).equals(filledStar)).toBe(true);
+  expect((await checkbox()).equals(checked)).toBe(false);
   await click(650, 30);
   expect((await crop(456, 160, 572, 444)).equals(changed)).toBe(true);
   await page.mouse.click(256 + 740, 152 + 30);
