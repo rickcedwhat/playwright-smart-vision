@@ -35,6 +35,48 @@ The no-agent run should finish with failed automated checks (empty submission), 
 
 Harbor defaults to API-key authentication, even when a Codex login file exists. The example explicitly sets `CODEX_FORCE_AUTH_JSON=1` to use `~/.codex/auth.json`; use `CODEX_AUTH_JSON_PATH` for a different login file. Omit that flag when deliberately using an API key. Do not commit credentials or include them in the task payload. Harbor's Codex ACP bridge currently rejects auth.json authentication, so the initial task is deliberately unassisted. Questions go to submission/questions.json. A later collaborative scenario must record proxy answers and escalate unknown product decisions to Cedrick, rather than inventing user approval.
 
+### Repeat the full CRM creation trial (#135)
+
+The [recorded comparison](results/crm-135-fresh.json) includes a false positive.
+The fresh test used a single Illinois appearance and passed on Indiana. The
+separate supervised replay checks the live field value instead. Keep agent
+scores and follow-up experiments separate.
+
+Use a fresh destination and job names for each comparison. This variant uses
+the installed plain skills, screenshot-only exploration and a review of
+`suggestElements()` for every screen. It leaves the interaction strategies
+and test code to the agent. Follow the [supervision protocol](#guided-recovery-with-a-supervising-user-proxy)
+during the Codex run. Preparation alone never launches an agent.
+
+```sh
+root=benchmarks/.prepared/crm-creation-001
+node benchmarks/prepare-guidance.mjs "$root" --crm-suggestions
+CODEX_FORCE_AUTH_JSON=1 benchmarks/.venv/bin/harbor run -p "$root/plain" -a codex \
+  -m openai/gpt-6-sol --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name crm-creation-001
+```
+
+Inspect the collected trial before running its generated tests again. Use the
+same frozen submission for each change to the demo app. Pass the individual
+trial directory containing `artifacts/`, one level below the job directory.
+
+```sh
+for change in missing ada john state; do
+  node benchmarks/recording/prepare-transition-trial.mjs "$root/plain" "$root/$change" \
+    benchmarks/jobs/crm-creation-001/plain__* "$change" || exit 1
+  benchmarks/.venv/bin/harbor run -p "$root/$change" -a nop -n 1 -k 1 \
+    -o benchmarks/jobs --job-name "crm-creation-001-$change" || exit 1
+done
+```
+
+For each of the three normal runs, check that the suite passed without skips.
+For each changed app, verify the submission identity and inspect the failing
+assertion in each Playwright report. A timeout or unrelated failure is
+inconclusive. `missing` removes the Saving appearance, `ada` leaves the contact
+method on email after selecting phone, and `john` loads phone instead of email
+for the customer found by VIN. The additional `state` check changes only John’s
+state from IL to IN. Compare the handwritten helpers, test code and
+authored regions as part of [the briefing](#write-a-briefing-not-just-a-data-export).
+
 ## Review and regrade
 
 ```sh
