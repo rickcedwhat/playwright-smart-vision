@@ -229,6 +229,8 @@ await release();
 | `.toBeUnchecked()` | Checkbox is not checked |
 | `.toBeVisible()` | Element template found on screen |
 | `.toBeEmpty()` | Field contains no text |
+| `.toHaveVariant(nameOrList)` | Confirmed state matches one of the requested names |
+| `.toHaveAppearance(name)` | The selected image matches in RGB at the located element |
 | `.toBeEnabled()` | Matched variant declares `enabled: true` |
 | `.toBeDisabled()` | Matched variant declares `enabled: false` |
 
@@ -338,6 +340,12 @@ For fields where text may be truncated:
 
 ## Button Variants
 
+[Try Appearance Lab](docs/appearance-quickstart.md) or
+[choose a check and migrate an existing screen](packages/core/skills/psv-test-writing/references/appearances.md).
+A progress indicator can have two approved labels. Check the state in a
+workflow, then check the precise rendering in a design-specific test.
+
+
 Give each visual state a name. Set `enabled` when that state tells you whether the control can be used.
 
 ```ts
@@ -359,6 +367,8 @@ await save.toBeEnabled()
 await save.click()
 await save.toHaveVariant('loading')
 ```
+
+Use `await form.toHaveTheme('dark')` to check a configured set of appearances together on one screenshot.
 
 Use `toBeDisabled()` when either loading or locked is acceptable. Use
 `toHaveVariant('loading')` when you need to prove that saving started.

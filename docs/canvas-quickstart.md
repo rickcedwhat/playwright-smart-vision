@@ -185,3 +185,9 @@ Open the URL printed by the command. Open `customer-form`, choose **Detect
 boxes**, and assign the **Last Name** box and label to a field named
 `lastName`. Choose **Apply screen changes** to generate the runtime index
 and template, then continue to step 4.
+
+## Next exercise
+
+[Try Appearance Lab](appearance-quickstart.md) in a separate project
+built from a checkout containing that guide. See a passing state check
+and a failing theme check without changing this walkthrough's dependencies.

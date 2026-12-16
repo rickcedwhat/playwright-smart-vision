@@ -70,6 +70,11 @@ verify IDs against the saved geometry before applying.
 A script that only runs Detect and Apply can exit normally after these calls.
 Detect releases its own OCR worker.
 
+In `defineScreen`, group approved images of one state under one `template` array.
+Use separate variants for distinct states. Declare `enabled` only with product evidence.
+Reuse shared images across themes. Apply-managed indexes still take one `filename` per state.
+See [appearance examples](../psv-test-writing/references/appearances.md) before changing the storage model.
+
 Read [the first-pass schema and refinement rules](references/first-pass.md) when assigning boxes, adding read regions/variants, or handling grouped fields.
 
 Capture stable identity separately from changing values. Detect proposes boxes/labels; inspect its annotated image before assigning names. Missing or merged boxes can be corrected through manual Draw / `writeBoxes()`, using geometry measured from the capture. Manually cropped PNGs alone are not a canonical authoring definition. Do not invent box IDs or emit only runtime rectangles as first-pass input.
