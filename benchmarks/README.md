@@ -733,3 +733,76 @@ likely matches on the original inputs via `probeElement`. This checks whether
 the plans work on the source frames. It says nothing about later UI changes.
 This single pair shows no accuracy or speed advantage. Try
 filtering by target instead of feeding an agent both complete reports.
+
+## Focused appearance trials (#278)
+
+Four fresh Codex subagents worked in separate temporary projects with packed
+PSV at `abe39cc` and Playwright 1.63.0. Two authored tests. Two others
+received the corresponding working screens and tests for maintenance.
+These were instruction-isolated local runs, without Harbor's container
+isolation or its coverage contract. The narrower Save task does not repeat
+the full #135 recording or #147 email regression exercise.
+
+### Replay the preserved submissions
+
+Run from the repository root after installing workspace dependencies. Use
+a trusted checkout and review the test code before running it. The helper
+installs **current** core and tools tarballs in a fresh temporary directory.
+Use the same integration commit to build those packages for a historical
+comparison. Install Chromium for Playwright 1.63.0 if necessary. The first
+OCR read may fetch language data.
+
+```sh
+pnpm build
+for app in crm lab; do
+  original=$(node benchmarks/appearances/prepare.mjs "$app" created)
+  updated=$(node benchmarks/appearances/prepare.mjs "$app" maintained)
+  node benchmarks/appearances/replay.mjs "$original" "$app-create"
+  node benchmarks/appearances/replay.mjs "$original" "$app-before"
+  node benchmarks/appearances/replay.mjs "$updated" "$app-maintain"
+done
+```
+
+Each replay command hosts the relevant app versions on loopback and emits
+one JSON record per Playwright invocation. Each version gets three runs,
+with no retries. A successful launcher exit means the evidence was collected.
+Fingerprints guard against changes during one replay and include incidental
+workspace files, so they can differ across installs. Run unreviewed code in
+an isolated environment. The launcher itself provides no sandbox.
+Review each failure against [the saved results](results/appearance-trials-001/results.json).
+A missing save must fail the transient variant assertion. A red indicator
+must fail the hue check. A partial theme must fail on the field even though
+the heading is correct. An unrelated navigation failure proves none of these.
+
+The [saved submissions](results/appearance-trials-001) keep the original
+tests, screen definitions and assets in `created/`. The `changes/` overlay
+stores only changed files. The CRM preparation also drops the retired
+`newCustomer.png`. The test bodies are the agents' submissions.
+
+### Repeat the authoring exercise
+
+Use `node benchmarks/appearances/prepare.mjs crm empty` or substitute
+`lab`. Start `node benchmarks/appearances/serve.mjs baseline 4361` in a
+separate terminal. Give a fresh agent only its temporary project, the
+objective below and access to the running app. Require public APIs,
+screenshots and visual interaction only. Forbid DOM and app source access,
+raw runtime input coordinates, fixed sleeps, manual polling and hand-written
+pixel comparison in tests. Allow manual crops during authoring. Require
+`page.goto('/')`, reusable assets in `screens/` and tests in `tests/`.
+Keep the supplied config intact. Run `pnpm exec playwright test` in the
+consumer. Review submissions before executing them outside isolation.
+
+- **CRM** — Use the Save portion of the recording. Open a new customer,
+  verify Save starts disabled, enter Ada, confirm enabled, click, verify
+  transient Saving and the final disabled state.
+- **Lab** — Verify the green Connected indicator, Classic and Modern loading
+  wordings under one state, and a dark heading and field together.
+
+For maintenance, copy only the successful screens and tests into another
+clean consumer. Run the app server with `crm 4362`, `alternate 4363` or
+`lab 4364` instead of `baseline 4361`. Set `DEMO_URL` in the consumer.
+Ask a different agent to run the old test before changing anything. Explain
+that the CRM entry label was replaced permanently and both
+Saving wordings remain supported. The Lab replaces just the Modern wording.
+Keep business assertions unchanged. The agents knew these product decisions
+in advance. This exercise evaluates how agents apply those decisions.
