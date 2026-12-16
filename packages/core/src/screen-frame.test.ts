@@ -29,6 +29,7 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   const page = {
     evaluate: async () => 1,
     isClosed: () => false,
+    context: () => ({ grantPermissions: async () => {} }),
     mouse: {
       click: async (x: number, y: number) => { clicks.push([x, y]); },
       move: async () => {},
@@ -243,5 +244,33 @@ test('a retained part cannot read a stale value after changing scale', async () 
     preview.setScale(1.25);
     expect(() => city.value()).toThrow(/scale changed/);
     await city.toHaveValue('frame-2', { timeout: 0 });
+  } finally { f.close(); }
+});
+
+test.each(['click', 'clipboard'])('a scale change during the overlay cancels %s even if the handle is refreshed', async operation => {
+  const f = fixture([{ name: 'save' }]);
+  try {
+    const preview = f.bind();
+    const save = preview.element('save');
+    preview.paintOverlay = async () => {
+      preview.paintOverlay = async () => {};
+      preview.setScale(1.25);
+      await save.toBeVisible();
+    };
+    const pending = operation === 'click' ? save.click() : save.toHaveValue('Atlas', { read: 'clipboard', timeout: 0 });
+    await expect(pending).rejects.toThrow(/scale changed before input/);
+    expect(f.clicks).toEqual([]);
+  } finally { f.close(); }
+});
+
+test('opening a menu cannot compare frames at different scales', async () => {
+  const f = fixture([{ name: 'state' }]);
+  try {
+    const preview = f.bind();
+    const rect = { x: 10, y: 10, width: 100, height: 20 };
+    await expect(preview.openMenu(rect, 'Illinois', async () => {
+      preview.setScale(1.25);
+    })).rejects.toThrow(/scale changed/);
+    expect(f.counts().captures).toBe(1);
   } finally { f.close(); }
 });

@@ -682,9 +682,9 @@ export class ScreenElement {
    */
   async click(options?: { timeout?: number; strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').click()`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        await this.clickRect(rect, options?.strategy);
+        await this.clickRect(currentRect(), options?.strategy);
         this.live?.markDirty();
       });
     });
@@ -697,9 +697,9 @@ export class ScreenElement {
    */
   async fill(text: string, options?: { timeout?: number; strategy?: FillStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').fill(${JSON.stringify(text)})`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, rect, text);
+        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, currentRect(), text);
         this.live?.markDirty();
       });
     });
@@ -714,10 +714,10 @@ export class ScreenElement {
   }
 
   private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
-    const rect = await this.actionRect(timeout, true);
+    const currentRect = await this.actionRect(timeout, true);
     try {
       if (this.value() === state) return;
-      await this.withOverlay(() => this.clickRect(rect));
+      await this.withOverlay(() => this.clickRect(currentRect()));
     } finally {
       // Even a no-op may have observed an external change since the last comparison.
       this.live?.markDirty();
@@ -729,7 +729,7 @@ export class ScreenElement {
       if (!this.page) throw new Error('Page not provided. Cannot select option.');
       const page = this.page;
       const strategy = options?.strategy ?? getSelectOptionStrategy(page, this.live?.actionStrategies?.());
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       if (strategy) {
         const match = this.resolvedMatch();
         if (match.ocrSource !== 'live' || match.read === 'clipboard' || !this.result.ocrLocation) {
@@ -738,7 +738,7 @@ export class ScreenElement {
       }
       try {
         const valueRect = this.result.ocrLocation ?? this.result.location;
-        const open = () => this.withOverlay(() => this.clickRect(rect));
+        const open = () => this.withOverlay(() => this.clickRect(currentRect()));
         await (strategy ?? Strategies.SelectOption.keyboard()).select({
           page,
           rect: valueRect,
@@ -762,8 +762,9 @@ export class ScreenElement {
 
   async dblclick(options?: { timeout?: number }): Promise<void> {
     return ocrStep(`element('${this.label}').dblclick()`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
+        const rect = currentRect();
         if (!this.page) throw new Error('Page not provided. Cannot double-click element.');
         const strategy = getDblClickStrategy(this.page, this.live?.actionStrategies?.());
         if (strategy) {
@@ -779,7 +780,8 @@ export class ScreenElement {
 
   async hover(options?: { timeout?: number }): Promise<void> {
     return ocrStep(`element('${this.label}').hover()`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
+      const rect = currentRect();
       if (!this.page) throw new Error('Page not provided. Cannot hover element.');
       const strategy = getHoverStrategy(this.page, this.live?.actionStrategies?.());
       if (strategy) {
@@ -790,20 +792,27 @@ export class ScreenElement {
     });
   }
 
-  private async actionRect(timeout?: number, readValue = false): Promise<Rect> {
+  // Check the scale again at dispatch. An overlay or a delayed menu strategy
+  // can yield after the lookup, even while another action reuses this handle.
+  private async actionRect(timeout?: number, readValue = false): Promise<() => Rect> {
     if (!this.live?.locateForAction) {
       if (this.live && this.isLocated()) await this.live.ensureFresh();
       await this.ensureLocated(timeout);
-      return this.result.ocrLocation ?? this.result.location;
+      return () => this.result.ocrLocation ?? this.result.location;
     }
     const generation = this.live[scaleRevision];
     const { result, deviceScale, locateOnly } = await this.live.locateForAction(
       this.rootName, this.partName, timeout, readValue,
     );
-    if (generation !== this.live[scaleRevision]) throw new Error('Screen scale changed during lookup. Retry the operation.');
+    const rect = cssInputRect(result.ocrLocation ?? result.location, deviceScale);
+    const currentRect = () => {
+      if (generation !== this.live?.[scaleRevision]) throw new Error('Screen scale changed before input. Retry the operation.');
+      return rect;
+    };
+    currentRect();
     const latest = this.live.elementResult(this.rootName, this.partName) ?? this.result;
     this.result = locateOnly ? retainRead(result, latest) : result;
-    return cssInputRect(result.ocrLocation ?? result.location, deviceScale);
+    return currentRect;
   }
 
   private async clickRect(rect: Rect, strategy?: ClickStrategy): Promise<void> {
@@ -849,7 +858,6 @@ export class ScreenElement {
   private async withOverlay<T>(body?: () => Promise<T>): Promise<T | void> {
     try {
       await this.highlight();
-      if (body && this.observedScale !== this.live?.[scaleRevision]) throw new Error('Screen scale changed before input. Retry the operation.');
       if (body) return await body();
     } finally {
       await this.live?.hideOverlay();
@@ -912,9 +920,9 @@ export class ScreenElement {
       throw new Error(`element('${this.label}') clipboard read requires a page`);
     }
     await this.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    const rect = await this.actionRect(timeout);
+    const currentRect = await this.actionRect(timeout);
     await this.highlight();
-    await this.clickRect(rect);
+    await this.clickRect(currentRect());
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('ControlOrMeta+C');
     return this.page.evaluate(() => navigator.clipboard.readText());

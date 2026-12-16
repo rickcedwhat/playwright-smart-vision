@@ -697,12 +697,16 @@ export class ScreenResult {
 
   /** @internal Keep panel detection and option OCR on the same post-open frame. */
   async openMenu(rect: Rect, value: string, open: () => Promise<void>): Promise<TextElement[]> {
+    const generation = this[scaleRevision];
     const before = await this.withLiveShot(async (_, frame) => frame, true);
+    this.requireScale(generation);
     await open();
+    this.requireScale(generation);
     const locator = this.host?.locator;
     const options = { preservePunctuation: true, distinct: true, wholeLine: true };
     let original: Rect | undefined;
     const readMenu = (deadline?: number) => this.withLiveShot(async (_, { image, deviceScale }) => {
+      this.requireScale(generation);
       if (deviceScale !== before.deviceScale) throw new Error('Device scale changed while opening the menu.');
       const panel = openedMenu(before.image, image, rect);
       if (!panel) return [];
@@ -719,6 +723,7 @@ export class ScreenResult {
       return matches.map(match => ({ ...match, deviceScale }));
     }, true);
     const matches = await readMenu();
+    this.requireScale(generation);
     return matches.map(match => this.textElement(match, value, undefined, options, 0, locator ? readMenu : undefined));
   }
 
