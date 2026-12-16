@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
 import { confidenceFloor, decideVariant } from './visual-confidence.js';
 import { enabledFlag, templateFiles } from './template-files.js';
@@ -57,7 +58,7 @@ function addOrigin(rect: Rect, origin: Rect | undefined): Rect {
 // Allow minor grayscale rounding, but never discard a small distinguishing stroke.
 const VALUE_PIXEL_TOLERANCE = 8;
 
-type TemplateChoice = { file: string; variant?: string };
+type TemplateChoice = { file: string; variant?: string; placeholder?: boolean };
 
 function singleAppearance(choice: TemplateChoice, confidence: number) {
   const candidate = { ...choice, confidence };
@@ -65,6 +66,24 @@ function singleAppearance(choice: TemplateChoice, confidence: number) {
 }
 
 function templateChoices(config: ElementConfig): TemplateChoice[] {
+  if (config.valueMask !== undefined) {
+    const mask = config.valueMask;
+    const rect = config.ocrRect;
+    if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isInteger) ||
+        rect.x < 0 || rect.y < 0 || rect.width <= 0 || rect.height <= 0 ||
+        config.type !== ElementType.FIELD || config.ocrSource !== 'live' || config.read === 'clipboard' ||
+        config.customMatcher || config.parts?.length || config.variants || config.animated || config.isCheckbox ||
+        !config.templatePath) {
+      throw new ValueReadConfigurationError(`Element "${config.name}": valueMask requires a template-backed live OCR field with one integer ocrRect and no variants or parts.`);
+    }
+    const files = templateFiles(config.name, config.templatePath);
+    if (mask === true) return files.map(file => ({ file }));
+    const placeholder = mask?.placeholder;
+    if (!placeholder || files.length < 2 || files.filter(file => path.basename(file) === placeholder).length !== 1) {
+      throw new ValueReadConfigurationError(`Element "${config.name}": valueMask.placeholder must name one unique template filename alongside a masked template.`);
+    }
+    return files.map(file => ({ file, placeholder: path.basename(file) === placeholder }));
+  }
   if (config.templatePath !== undefined) {
     if (config.variants && typeof config.templatePath !== 'string') {
       throw new ValueReadConfigurationError(`Element "${config.name}" cannot combine template alternatives and variants.`);
@@ -248,7 +267,7 @@ export class FieldExtractor {
       if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new ValueReadConfigurationError(`Element "${config.name}": ocrSource must be changes or live.`);
     }
 
-    if (config.customMatcher) {
+    if (config.customMatcher && config.valueMask === undefined) {
       return await this.extractWithCustomMatcher(config, blankForm);
     }
 
@@ -256,9 +275,10 @@ export class FieldExtractor {
     // Legacy value reads can align to a label smaller than the field. Never
     // use that whole-frame fallback to dispatch an action.
     const strictSection = !!config.sectionTemplatePath && (options.strictSection || !this.usesValueAppearance(config));
-    const alternatives = strictSection || Array.isArray(config.templatePath) || !!config.variants;
+    const alternatives = !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
     const best = alternatives
       ? await this.bestTemplateMatch(this.filledForm, config, choices, strictSection) : undefined;
+    if (config.valueMask && !best) return unavailableTarget(config, 'No usable field match outside the value region.');
     if (strictSection && !best) {
       return unavailableTarget(config, 'No template fits a confirmed live section.');
     }
@@ -291,7 +311,9 @@ export class FieldExtractor {
     try {
       // The reference can show another appearance at a different position.
       // Blank alignment supplies read geometry only. It never chooses the live target.
-      const blank = alternatives && best ? await this.bestTemplateMatch(blankForm, config, choices, false) : undefined;
+      // Masked fields always read live pixels, so they need no blank alignment.
+      const blank = config.valueMask ? best
+        : alternatives && best ? await this.bestTemplateMatch(blankForm, config, choices, false) : undefined;
       if (alternatives && best && !blank) {
         throw new ValueReadConfigurationError(`Element "${config.name}": no template fits the blank screenshot.`);
       }
@@ -313,7 +335,7 @@ export class FieldExtractor {
         // An overlay needs locations even when a value cannot be read. Reading
         // validation and anchor-confidence gates belong below this branch.
         return { name: config.name, value: '', confidence: located.filledConfidence,
-          location: filledRect, blankLocation: blankRect, isEmpty: true, type: config.type,
+          location: filledRect, blankLocation: config.valueMask ? undefined : blankRect, isEmpty: true, type: config.type,
           ...appearance, ...liveRegions(config, filledRect, located.filledConfidence, this.filledForm) };
       }
       const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
@@ -361,7 +383,10 @@ export class FieldExtractor {
       let traceImage: Buffer | undefined;
       let traceName: string | undefined;
       let ocrRead: ElementResult['ocrRead'];
-      if (isCheckbox) {
+      if (selected.placeholder) {
+        // Only an exact placeholder region qualifies for this branch (see scoreTemplates).
+        isEmpty = true;
+      } else if (isCheckbox) {
         if (config.ocrRect) {
           value = this.visionUtil.checkboxChecked(filledROI) ? 'checked' : 'unchecked';
         } else {
@@ -443,7 +468,7 @@ export class FieldExtractor {
         confidence: located.filledConfidence,
         location: filledRect,
         ocrLocation: readRect,
-        blankLocation: blankRect,
+        blankLocation: config.valueMask ? undefined : blankRect,
         isEmpty,
         type: config.type,
         ...appearance,
@@ -575,11 +600,19 @@ export class FieldExtractor {
       const template = await this.loadChoice(config, choice);
       let needle = template;
       try {
+        if (config.valueMask) {
+          const rect = config.ocrRect!;
+          if (rect.x + rect.width > template.cols || rect.y + rect.height > template.rows ||
+              (rect.width === template.cols && rect.height === template.rows)) {
+            throw new ValueReadConfigurationError(`Element "${config.name}": ocrRect must fit inside "${choice.file}" and leave visible pixels.`);
+          }
+          if (!fitsInside(template, image)) continue;
+        }
         // Reject an oversized appearance even if its label alone would fit.
         if ((config.sectionTemplatePath || choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         // Only value-checked fields can rely on the label alone for location.
         // A button or icon must prove its state with the whole image.
-        needle = visualStates ? template : this.labelNeedle(template, config);
+        needle = visualStates || config.valueMask ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         if (Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
@@ -587,8 +620,14 @@ export class FieldExtractor {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
           }
         }
-        const match = this.visionUtil.matchTemplate(image, needle);
-        if (!Number.isFinite(match.confidence)) {
+        const match = config.valueMask && !choice.placeholder
+          ? this.visionUtil.matchOutsideValue(image, template, config.ocrRect!)
+          : this.visionUtil.matchTemplate(image, needle);
+        if (choice.placeholder && match && !this.samePlaceholder(image, template, config.ocrRect!, match.rect)) {
+          candidate.skipped = 'placeholder pixels differ';
+          continue;
+        }
+        if (!match || !Number.isFinite(match.confidence)) {
           candidate.skipped = 'no finite score';
           continue;
         }
@@ -628,6 +667,17 @@ export class FieldExtractor {
       ...decision, appearance,
       ...(decision?.variant && enabledFlag(config.name, config.variants?.[decision.variant]?.enabled)),
     } };
+  }
+
+  private samePlaceholder(image: any, template: any, region: Rect, location: Rect): boolean {
+    const expected = this.visionUtil.extractROI(template, region);
+    const actual = this.visionUtil.extractROI(image, requestedRect(location, region));
+    try {
+      return !this.visionUtil.compareRegions(expected, actual, VALUE_PIXEL_TOLERANCE, 0).different;
+    } finally {
+      actual.delete();
+      expected.delete();
+    }
   }
 
   /** Label confidence locates the field. Only its value pixels can identify its appearance. */

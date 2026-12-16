@@ -117,6 +117,7 @@ export function defineScreen(config: {
     section?: string;  // Filename in templates/, locates a parent region first
     sectionTemplatePath?: string;
     options?: string[];
+    valueMask?: ElementConfig['valueMask'];
     ocrRect?: { x: number; y: number; width: number; height: number };
     charset?: string;
     swaps?: ElementConfig['swaps'];
@@ -160,6 +161,7 @@ export function defineScreen(config: {
     if (el.options?.length) {
       elementConfig.options = el.options;
     }
+    if (el.valueMask !== undefined) elementConfig.valueMask = el.valueMask;
     if (el.ocrRect) {
       elementConfig.ocrRect = el.ocrRect;
     }

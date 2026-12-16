@@ -109,6 +109,60 @@ export class VisionUtil {
     }
   }
 
+  /** Match detail outside a changing field value. A common rectangular outline
+   * can overwhelm the label in grayscale, even with the value masked out. */
+  matchOutsideValue(source: any, template: any, rect: Rect): MatchResult | undefined {
+    const width = template.cols;
+    const height = template.rows;
+    const mask = new cv.Mat(height, width, cv.CV_8UC1);
+    const scores = new cv.Mat();
+    const image = new cv.Mat();
+    const needle = new cv.Mat();
+    // A mixed derivative keeps letter strokes and corners but cancels long
+    // horizontal/vertical runs. Each sample reads a 2x2 patch to its lower right.
+    const kernel = cv.matFromArray(2, 2, cv.CV_32F, [1, -1, -1, 1]);
+    try {
+      const anchor = new cv.Point(0, 0);
+      cv.filter2D(template, needle, cv.CV_32F, kernel, anchor);
+      // Exclude every patch touching the value or crossing the template edge.
+      const bits = mask.data;
+      bits.fill(0);
+      for (let y = 0; y < height - 1; y++) {
+        const row = y * width;
+        bits.fill(255, row, row + width - 1);
+        if (y + 1 >= rect.y && y < rect.y + rect.height) {
+          bits.fill(0, row + Math.max(0, rect.x - 1), row + rect.x + rect.width);
+        }
+      }
+      if (!cv.norm(needle, cv.NORM_L2, mask)) return undefined;
+      cv.filter2D(source, image, cv.CV_32F, kernel, anchor);
+      cv.matchTemplate(image, needle, scores, cv.TM_CCORR_NORMED, mask);
+      // Uniform windows can produce infinities and NaN. minMaxLoc would
+      // let an invalid score displace a genuine match elsewhere.
+      let best = -1;
+      let confidence = -Infinity;
+      const values = scores.data32F;
+      for (let i = 0; i < values.length; i++) {
+        const score = values[i];
+        // Allow small floating point overshoot for perfect matches.
+        if (score > confidence && score >= -1.001 && score <= 1.001) {
+          best = i;
+          confidence = score;
+        }
+      }
+      if (best < 0) return undefined;
+      const location = { x: best % scores.cols, y: Math.floor(best / scores.cols) };
+      return { location, confidence: Math.min(1, confidence),
+        rect: { ...location, width: template.cols, height: template.rows } };
+    } finally {
+      kernel.delete();
+      needle.delete();
+      image.delete();
+      scores.delete();
+      mask.delete();
+    }
+  }
+
   /**
    * Extract a region of interest (ROI) from an image
    */

@@ -374,6 +374,44 @@ authored live OCR region. Detached or delayed menus may need a custom strategy.
 `visualMenu(region)` still accepts bounds relative to the live value.
 Omitting the strategy keeps the keyboard default.
 
+## Match a field around a changing value
+
+For a floating label, capture the full outlined field twice at the same size.
+Save the empty inline label and a focused field with the label on the border.
+The existing `ocrRect` from the screen definition or Template Manager must fit
+inside both crops and exclude the raised label, border and validation message.
+
+```ts
+// Inside defineScreen({ ... }). The index supplies this field's ocrRect.
+const displayName = {
+  name: 'displayName',
+  type: ElementType.FIELD,
+  template: ['inline.png', 'floating.png'],
+  valueMask: { placeholder: 'inline.png' },
+  ocrSource: 'live' as const,
+};
+```
+
+The placeholder image keeps the inline label for matching. PSV checks its
+value pixels against that reference before treating it as empty. Other
+templates use corners and strokes outside the value region to locate the field.
+The same region is the fill target and the live OCR read area. Use
+`valueMask: true` if every template has a stable label outside the value area
+and no inline placeholder. Include distinctive detail outside the mask. Identical
+outlines alone cannot distinguish neighboring fields.
+
+```ts
+// For a keydown-only canvas set actions.fill to Strategies.Fill.clearAndType().
+const name = form.element('displayName');
+await name.fill('Morgan');
+await name.toHaveValue('Morgan');
+```
+
+This opt-in setting is for a single live OCR field in `defineScreen` or
+`ElementConfig`. It does not apply to parts, clipboard reads, custom matchers
+or variant comparisons. It affects location only. An explicit
+`toHaveAppearance()` still compares the complete RGB crop, including the value.
+
 ## Check field data separately from appearance
 
 Use `await form.element('state').toHaveValue('IL')` for a state code. Check

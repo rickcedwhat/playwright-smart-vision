@@ -127,3 +127,11 @@ export async function checkStock(inventory: ScreenResult) {
   await quantity.toHaveText('24 units');
 }
 ```
+
+For floating labels, save matching full-field crops for the empty and raised
+states. In `defineScreen`, use `valueMask: { placeholder: 'inline.png' }`
+with those two templates, `ocrSource: 'live'` and one shared authored
+`ocrRect` inside the outline. Keep the raised label outside it. Verify
+`toHaveValue('')`, replace the value, then verify `toHaveValue()` on the
+same field. For a canvas that listens only for key presses, use
+`Strategies.Fill.clearAndType()`.
