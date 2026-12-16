@@ -164,3 +164,39 @@ scale search runs in PSV.
 Run `pnpm --dir packages/core exec playwright test appearance-scale.spec.ts`
 from the repository root. The [test](../../../packages/core/tests/appearance-scale.spec.ts)
 writes the crops and `scale.json` under the Playwright test output directory.
+
+## Would a pixel allowance fix the 125% mismatch?
+
+**Keep the strict default.** An allowance of 643 pixels accepts both unchanged
+renders below. It also accepts a missing period in *Saving…* and a 2 × 2 red
+mark on the frozen render. A percentage has the same problem because all
+crops have the same 13,500 pixels.
+
+| Live 125% button | 100% PNG resized by PSV | 125% reference from another position | 125% reference from the same position |
+| --- | ---: | ---: | ---: |
+| Frozen, unchanged | 598 | 0 | 0 |
+| Frozen, 2 × 2 red mark | 602 | 4 | 4 |
+| Frozen, last period removed | 619 | 22 | 22 |
+| Frozen, 8 × 8 red patch | 662 | 64 | 64 |
+| Canvas, unchanged | 643 | 39 | 0 |
+| Canvas, 2 × 2 red mark | 647 | 43 | 4 |
+| Canvas, last period removed | 663 | 61 | 22 |
+| Canvas, 8 × 8 red patch | 707 | 103 | 64 |
+
+The [replay](../../../packages/core/tests/appearance-tolerance.spec.ts) ran
+`toHaveAppearance()` on the [frozen frame](../../paired/frames/scaled-frame.png)
+and a fresh canvas draw of [the same artwork](../../paired/frames/classic.png)
+in Chromium 153.0.8010.12. All 24 checks located the exact 225 × 60 button.
+Each number counts pixels with at least one RGB channel differing by more than
+eight levels. The allowance was simulated afterward.
+
+For each rendering path we captured separate clean 125% references before
+adding defects. When the canvas drew the image first at (0, 0) and then at (32, 32),
+39 pixels exceeded the RGB tolerance. Replaying the already enlarged bitmap preserved every pixel.
+The same-position column measures repeatability in this fixture. Different
+renderers, fonts or machines may produce different counts.
+
+Use `toHaveVariant('loading')` to check progress. If punctuation or color is
+the requirement, use a stable rendering setup and a reference at the intended
+size. Run `pnpm --dir packages/core exec playwright test appearance-tolerance.spec.ts`
+to regenerate the crops and `tolerance.json` under Playwright's output directory.
