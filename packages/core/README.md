@@ -110,6 +110,11 @@ supports generated screens with multiple appearances.
 
 ## Give a state more than one image
 
+[Compare state, appearance and theme checks](skills/psv-test-writing/references/appearances.md)
+in the packaged guide. Find it under `skills/psv-test-writing/references/appearances.md`
+in your installed package. It includes a full Playwright test and migration checklist.
+
+
 Use a named variant when the test cares which state the element is in.
 In a hand-written screen, group alternate loading labels under one name.
 

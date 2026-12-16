@@ -10,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const pkg='@rickcedwhat/playwright-smart-vision';
+const appearanceGuide = 'skills/psv-test-writing/references/appearances.md';
 const names=['psv-authoring','psv-debugging','psv-test-writing'];
 const { values: { tarball, registry, integrity } } = parseArgs({
   options: {
@@ -68,7 +69,7 @@ try {
     );
   }
   const files=new Set(packed.files.map(file=>file.path));
-  for (const file of [...names.map(name => `skills/${name}/SKILL.md`), 'skills/psv-authoring/references/first-pass.md', 'README.md']) {
+  for (const file of [...names.map(name => `skills/${name}/SKILL.md`), 'skills/psv-authoring/references/first-pass.md', appearanceGuide, 'README.md']) {
     assert(files.has(file), `Missing from package: ${file}`);
   }
   fs.mkdirSync(path.join(work,'.git'));
@@ -89,9 +90,14 @@ try {
     assert.equal(skill.match(/^  library_version: "([^"]+)"$/m)?.[1], expectedVersion, `Version stamp for ${name}`);
   }
   fs.writeFileSync(path.join(work,'consumer.spec.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';\nconst test = createFixture();\ntest.use({ screen: { width: 1200, height: 800 }, storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, vision }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=vision.screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); await form.below('header').leftOf('details').getAllByText('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement];\n`);
-  run(path.join(work,'node_modules/.bin/tsc'),['--noEmit','--strict','--exactOptionalPropertyTypes','--skipLibCheck','--target','ES2022','--module','NodeNext','consumer.spec.ts']);
-  const collected = run(path.join(work, 'node_modules/.bin/playwright'), ['test', '--list', 'consumer.spec.ts']);
+  const guide = fs.readFileSync(path.join(installed, appearanceGuide), 'utf8');
+  const example = guide.match(/^```ts\n(\/\/ appearance-lab\.spec\.ts\n[\s\S]*?)^```$/m);
+  assert(example, 'Missing Appearance Lab spec in installed guidance');
+  fs.writeFileSync(path.join(work, 'appearance-lab.spec.ts'), example[1]);
+  run(path.join(work,'node_modules/.bin/tsc'),['--noEmit','--strict','--exactOptionalPropertyTypes','--skipLibCheck','--target','ES2022','--module','NodeNext','consumer.spec.ts', 'appearance-lab.spec.ts']);
+  const collected = run(path.join(work, 'node_modules/.bin/playwright'), ['test', '--list', 'consumer.spec.ts', 'appearance-lab.spec.ts']);
   assert.match(collected, /typed fixtures/);
+  assert.match(collected, /appearance-lab\.spec\.ts/);
   fs.mkdirSync(path.join(work, 'screens'));
   fs.writeFileSync(path.join(work, 'smoke.mjs'), `import assert from 'node:assert/strict';
 import { ScreenResult } from '${pkg}';

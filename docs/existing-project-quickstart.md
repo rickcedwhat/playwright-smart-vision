@@ -166,3 +166,9 @@ page with a prepared screen, and the manager's resolved screens directory.
 The wrong-version control should reject 0.5.0 with an installation hint.
 A nonzero exit means a check failed. The temporary projects are removed
 after the run.
+
+## Next exercise
+
+[Try Appearance Lab](appearance-quickstart.md) in a separate project
+built from a checkout containing that guide. See a passing state check
+and a failing theme check without changing this walkthrough's dependencies.
