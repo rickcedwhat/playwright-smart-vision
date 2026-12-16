@@ -85,3 +85,18 @@ test('rejects non-boolean flags in runtime and stored variants', () => {
     name: 'save', variants: { locked: { filename: 'locked.png', enabled } },
   })).toThrow(/save.locked.enabled.*boolean/);
 });
+
+test('defineScreen can reuse the authored value region for a floating input', () => {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'psv-masked-'));
+  try {
+    const ocrRect = { x: 12, y: 16, width: 90, height: 20 };
+    fs.writeFileSync(path.join(baseDir, 'index.json'), JSON.stringify({
+      elements: [{ name: 'name', ocrRect, ocrSource: 'live' }],
+    }));
+    const { elementConfigs } = defineScreen({ name: 'form', baseDir, elements: [{
+      name: 'name', type: ElementType.FIELD, template: ['idle.png', 'raised.png'],
+      valueMask: { placeholder: 'idle.png' },
+    }] });
+    expect(elementConfigs[0]).toMatchObject({ ocrRect, ocrSource: 'live', valueMask: { placeholder: 'idle.png' } });
+  } finally { fs.rmSync(baseDir, { recursive: true, force: true }); }
+});

@@ -90,3 +90,84 @@ test('two label crops follow one canvas input through focus, validation and disa
     await cleanupOCR();
   }
 });
+
+test('full outlined field retains its identity while the value changes', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.addInitScript(() => { Math.random = () => 0.5; });
+  await page.goto(new URL('../../demo-app/index.html', import.meta.url).href);
+  await page.mouse.click(290, 240);
+  await page.mouse.click(520, 370);
+  const blankScreenPath = info.outputPath('empty.png');
+  await page.screenshot({ path: blankScreenPath });
+  const clip = { x: 174, y: 284, width: 380, height: 72 };
+  const placeholder = info.outputPath('inline.png');
+  const floating = info.outputPath('floating.png');
+  await page.screenshot({ path: placeholder, clip });
+  await page.mouse.click(260, 325);
+  await page.screenshot({ path: floating, clip });
+  await page.keyboard.press('Tab');
+  const field = {
+    name: 'displayName', type: ElementType.FIELD, templatePath: [placeholder, floating],
+    ocrRect: { x: 9, y: 26, width: 362, height: 33 },
+    ocrSource: 'live' as const, valueMask: { placeholder: 'inline.png' },
+  };
+  const extractor = await createOcrExtractor();
+  try {
+    const form = bindOcrScreen(page, {
+      name: 'floating', blankScreenPath, elementConfigs: [field],
+    }, extractor, info.outputDir, { overlay: false, actions: { fill: Strategies.Fill.clearAndType() } });
+    const name = form.element('displayName');
+    await name.toHaveValue('', { timeout: 0 });
+    await name.click({ timeout: 0 });
+    await page.keyboard.press('Enter');
+    await page.screenshot({ path: info.outputPath('empty-error.png'), clip });
+    await name.toHaveColors(['#b42332'], { minPixels: 5, timeout: 0 });
+    await name.toHaveValue('', { timeout: 0 });
+    await name.fill('Morgan', { timeout: 0 });
+    await name.toHaveValue('Morgan', { timeout: 0 });
+    await page.keyboard.press('Tab');
+    await page.screenshot({ path: info.outputPath('morgan.png'), clip });
+    await name.toHaveValue('Morgan', { timeout: 0 });
+    expect(name.info().location).toEqual(clip);
+    expect(name.info().ocrLocation).toEqual({ x: 183, y: 310, width: 362, height: 33 });
+    await name.fill('Taylor', { timeout: 0 });
+    await page.keyboard.press('Tab');
+    await page.screenshot({ path: info.outputPath('taylor.png'), clip });
+    await name.toHaveValue('Taylor', { timeout: 0 });
+    await expect(name.toHaveValue('Morgan', { timeout: 0 })).rejects.toThrow(/Actual: "Taylor"/);
+    await name.fill('', { timeout: 0 });
+    await page.keyboard.press('Tab');
+    await name.toHaveValue('', { timeout: 0 });
+
+    // Relabel the fixture on subsequent canvas paints without changing its layout.
+    await page.evaluate(() => {
+      const ctx = document.querySelector('canvas')!.getContext('2d')!;
+      const draw = ctx.fillText.bind(ctx);
+      ctx.fillText = (text, x, y, maxWidth) =>
+        draw(text === 'Display name' ? 'Department' : text, x, y, maxWidth);
+    });
+    // The initial click sees the original label. The focus repaint changes it.
+    await name.fill('Morgan', { timeout: 0 });
+    const decoy = info.outputPath('lookalike.png');
+    await page.screenshot({ path: decoy });
+    await page.screenshot({ path: info.outputPath('decoy.png'), clip });
+    const found = await extractor.locateOnScreenshot(decoy, field);
+    await expect(name.toHaveValue('', { timeout: 0 })).rejects.toThrow(/not located|unavailable|not visible/);
+    expect(found.confidence).toBeLessThan(0.7);
+    await expect(name.fill('Taylor', { timeout: 0 })).rejects.toThrow(/not visible/);
+    // The same decoy must be rejected in its empty inline layout.
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Tab');
+    await expect(name.toHaveValue('', { timeout: 0 })).rejects.toThrow(/not located|unavailable|not visible|No usable/);
+    await expect(extractor.locateOnScreenshot(decoy, { ...field, ocrRect: { ...field.ocrRect, width: 380 } }))
+      .rejects.toThrow(/must fit inside/);
+    await expect(extractor.locateOnScreenshot(decoy, { ...field, valueMask: { placeholder: 'missing.png' } }))
+      .rejects.toThrow(/unique template filename/);
+    await expect(extractor.locateOnScreenshot(decoy, { ...field, ocrSource: 'changes' }))
+      .rejects.toThrow(/live OCR field/);
+  } finally {
+    extractor.cleanup();
+    await cleanupOCR();
+  }
+});
