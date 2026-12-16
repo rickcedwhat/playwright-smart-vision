@@ -372,6 +372,20 @@ use `toHaveVariant('disabled')` to check the exact name. The flag records
 your interpretation of the pixels. It does not affect checkbox values or
 prevent clicks. Assert availability explicitly before clicking when it matters.
 
+For several acceptable **states**, use a list of exact names. This checks the
+same frame against the whole list, with one retry budget. A negated assertion
+requires a confirmed state outside the list. Missing or ambiguous evidence
+fails either assertion, even with a single name.
+
+```ts
+await save.toHaveVariant(['loading', 'locked'], { timeout: 2000 })
+await save.not.toHaveVariant(['loading', 'locked'])
+```
+
+When two images mean the same state, keep them under one name as in
+`loading` above. Use `save.variant()` for the last state and
+`await save.getVariant()` for a fresh live observation.
+
 ## Demo Application
 
 The repo includes a paired demo: the canvas app (`packages/demo-app`) and the consumer test project (`packages/demo-tests`) that holds TM screens and Playwright tests.

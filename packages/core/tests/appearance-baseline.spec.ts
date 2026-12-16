@@ -161,6 +161,28 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     await expect(conflict.toBeDisabled({ timeout: 0 })).rejects.toThrow(/Ambiguous variants/);
     expect(conflict.info().enabled).toBeUndefined();
 
+    // A list accepts distinct states, but cannot turn a tie into a match.
+    const busy = ['loading', 'locked'] as const;
+    await expect(conflict.toHaveVariant(['loading', 'other'], { timeout: 0 })).rejects.toThrow(/Ambiguous/);
+    await expect(conflict.not.toHaveVariant(busy, { timeout: 0 })).rejects.toThrow(/cannot exclude.*Ambiguous/);
+    const saveControl = control({ ...full, variants });
+    await saveControl.toHaveVariant(busy, { timeout: 0 });
+    expect(saveControl.variant()).toBe('loading');
+    await show(locked);
+    await saveControl.toHaveVariant(busy, { timeout: 0 });
+    expect(saveControl.variant()).toBe('locked');
+    await show(ready);
+    await saveControl.not.toHaveVariant(busy, { timeout: 0 });
+    await expect(saveControl.toHaveVariant(busy, { timeout: 0 })).rejects.toThrow(/loading.*locked.*ready/);
+
+    await show(locked);
+    await saveControl.toBeDisabled({ timeout: 100 });
+    expect(saveControl.variant()).toBe('locked');
+    await show(ready);
+    expect(await saveControl.getVariant({ timeout: 0 })).toBe('ready');
+    await show(modern);
+    expect(await saveControl.getVariant({ timeout: 1000 })).toBe('loading');
+
     const original = await measure('classic', classic, full, 'loading', true);
     const shifted = await measure('moved', moved, full, 'loading', true, 136, 72);
     await measure('scaled', classic, full, 'loading', true, 0, 0, 1.25);

@@ -412,3 +412,57 @@ describe('.not.toContainText', () => {
     await expect(el.not.toContainText('HELLO')).rejects.toThrow(/still contains/);
   });
 });
+
+describe('one assertion for several variants', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('uses one observation per attempt and accepts the second state', async () => {
+    vi.useFakeTimers();
+    const live = makeLiveScreen([{ variant: 'ready' }, { variant: 'locked' }]);
+    const captures = vi.spyOn(live, 'ensureFresh');
+    const save = makeElement({}, live);
+    const names = ['loading', 'locked'];
+    const pending = save.toHaveVariant(names, { timeout: 300 });
+    names.pop();
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(captures).toHaveBeenCalledTimes(2);
+    expect(save.variant()).toBe('locked');
+  });
+
+  it('charges the first observation to one deadline, regardless of the list length', async () => {
+    vi.useFakeTimers();
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const capture = vi.spyOn(live, 'ensureFresh').mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 60));
+    });
+    const start = Date.now();
+    const pending = expect(makeElement({}, live).toHaveVariant(['loading', 'locked', 'disabled'], { timeout: 310 }))
+      .rejects.toThrow(/loading.*locked.*disabled.*ready/);
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(Date.now() - start).toBe(310);
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires a known state outside the entire excluded set', async () => {
+    const names = ['loading', 'locked'] as const;
+    await makeElement({ variant: 'ready' }).not.toHaveVariant(names);
+    await expect(makeElement({ variant: 'locked' }).not.toHaveVariant(names)).rejects.toThrow(/still has variant "locked"/);
+    for (const result of [{}, { variantRejection: 'Ambiguous variants' }, { variantRejection: 'Weak variant match' }]) {
+      await expect(makeElement(result).toHaveVariant(names)).rejects.toThrow(/loading.*locked/);
+      await expect(makeElement(result).not.toHaveVariant(names)).rejects.toThrow(/cannot exclude/);
+    }
+  });
+
+  it('rejects invalid inputs before taking a screenshot', async () => {
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const captures = vi.spyOn(live, 'ensureFresh');
+    const save = makeElement({}, live);
+    for (const value of ['', [], ['ready', ' '], Array<string>(2), [null] as unknown as string[]]) {
+      await expect(save.toHaveVariant(value)).rejects.toThrow(/non-empty/);
+      await expect(save.not.toHaveVariant(value)).rejects.toThrow(/non-empty/);
+    }
+    expect(captures).not.toHaveBeenCalled();
+  });
+});
