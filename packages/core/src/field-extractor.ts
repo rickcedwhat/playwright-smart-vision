@@ -226,7 +226,18 @@ export class FieldExtractor {
     }
 
     const choices = templateChoices(config);
-    const best = choices.length > 1 ? await this.bestTemplateMatch(this.filledForm, config, choices) : undefined;
+    const alternatives = Array.isArray(config.templatePath);
+    const best = choices.length > 1 || alternatives
+      ? await this.bestTemplateMatch(this.filledForm, config, choices) : undefined;
+    // A visual lookup needs only the live winner. In particular, a smaller blank
+    // must never force a section-scoped action to relocate on the whole frame.
+    if (alternatives && best && !config.ocrRect && !config.parts?.length &&
+        !config.isCheckbox && !config.animated && !config.ocrSource &&
+        config.type !== ElementType.CHECKBOX && config.type !== ElementType.FIELD &&
+        config.type !== ElementType.DROPDOWN) {
+      return { name: config.name, type: config.type, value: '', isEmpty: true,
+        location: best.location, confidence: best.confidence };
+    }
     const selected = best?.choice ?? choices[0]!;
     const template = await this.loadChoice(config, selected);
 
@@ -243,7 +254,15 @@ export class FieldExtractor {
     let filledROI: any;
     let blankROI: any;
     try {
-      const located = await this.locateOnBoth(template, config, blankForm);
+      // The reference can show another appearance at a different position.
+      const blank = alternatives && best ? await this.bestTemplateMatch(blankForm, config, choices) : undefined;
+      if (alternatives && best && !blank) {
+        throw new ValueReadConfigurationError(`Element "${config.name}": no template fits the blank screenshot.`);
+      }
+      const located = blank && best
+        ? { blankRect: blank.location, blankConfidence: blank.confidence,
+            filledRect: best.location, filledConfidence: best.confidence, cleanup: undefined }
+        : await this.locateOnBoth(template, config, blankForm);
       releaseLocation = located.cleanup;
       const blankRect = located.blankRect;
       const filledRect = located.filledRect;
@@ -288,6 +307,10 @@ export class FieldExtractor {
       const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
         !config.parts?.length && !isCheckbox && source === 'live' ? { element: config.name } : undefined);
       const blankReadRect = offsetRect(blankRect, config.ocrRect, blankForm.cols, blankForm.rows);
+      if (alternatives && source !== 'live' &&
+          (readRect.width !== blankReadRect.width || readRect.height !== blankReadRect.height)) {
+        throw new ValueReadConfigurationError(`Element "${config.name}": different appearance sizes require a shared value region for comparison.`);
+      }
       filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
       blankROI = source === 'live' && !config.parts?.length ? filledROI.clone() : this.visionUtil.extractROI(blankForm, blankReadRect);
 
@@ -518,10 +541,16 @@ export class FieldExtractor {
       const template = await this.loadChoice(config, choice);
       let needle = template;
       try {
-        // Extraction rejects an oversized variant even if its label alone would fit.
+        // Reject an oversized appearance even if its label alone would fit.
         if ((choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         needle = this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
+        if (Array.isArray(config.templatePath)) {
+          const { minVal, maxVal } = getCv().minMaxLoc(needle);
+          if (minVal === maxVal) {
+            throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
+          }
+        }
         const match = this.visionUtil.matchTemplate(image, needle);
         if (!best || match.confidence > best.confidence) {
           best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
@@ -718,7 +747,7 @@ export class FieldExtractor {
     }
 
     if (typeof config.templatePath !== 'string' || !config.templatePath) {
-      throw new Error(`Element "${config.name}" with customMatcher requires a single templatePath`);
+      throw new ValueReadConfigurationError(`Element "${config.name}" with customMatcher requires a single templatePath`);
     }
 
     const templateBuffer = await fs.readFile(config.templatePath);

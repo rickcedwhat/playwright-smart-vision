@@ -10,6 +10,34 @@ to author a template and run your first visual test in a clean npm project.
 [Add Smart Vision to an existing project](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/existing-project-quickstart.md)
 to use it with your own app and review the first test in Template Manager.
 
+## Accept interchangeable images
+
+A hand-written `defineScreen` element can use a single filename or several
+images that mean the same thing. Put the files in the screen’s `templates/`
+directory.
+
+```ts
+const form = defineScreen({
+  name: 'customer',
+  baseDir,
+  elements: [{
+    name: 'saving',
+    type: ElementType.BUTTON,
+    template: ['saving.png', 'saving-now.png'],
+  }],
+});
+
+await vision.screen(form).element('saving').toBeVisible();
+```
+
+Each attempt scores the images on one screenshot. The strongest match
+supplies the bounds. Equal scores prefer the first image. Each image adds
+matching work within the same retry budget. Plain visual alternatives
+identify a control without reading a value or setting a variant. Use a
+field with a shared value region for OCR. Keep distinct states like Ready
+and Disabled in `variants`. A custom matcher still takes one template.
+Template Manager and stored screen indexes still use one base filename.
+
 ## Debug a failed lookup
 
 When a named action or element visibility wait times out with a final match

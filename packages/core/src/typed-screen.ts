@@ -1,3 +1,4 @@
+import { resolveTemplates } from './template-files.js';
 import path from 'node:path';
 import type { ScreenComparison, ElementConfig } from './types.js';
 import { ScreenResult } from './screen-result.js';
@@ -61,8 +62,11 @@ export function defineTypedScreen<
       type: el.type,
     };
 
-    if ('template' in el && el.template) {
-      elementConfig.templatePath = path.join(config.baseDir, 'templates', el.template as string);
+    if ('template' in el && el.template !== undefined) {
+      if (el.variants) throw new Error(`Element "${el.name}" cannot combine template and variants.`);
+      elementConfig.templatePath = resolveTemplates(config.baseDir, el.name, el.template as string | readonly string[]);
+    } else if (el.templatePath !== undefined) {
+      elementConfig.templatePath = el.templatePath;
     } else if ('variants' in el && el.variants) {
       elementConfig.variants = {};
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {

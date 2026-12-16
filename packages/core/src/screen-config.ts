@@ -1,4 +1,4 @@
-import { templateFiles } from './template-files.js';
+import { resolveTemplates } from './template-files.js';
 import type { ElementConfig, FieldPart, Rect, ScreenComparison, ElementType } from './types.js';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -138,8 +138,7 @@ export function defineScreen(config: {
     
     if (el.template !== undefined) {
       if (el.variants) throw new Error(`Element "${el.name}" cannot combine template and variants.`);
-      const files = templateFiles(el.name, el.template).map(file => path.join(config.baseDir, 'templates', file));
-      elementConfig.templatePath = files.length === 1 ? files[0] : files;
+      elementConfig.templatePath = resolveTemplates(config.baseDir, el.name, el.template);
     } else if (el.variants) {
       elementConfig.variants = {};
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {
