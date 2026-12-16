@@ -73,6 +73,8 @@ export function screenAssetsDir(screenName: string, fallbackDir: string): string
  * Configuration for a single screen/page
  */
 export interface ScreenConfig {
+  /** Each named theme lists only its required element → appearance overrides. */
+  themes?: Record<string, Record<string, string>>;
   /** Screen identifier (e.g., 'login', 'checkout') */
   name: string;
   
@@ -105,6 +107,7 @@ export interface ScreenConfig {
 export function defineScreen(config: {
   name: string;
   baseDir: string;
+  themes?: ScreenConfig['themes'];
   blankScreen?: string;
   elements: Array<{
     name: string;
@@ -184,6 +187,7 @@ export function defineScreen(config: {
     name: config.name,
     blankScreenPath,
     elementConfigs,
+    ...(config.themes && { themes: config.themes }),
   };
   
   if (config.baseDir) {

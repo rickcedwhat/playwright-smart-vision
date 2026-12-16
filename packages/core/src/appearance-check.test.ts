@@ -54,3 +54,14 @@ it('takes a new observation per attempt and stops at the first confirmed crop', 
   await target.toHaveAppearance('mark.png', { timeout: 1500 });
   expect(capture).toHaveBeenCalledTimes(2);
 });
+
+it('uses a unique appearance suffix and lets a full filename disambiguate', () => {
+  const shot = frame(0);
+  const first = path.join(dir, 'loading.modern.png');
+  fs.writeFileSync(first, pixels(0));
+  shot.result.appearance!.matched!.file = first;
+  expect(checkAppearance(shot, 'modern')).toEqual({});
+  shot.result.appearance!.candidates.push({ file: 'ready.modern.png' });
+  expect(() => checkAppearance(shot, 'modern')).toThrow(/unique/);
+  expect(checkAppearance(shot, 'loading.modern.png')).toEqual({});
+});

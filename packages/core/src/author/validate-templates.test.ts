@@ -75,3 +75,9 @@ it('rejects unsupported PNG headers before decoding', async () => {
   fs.writeFileSync(file, bytes);
   expect(await validateScreenTemplates(form)).toMatchObject([{ message: expect.stringContaining('interlacing') }]);
 });
+
+it('rejects stale theme references, empty themes and unknown landmarks', async () => {
+  const form = screen([{ name: 'save', template: 'save.png' }]);
+  form.themes = { empty: {}, dark: { save: 'missing' }, light: { old: 'save' }, valid: { save: 'save' } };
+  expect((await validateScreenTemplates(form)).map(issue => issue.file)).toEqual(['themes.empty', 'themes.dark', 'themes.light']);
+});
