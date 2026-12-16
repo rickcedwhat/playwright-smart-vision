@@ -10,12 +10,262 @@ to author a template and run your first visual test in a clean npm project.
 [Add Smart Vision to an existing project](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/existing-project-quickstart.md)
 to use it with your own app and review the first test in Template Manager.
 
+## Discover templates in a hand-authored screen
+
+When you already have PNGs, `discoverTemplates(baseDir)` returns an array
+you can inspect and pass to `defineScreen`. It reads directory entries only.
+Keep `blank.png` beside `templates/` for the runtime.
+
+```text
+form/
+  blank.png
+  templates/
+    title.png
+    title.compact.png
+    save/
+      ready.png
+      loading.classic.png
+      loading.modern.png
+```
+
+```ts
+import { defineScreen, ElementType } from '@rickcedwhat/playwright-smart-vision'
+import { discoverTemplates } from '@rickcedwhat/playwright-smart-vision/author'
+
+const baseDir = './form'
+const elements = discoverTemplates(baseDir)
+const form = defineScreen({
+  name: 'form', baseDir, ready: 'title',
+  elements: elements.map(el => el.name === 'save' ? { ...el, type: ElementType.BUTTON } : el),
+})
+```
+
+Here `title` accepts two images. The folder creates one `save` element
+with two states, `ready` and `loading`. The suffix after a dot names an
+appearance of the same element or state. A single file stays a string.
+The unsuffixed file comes first, then named images in filename order.
+Elements sort by name. Set `ready` explicitly when the first element
+isn't a reliable indication that the screen has loaded.
+
+- Names keep their spelling. Start each part with an ASCII letter and use
+  letters, digits, hyphens or underscores. Avoid Windows device names and
+  inherited object keys such as `constructor`.
+- Use one folder level. Mixing `save.png` with `save/`, conflicting case,
+  symlinks and empty groups cause errors. Hidden entries and non-PNG files
+  are ignored. Discovery does not decode images, infer control types,
+  assign enabled flags or write configuration.
+- Keep hand-authored sources separate from Apply output. Screens with
+  `index.json` or `first-pass.json` are refused. Use `inspectLibrary` to
+  review those screens. Discovery ignores `manager.json`, though
+  `defineScreen` can still load its optional field settings.
+
+### Validate a local screen definition
+
+Run this from a test or script where you already import your screen.
+
+```ts
+import { validateScreenTemplates } from '@rickcedwhat/playwright-smart-vision/author'
+
+const issues = await validateScreenTemplates(form, { visual: true })
+for (const issue of issues) console.warn(issue.severity, issue.file, issue.message)
+if (issues.some(issue => issue.severity === 'error')) throw new Error('Check form templates')
+```
+
+The helper checks the reference screenshot, declared paths under `templates/`,
+duplicate images within an element, and element names used for readiness.
+Unused PNGs and images shared across elements produce warnings. Omit
+`visual` to skip matching against the reference. A state absent from that
+screenshot is valid. Use a running app to verify that each state matches.
+The validator accepts local non-interlaced PNGs up to 64 MiB and 32 million
+pixels each. It leaves the screen and files unchanged.
+
+## Accept interchangeable images
+
+A hand-written `defineScreen` element can use a single filename or several
+images that mean the same thing. Put the files in the screen’s `templates/`
+directory.
+
+```ts
+const form = defineScreen({
+  name: 'customer',
+  baseDir,
+  elements: [{
+    name: 'saving',
+    type: ElementType.BUTTON,
+    template: ['saving.png', 'saving-now.png'],
+  }],
+});
+
+await vision.screen(form).element('saving').toBeVisible();
+```
+
+Each attempt scores the images on one screenshot. The strongest match
+supplies the bounds. Equal scores prefer the first image. Each image adds
+matching work within the same retry budget. Plain visual alternatives
+identify a control without reading a value or setting a variant. Use a
+field with a shared value region for OCR. Keep distinct states like Ready
+and Disabled in `variants`. A custom matcher still takes one template.
+Apply-managed indexes still use one base filename. Template Manager also
+supports generated screens with multiple appearances.
+
+## Give a state more than one image
+
+[Compare state, appearance and theme checks](skills/psv-test-writing/references/appearances.md)
+in the packaged guide. Find it under `skills/psv-test-writing/references/appearances.md`
+in your installed package. It includes a full Playwright test and migration checklist.
+
+
+Use a named variant when the test cares which state the element is in.
+In a hand-written screen, group alternate loading labels under one name.
+
+```ts
+const form = defineScreen({
+  name: 'customer', baseDir,
+  elements: [{
+    name: 'save', type: ElementType.BUTTON,
+    variants: {
+      ready: { template: 'save.png', enabled: true },
+      loading: { template: ['loading.classic.png', 'loading.modern.png'], enabled: false },
+      disabled: { template: 'save-disabled.png', enabled: false },
+    },
+  }],
+});
+
+await vision.screen(form).element('save').toHaveVariant('loading');
+```
+
+Use `toBeDisabled()` when either loading or disabled is acceptable.
+The matched variant supplies `info().enabled`. The flag describes expected
+availability independently of checkbox values and does not block clicks.
+
+**Migration** — A name like `disabled` no longer supplies a flag. Declare
+`enabled: false` or `enabled: true` beside `template` (or `filename` in
+a stored screen). Without a declared flag on a confirmed state, both
+availability assertions and their negations fail. For an exact name use
+`toHaveVariant('disabled')`.
+
+### Accept several distinct states
+
+Use a list when **different states** satisfy the same checkpoint. Both
+assertions below use one screenshot per attempt and one timeout per call.
+
+```ts
+const save = vision.screen(form).element('save')
+await save.toHaveVariant(['loading', 'disabled'], { timeout: 2000 })
+await save.not.toHaveVariant(['loading', 'disabled']) // requires a known state outside this list
+```
+
+Keep one name with multiple images for wording changes like Saving and
+Saving now. A list of names cannot resolve ambiguous evidence. Both forms
+require a confirmed state, including a negated assertion on a single name.
+Use `toBeHidden()` for absence. Lists must contain at least one nonblank
+name. Matching uses exact names. A zero timeout takes one observation.
+An in-flight capture can finish after the deadline.
+
+`variant()` returns the last observation. On a live element, `getVariant()`
+takes a new observation. After an assertion, inspect `info().appearance`
+for the matched file and competing candidates without another screenshot.
+
+The strongest image represents each state on each attempt. For visual
+states the best score must reach 0.80. A different state scoring at least
+0.80 and within 0.05 of the winner makes the result ambiguous unless only
+the winning state matches the crop pixel by pixel (up to eight levels of
+grayscale variation). This distinguishes similar enabled and disabled buttons.
+Visibility
+still uses 0.70. Weak or ambiguous evidence cannot satisfy either a positive
+or a negated variant assertion. Check `info().variantRejection` for details.
+
+This stricter rule also applies to existing single-image states. Add an
+approved image for a legitimate alternate rendering. Match scores use
+grayscale, so a hue change alone can go undetected. Apply-managed indexes
+still use one filename per state.
+
+### Check a particular image and its color
+
+Use a variant when either wording is acceptable. Use a specific appearance
+when the test needs to verify the exact label, icon or color.
+
+```ts
+const save = vision.screen(form).element('save')
+await save.toHaveVariant('loading') // either approved wording
+await save.toHaveAppearance('modern', { timeout: 2000 }) // only “Saving now”
+```
+
+Use the last name before the extension. For example, `loading.modern.png`
+is `modern` and `green.png` is `green`. Names are case-sensitive. If two
+variants use `modern`, pass a unique filename such as `loading.modern.png`.
+A filename shared across folders is ambiguous. Each
+attempt locates the element in grayscale, then checks the requested image
+against the full crop at that location on the same screenshot. The state
+must be confirmed for a variant. Every RGB channel must be within eight
+levels at every pixel. Alpha is ignored. Use a stable crop because dynamic
+text, scale changes and font rendering can affect this strict comparison.
+
+On failure, Playwright attaches the expected PNG and, when the location
+is confirmed, the actual crop. These can contain application data. A zero
+timeout takes one observation. This positive assertion requires a live
+template-backed element. It does not read a field value or support parts
+or custom matchers.
+
+### Verify a theme on one screenshot
+
+```ts
+const settings = defineScreen({
+  name: 'settings', baseDir,
+  elements: [
+    { name: 'heading', template: ['heading.light.png', 'heading.dark.png'] },
+    { name: 'project', template: ['project.light.png', 'project.dark.png'] },
+    { name: 'brand', template: 'brand.png' },
+  ],
+  themes: {
+    dark: { heading: 'dark', project: 'dark' },
+    light: { heading: 'light', project: 'light' },
+  },
+})
+
+await vision.screen(settings).toHaveTheme('dark')
+```
+
+Each key inside a theme names a required element. Its value selects an
+appearance already configured for that element. The logo stays shared.
+Ordinary lookups still accept either theme. The assertion neither switches
+the app theme nor infers it. Include at least one distinctive landmark and
+list every region whose regression matters. A dark heading alone cannot
+prove the field also changed. Omitted regions are unchecked.
+
+Every attempt uses one screenshot and checks landmarks in order until the
+first failure. All retries share one timeout. Empty, missing and ambiguous
+definitions fail. Run `validateScreenTemplates(settings)` after renames.
+
+### Which check should I use?
+
+| Question | Check | How it decides |
+| --- | --- | --- |
+| Is this control present? | `toBeVisible()` / `toBeHidden()` | Template confidence. A visible button can have an unknown state. |
+| Which state is it in? | `toHaveVariant('loading')` | Confirmed state across approved images. A field can require matching value pixels. |
+| Is this control available? | `toBeEnabled()` / `toBeDisabled()` | The matched variant's declared flag. |
+| Is this exact rendering correct? | `toHaveAppearance('modern')` | Located crop and RGB comparison. |
+| Did the required regions change together? | `toHaveTheme('dark')` | All listed appearances on one frame. |
+| What does it say? | `toHaveText()`, `toContainText()`, `toHaveValue()` | Read content, typically OCR or a configured clipboard read. |
+| Is a value present? | `toBeEmpty()` / `toBeFilled()` | Extracted field state. |
+| Is the box selected? | `toBeChecked()` / `toBeUnchecked()` | Checkbox extraction, independent of availability. |
+
+**Where OCR can run indirectly.** A successful visible wait, `getVariant()`
+or a screen refresh can extract other fields on that screen. Retrying
+state, availability, checkbox and confidence assertions can also trigger
+this work. The decision itself can still use image evidence. A visual menu
+strategy can read options with OCR, as can text locators and table readers.
+The built-in appearance and theme checks target only their configured
+templates and skip field reads. `value()`, `variant()` and `info()` inspect
+the last observation without starting a new read.
+
 ## Debug a failed lookup
 
 When a named action or element visibility wait times out with a final match
 observation, open **render feedback** in the Playwright trace. Compare the
 saved images with the best candidate from that frame and its position on the
-screen. **Remove feedback** restores the app. For interactive inspection use
+screen. A temporary Playwright page keeps saved images outside the app
+document. **Remove feedback** closes that page and returns to the app. For interactive inspection use
 `await configure({ keepFeedbackOpen: true })` with `--headed` and click Resume
 in Playwright Inspector to continue. The default is off.
 
@@ -100,8 +350,8 @@ the live read region with `validateRead()` if OCR struggles. Test the assertion
 against a plausible wrong value such as IN and a blank field.
 
 For fields and dropdowns with an authored OCR rectangle, the label locates
-the control. A named variant must also match the value pixels in exactly one
-saved appearance at that location. The rectangle must fit inside the saved
+the control. A named variant must also match the value pixels of exactly one
+logical state at that location. Several images may confirm that same state. The rectangle must fit inside the saved
 template. Comparison uses grayscale and allows up to eight levels of shading
 difference per pixel. Font or alignment changes can therefore reject a match.
 When evidence is missing or ambiguous, `getVariant()` returns `undefined`

@@ -124,3 +124,22 @@ folder back to the library to recover it. If it has a first-pass definition,
 Reload and Apply to regenerate its templates and catalog entry. If it has
 only an `index.json`, restart Template Manager to regenerate the catalog. Move and archive are
 available in the local manager over loopback.
+
+## Review files before sharing
+
+A rename or removal publishes the new references while both filenames
+still work. If an interruption leaves an extra PNG, reopen **Manage
+appearances** and check which filename is marked as new. Verify that
+`templates.generated.mts` points to the image you want to keep. Move the
+unreferenced copy outside `templates/` and reopen the dialog before
+making another edit. If the old name is still referenced, retry the edit.
+
+Removing an appearance from a generated screen leaves a hidden recovery
+file beside the original, named `.removed-<id>-<filename>`. Consider
+ignoring `**/.removed-*` and your library's `.trash/` in version control.
+Check archives separately. Once you have verified the new definition and
+no longer need recovery, delete the specific backup you reviewed.
+
+Treat lookup reports like application screenshots. Their HTML can include
+every alternative PNG with the original file metadata, along with the live
+screen and diagnostic paths. Review those files before sharing a trace.

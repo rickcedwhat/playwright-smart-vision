@@ -430,13 +430,16 @@
       },
       "variants": {
         "enabled": {
-          "filename": "save/enabled.png"
+          "filename": "save/enabled.png",
+          "enabled": true
         },
         "loading": {
-          "filename": "save/loading.png"
+          "filename": "save/loading.png",
+          "enabled": false
         },
         "disabled": {
-          "filename": "save/disabled.png"
+          "filename": "save/disabled.png",
+          "enabled": false
         }
       }
     },

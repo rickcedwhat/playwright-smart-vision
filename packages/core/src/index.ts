@@ -31,6 +31,7 @@ export { TextElement, findAllMatches } from './text-element.js';
 export type { TextQuery, TextElementOptions, TextLookupOptions, TextMatch, WordBox } from './text-element.js';
 
 export { ElementType } from './field-extractor.js';
+export type { AppearanceCandidate, AppearanceEvidence } from './template-evidence.js';
 export type { ElementConfig, ElementResult, ScreenComparison } from './field-extractor.js';
 
 export type {

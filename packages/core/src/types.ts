@@ -30,8 +30,10 @@ export enum ElementType {
  * Variant configuration for elements with multiple states
  */
 export interface ElementVariant {
-  /** Path to template for this variant */
-  template: string;
+  /** Whether this state permits interaction. Omit when unknown. */
+  enabled?: boolean;
+  /** One or more interchangeable images of this state */
+  template: string | readonly string[];
   
   /** Optional: Additional metadata for this variant */
   metadata?: Record<string, any>;
@@ -107,8 +109,8 @@ export interface ElementConfig {
   /** Unique identifier for this element */
   name: string;
   
-  /** Path to the template image for this element (if no variants) */
-  templatePath?: string | undefined;
+  /** One template path or interchangeable appearances of a single element */
+  templatePath?: string | readonly string[] | undefined;
 
   /** Baseline for an element authored from an alternate screen capture. */
   alternateCapturePath?: string | undefined;
@@ -182,6 +184,8 @@ export interface FieldPart extends Rect {
  * Result from extracting a single element
  */
 export interface ElementResult {
+  /** Evidence from the last template lookup. Label confidence alone cannot confirm a value. */
+  appearance?: import('./template-evidence.js').AppearanceEvidence;
   /** Element name/identifier */
   name: string;
   
@@ -210,9 +214,11 @@ export interface ElementResult {
   /** Type of element */
   type?: ElementType | undefined;
   
+  /** Declared by the matched variant. Independent of the checkbox value. */
+  enabled?: boolean;
   /** Which variant matched (if element has variants) */
   variant?: string | undefined;
-  /** Why a located field could not establish a unique saved appearance. */
+  /** Why matching could not establish a unique saved state. */
   variantRejection?: string | undefined;
   /** Indistinguishable appearances when no unique variant can be established. */
   variantCandidates?: string[];

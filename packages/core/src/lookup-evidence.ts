@@ -1,3 +1,5 @@
+import { appearanceSummary } from './template-evidence.js';
+import { templateFiles } from './template-files.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -84,10 +86,16 @@ ${alternatives}</main><div class="context"><div><h2>Final screenshot${marker ? '
 
 // Keep filesystem paths and the repair prompt out of the application document.
 async function render(page: Page, html: string, inspect: boolean) {
+  // Keep saved PNGs outside the application document. A sandboxed iframe
+  // alone cannot hide its srcdoc from a script running in the parent.
+  let feedback: Page | undefined;
   const id = 'vision-' + randomUUID();
   try {
     const png = await ocrStep('render feedback', async () => {
-      await page.evaluate(({ id, html }) => {
+      feedback = await page.context().newPage();
+      const viewport = page.viewportSize();
+      if (viewport) await feedback.setViewportSize(viewport);
+      await feedback.evaluate(({ id, html }) => {
         const frame = document.createElement('iframe');
         frame.id = id;
         frame.title = 'Visual lookup feedback';
@@ -96,17 +104,19 @@ async function render(page: Page, html: string, inspect: boolean) {
         frame.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647';
         document.documentElement.appendChild(frame);
       }, { id, html });
-      const frame = page.frameLocator('#' + id);
+      const frame = feedback.frameLocator('#' + id);
       await frame.locator('aside img').waitFor({ timeout: 800 });
       await frame.locator('img').evaluateAll(images =>
         Promise.all(images.map(img => (img as HTMLImageElement).decode().catch(() => {}))));
-      return page.screenshot({ timeout: 1000 });
+      return feedback.screenshot({ timeout: 1000 });
     });
-    if (inspect) await ocrStep('inspect feedback — Resume to return to app', () => page.pause());
+    if (inspect) await ocrStep('inspect feedback — Resume to return to app', () => feedback!.pause());
     return png;
   } finally {
-    if (!page.isClosed()) await ocrStep('remove feedback', async () => {
-      await page.evaluate(id => document.getElementById(id)?.remove(), id);
+    await ocrStep('remove feedback', async () => {
+      await feedback?.close();
+      if (page.isClosed()) return;
+      await page.bringToFront();
       // Include the restored application in the trace filmstrip.
       await page.screenshot({ timeout: 700 });
     });
@@ -126,8 +136,13 @@ export async function lookupFeedback(
     const crop = cropCandidate(source, candidate);
     const title = [screen, config.name, part].filter(Boolean).join('.');
     const templates = [
-      ...(config.templatePath ? [{ label: 'Default', file: config.templatePath }] : []),
-      ...Object.entries(config.variants ?? {}).map(([label, variant]) => ({ label, file: variant.template })),
+      ...(config.templatePath ? templateFiles(config.name, config.templatePath).map((file, i, files) => ({
+        label: files.length === 1 ? 'Default' : `Appearance ${i + 1}`, file,
+      })) : []),
+      ...Object.entries(config.variants ?? {}).flatMap(([label, variant]) =>
+        templateFiles(config.name, variant.template).map((file, i, files) => ({
+          label: files.length === 1 ? label : `${label} (${i + 1})`, file,
+        }))),
       ...(config.sectionTemplatePath ? [{ label: 'Section', file: config.sectionTemplatePath }] : []),
     ];
     const expected = visible ? 'visible' : 'hidden';
@@ -174,8 +189,9 @@ export async function lookupFeedback(
       schemaVersion: 1, screen, element: config.name, part, expected, threshold, templates,
       test: { file: info.file, title: info.title }, screenshot, libraryRoot: root,
       index: root && path.join(root, screen, 'index.json'), ocrRect: config.ocrRect,
-      candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant },
-      repairPrompt, suggestions, appearance, recommendations,
+      candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant, enabled: candidate?.enabled,
+        variantRejection: candidate?.variantRejection, variantCandidates: candidate?.variantCandidates },
+      templateEvidence: candidate?.appearance, repairPrompt, suggestions, appearance, recommendations,
     }, null, 2);
     await writeFile(details, json);
     const attach = (name: string, body: Buffer | string, contentType: string) =>
@@ -188,7 +204,7 @@ export async function lookupFeedback(
       : '';
     const partial = suggestions?.complete === false || (appearance && 'library' in appearance && !appearance.library.complete);
     const check = partial ? ' · Partial library check' : '';
-    const html = report(title, status + check + (summary && !review ? ' · ' + summary : ''), targets.join(''),
+    const html = report(title, [status, candidate?.variantRejection, appearanceSummary(candidate)].filter(Boolean).join(' · ') + check + (summary && !review ? ' · ' + summary : ''), targets.join(''),
       image, outline(source, crop?.bounds), outline(source, region?.bounds, true),
       review, await nextSteps(recommendations), allowSave, crop?.png);
     await attach('visual lookup.html', html, 'text/html');

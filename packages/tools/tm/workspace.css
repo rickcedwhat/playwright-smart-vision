@@ -60,3 +60,12 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 #suggestStatus { color:#d9bf83; min-height:1.4em }
 @media(max-width:760px){.suggest-row{grid-template-columns:20px 1fr 1fr}.suggest-row div{grid-column:2/-1}.suggest-row label:first-of-type{grid-column:2/-1}.suggest-row label:nth-of-type(2){grid-column:2}}
 #extraBox { margin-top:12px; font-size:12px; padding:6px; color:#dce5ea; background:#242d35; border:1px solid #41515e; border-radius:4px }
+
+#appearancesDialog { width:min(760px,94vw); max-height:85vh; overflow:auto; }
+#appearanceStatus, #appearanceGroups { overflow-wrap:anywhere; }
+#appearanceStatus { color:var(--accent); }
+#appearanceGroups h3 { margin:20px 0 6px; }
+.appearance-row { display:grid; grid-template-columns:minmax(90px, 26%) 1fr auto auto; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--stroke); }
+.appearance-row img { max-width:100%; max-height:68px; }
+.appearance-row code { font-size:12px; }
+@media(max-width:570px){.appearance-row{grid-template-columns:1fr 1fr}}

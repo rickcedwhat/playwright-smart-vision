@@ -1,3 +1,6 @@
+import { PNG } from 'pngjs';
+import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
+import { templateFiles } from './template-files.js';
 import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
@@ -8,11 +11,11 @@ import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
-import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
+import { ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { openedMenu } from './menu-region.js';
 import { AmbiguousTextError, findAllMatches, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
-import { ocrStep, expectTimeout } from './ocr-step.js';
+import { attachOcrImage, ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
 import { unhoverBeforeCapture } from './unhover.js';
 import { resolveCharsetSwaps, getOCRUtil, getOcrStrategy, type FieldRead } from './utils/ocr.js';
@@ -24,10 +27,10 @@ import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
   loadForms(blankFormPath: string, filledFormPath: string): Promise<void>;
-  locateOnScreenshot(screenshotPath: string, config: ElementConfig): Promise<ElementResult>;
+  locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
-    options?: { locateOnly?: boolean },
+    options?: { locateOnly?: boolean; strictSection?: boolean },
   ): Promise<ScreenComparison>;
   extractFields?(
     configs: readonly ElementConfig[] | ElementConfig[],
@@ -79,7 +82,7 @@ async function extractComparison(
   host: ScreenHost,
   shot: string,
   configs: readonly ElementConfig[] | ElementConfig[],
-  options?: { locateOnly?: boolean },
+  options?: { locateOnly?: boolean; strictSection?: boolean },
 ): Promise<ScreenComparison> {
   const { extractor } = host;
   if (extractor.extractElements) {
@@ -104,10 +107,19 @@ async function extractComparison(
   };
 }
 
+// A default field reader is not a request to read the artwork on every
+// button and icon. An explicit element read or value geometry still opts in.
+function elementRead(config: ElementConfig, initRead?: FieldRead, globalRead?: FieldRead) {
+  if ((config.type === 'button' || config.type === 'icon') && !config.read &&
+      !config.charset && !config.ocrRect && !config.parts?.length && !config.ocrSource &&
+      !config.isCheckbox && !config.animated) return undefined;
+  return initRead ?? config.read ?? globalRead;
+}
+
 function extractionConfigs(host: ScreenHost): ElementConfig[] {
   const globalRead = getOcrStrategy()?.read;
   return host.screen.elementConfigs.map(config => ({ ...config,
-    read: host.initRead ?? config.read ?? globalRead,
+    read: elementRead(config, host.initRead, globalRead),
     ...(config.parts && { parts: config.parts.map(part => ({ ...part,
       read: part.read ?? host.initRead ?? config.read ?? globalRead })) }),
   }));
@@ -221,7 +233,7 @@ export class ScreenResult {
     const strategy = getOcrStrategy();
     const swaps = part?.swaps ?? resolveCharsetSwaps(part?.charset) ?? config.swaps ?? resolveCharsetSwaps(config.charset) ?? strategy?.swaps;
     const overflow = part?.overflow ?? config.overflow ?? strategy?.overflow;
-    const read = part?.read ?? this.host?.initRead ?? config.read ?? strategy?.read;
+    const read = part?.read ?? elementRead(config, this.host?.initRead, strategy?.read);
     if (swaps) match.swaps = swaps;
     if (overflow) match.overflow = overflow;
     if (read) match.read = read;
@@ -363,7 +375,7 @@ export class ScreenResult {
         const observation = await this.withLiveShot(async (shot, frame) => {
           const comparison = await withExtractorFrame(host.extractor, async () => {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-            return extractComparison(host, shot, [config], { locateOnly });
+            return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
           });
           const root = comparison.elements.find(item => item.name === name);
           const result = part ? root?.parts?.find(item => item.name === part) : root;
@@ -412,7 +424,7 @@ export class ScreenResult {
     let last = 0;
     let miss: LookupMiss | undefined;
 
-    while (Date.now() < deadline) {
+    do {
       miss = undefined;
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
@@ -431,8 +443,9 @@ export class ScreenResult {
         if (error instanceof ValueReadConfigurationError) throw error;
         // Navigation, partial screenshots and recoverable anchor misses retry.
       }
+      if (timeout <= 0) break;
       await new Promise((resolve) => setTimeout(resolve, 150));
-    }
+    } while (Date.now() < deadline);
 
     const feedback = await lookupFeedback(this.page, this.host.screen.name, config, miss, VISIBLE_CONFIDENCE, visible);
     throw new Error(
@@ -496,6 +509,51 @@ export class ScreenResult {
     return captureScale ? capture() : { image: fs.readFileSync(shot) };
   }
 
+  /** All configured theme landmarks must match on one fresh screenshot. */
+  async toHaveTheme(theme: string, options?: { timeout?: number }): Promise<void> {
+    const host = this.host;
+    if (!host || !this.page) throw new Error('toHaveTheme requires a live screen.');
+    const targets = themeTargets(host.screen, theme);
+    await ocrStep(`screen('${host.screen.name}').toHaveTheme(${JSON.stringify(theme)})`, async () => {
+      let failure: AppearanceCheck | undefined;
+      let label = '';
+      try {
+        await retryAttempts(this, async () => {
+          failure = undefined;
+          return this.withLiveShot(async (shot, frame) => {
+            const decoded = PNG.sync.read(frame.image);
+            for (const { config, appearance } of targets) {
+              const result = await withExtractorFrame(host.extractor, () =>
+                host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
+              const check = checkAppearance({ result, image: frame.image }, appearance, decoded);
+              if (check.error) {
+                failure = check;
+                label = `${theme} / ${config.name}`;
+                return `Theme "${theme}" failed. ${check.error}`;
+              }
+            }
+            return undefined;
+          });
+        }, expectTimeout(options?.timeout), 'fresh');
+      } catch (error) {
+        if (failure?.expected) await attachOcrImage(label + ' expected', failure.expected);
+        if (failure?.actual) await attachOcrImage(label + ' actual', failure.actual);
+        throw error;
+      }
+    });
+  }
+
+  /** @internal Keep the pixels and match from exactly the same observation. */
+  async [appearanceFrame](name: string): Promise<AppearanceFrame> {
+    const host = this.host;
+    const config = host?.screen.elementConfigs.find(item => item.name === name);
+    if (!host || !config || config.customMatcher) throw new Error('toHaveAppearance requires a live template-backed element.');
+    return this.withLiveShot(async (shot, frame) => {
+      const result = await withExtractorFrame(host.extractor, () => host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
+      return { result, image: frame.image };
+    });
+  }
+
   private async loadExtracted(shot: string, frame: CapturedFrame, visibleTarget?: string): Promise<void> {
     if (!this.host) {
       throw new Error('loadExtracted requires ScreenResult.bind(...)');
@@ -540,13 +598,13 @@ export class ScreenResult {
     const { rightBoundary, bottomBoundary } = definition;
     const names = [...columns.map(column => column.anchor), rightBoundary, ...(bottomBoundary !== undefined ? [bottomBoundary] : [])];
     if (new Set(names).size !== names.length) throw new Error('Visual table landmarks must be distinct.');
-    const templates = new Map<string, string>();
+    const templates = new Map<string, readonly string[]>();
     for (const name of names) {
       const matches = host.screen.elementConfigs.filter(config => config.name === name);
       if (matches.length !== 1 || !matches[0]?.templatePath) {
         throw new Error(`Table landmark "${name}" must identify one screen element with a base template.`);
       }
-      templates.set(name, matches[0].templatePath);
+      templates.set(name, templateFiles(name, matches[0].templatePath));
     }
     const landmarks = { columns, rightBoundary, ...(bottomBoundary !== undefined && { bottomBoundary }) };
     return createTable({

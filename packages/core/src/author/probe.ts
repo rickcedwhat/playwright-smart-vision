@@ -1,3 +1,4 @@
+import { confidenceFloor, competingScore } from '../visual-confidence.js';
 import fs from 'node:fs/promises';
 import { ensureCvReady, getCv, VisionUtil } from '../utils/vision.js';
 import type { Rect } from '../types.js';
@@ -16,9 +17,6 @@ export interface ElementProbe {
   candidates: ElementProbeMatch[];
   errors: string[];
 }
-
-const confidenceFloor = 0.8;
-const ambiguityMargin = 0.05;
 
 function samePlacement(a: Rect, b: Rect): boolean {
   const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
@@ -94,6 +92,7 @@ export async function probeImage(screenshot: Buffer, target: Target) {
 export function probeTarget(
   vision: VisionUtil, frame: ReturnType<VisionUtil['toGrayscale']>,
   target: { templates: readonly Pick<Target['templates'][number], 'image' | 'variant'>[]; errors: readonly string[] },
+  options?: { skipOversized?: boolean },
 ): Omit<ElementProbe, 'screen' | 'element'> {
   const errors = [...target.errors];
   const matches: ElementProbeMatch[] = [];
@@ -104,7 +103,7 @@ export function probeTarget(
       image = vision.loadImage(template.image);
       needle = vision.toGrayscale(image);
       if (needle.cols > frame.cols || needle.rows > frame.rows) {
-        errors.push('Template is larger than the capture.');
+        if (!options?.skipOversized) errors.push('Template is larger than the capture.');
         continue;
       }
       if (needle.data.every((value: number) => value === needle.data[0])) {
@@ -129,7 +128,7 @@ export function probeTarget(
   }
   const [first, second] = candidates;
   const status = !first || first.confidence < confidenceFloor ? 'insufficient evidence'
-    : second && second.confidence >= confidenceFloor && first.confidence - second.confidence <= ambiguityMargin
+    : second && competingScore(first.confidence, second.confidence)
       ? 'ambiguous' : errors.length ? 'insufficient evidence' : 'likely match';
   return { status, candidates, errors };
 }

@@ -8,6 +8,7 @@
   },
   "files": [
     "cli.mjs",
+    "generate.mjs",
     "template-manager-server.mjs",
     "tm/handler.mjs",
     "tm/screen-library.mjs",

@@ -286,28 +286,44 @@ describe('toContainText', () => {
 });
 
 // ---------------------------------------------------------------------------
-// toBeEnabled / toBeDisabled — variant shortcuts
+// Enabled metadata is separate from variant identity and checkbox value.
 // ---------------------------------------------------------------------------
 
 describe('toBeEnabled / toBeDisabled', () => {
-  it('toBeEnabled passes when variant is "enabled"', async () => {
-    const el = makeElement({ variant: 'enabled' });
-    await expect(el.toBeEnabled()).resolves.toBeUndefined();
+  it.each(['loading', 'locked'])('accepts %s as disabled', async variant => {
+    const el = makeElement({ variant, enabled: false, value: 'checked' });
+    await el.toBeDisabled();
+    await el.not.toBeEnabled();
+    await el.toBeChecked();
+    await expect(el.toBeEnabled()).rejects.toThrow(/enabled=false/);
+    await expect(el.not.toBeDisabled()).rejects.toThrow(/enabled=false/);
   });
 
-  it('toBeEnabled throws when variant is "disabled"', async () => {
-    const el = makeElement({ variant: 'disabled' });
-    await expect(el.toBeEnabled()).rejects.toThrow(/disabled/);
+  it('accepts a declared ready state while the checkbox is unchecked', async () => {
+    const el = makeElement({ variant: 'ready', enabled: true, value: 'unchecked' });
+    await el.toBeEnabled();
+    await el.not.toBeDisabled();
+    await el.toBeUnchecked();
+    await expect(el.toBeDisabled()).rejects.toThrow(/enabled=true/);
+    await expect(el.not.toBeEnabled()).rejects.toThrow(/enabled=true/);
   });
 
-  it('toBeDisabled passes when variant is "disabled"', async () => {
-    const el = makeElement({ variant: 'disabled' });
-    await expect(el.toBeDisabled()).resolves.toBeUndefined();
+  it.each(['enabled', 'disabled', 'pending', undefined])('does not infer availability from %s', async variant => {
+    const el = makeElement({ variant });
+    const reason = variant ? /no enabled flag/ : /No confirmed variant/;
+    await expect(el.toBeEnabled()).rejects.toThrow(reason);
+    await expect(el.toBeDisabled()).rejects.toThrow(reason);
+    await expect(el.not.toBeDisabled()).rejects.toThrow(reason);
+    await expect(el.not.toBeEnabled()).rejects.toThrow(reason);
+    if (variant) await el.toHaveVariant(variant);
   });
 
-  it('toBeDisabled throws when variant is "enabled"', async () => {
-    const el = makeElement({ variant: 'enabled' });
-    await expect(el.toBeDisabled()).rejects.toThrow(/enabled/);
+  it('retries an unknown state until it finds a confirmed flag', async () => {
+    const el = makeElement({}, makeLiveScreen([
+      { variantRejection: 'Ambiguous variants' }, { variant: 'ready', enabled: true },
+    ]));
+    await el.toBeEnabled({ timeout: 1000 });
+    expect(el.info().enabled).toBe(true);
   });
 });
 
@@ -358,15 +374,6 @@ describe('.not assertions — simple inverses', () => {
     await expect(el.not.toBeUnchecked()).resolves.toBeUndefined();
   });
 
-  it('not.toBeEnabled passes when variant is disabled', async () => {
-    const el = makeElement({ variant: 'disabled' });
-    await expect(el.not.toBeEnabled()).resolves.toBeUndefined();
-  });
-
-  it('not.toBeDisabled passes when variant is enabled', async () => {
-    const el = makeElement({ variant: 'enabled' });
-    await expect(el.not.toBeDisabled()).resolves.toBeUndefined();
-  });
 });
 
 describe('.not.toHaveVariant', () => {
@@ -403,5 +410,59 @@ describe('.not.toContainText', () => {
   it('throws when actual contains expected', async () => {
     const el = makeElement({ value: 'HELLO WORLD' });
     await expect(el.not.toContainText('HELLO')).rejects.toThrow(/still contains/);
+  });
+});
+
+describe('one assertion for several variants', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('uses one observation per attempt and accepts the second state', async () => {
+    vi.useFakeTimers();
+    const live = makeLiveScreen([{ variant: 'ready' }, { variant: 'locked' }]);
+    const captures = vi.spyOn(live, 'ensureFresh');
+    const save = makeElement({}, live);
+    const names = ['loading', 'locked'];
+    const pending = save.toHaveVariant(names, { timeout: 300 });
+    names.pop();
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(captures).toHaveBeenCalledTimes(2);
+    expect(save.variant()).toBe('locked');
+  });
+
+  it('charges the first observation to one deadline, regardless of the list length', async () => {
+    vi.useFakeTimers();
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const capture = vi.spyOn(live, 'ensureFresh').mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 60));
+    });
+    const start = Date.now();
+    const pending = expect(makeElement({}, live).toHaveVariant(['loading', 'locked', 'disabled'], { timeout: 310 }))
+      .rejects.toThrow(/loading.*locked.*disabled.*ready/);
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(Date.now() - start).toBe(310);
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires a known state outside the entire excluded set', async () => {
+    const names = ['loading', 'locked'] as const;
+    await makeElement({ variant: 'ready' }).not.toHaveVariant(names);
+    await expect(makeElement({ variant: 'locked' }).not.toHaveVariant(names)).rejects.toThrow(/still has variant "locked"/);
+    for (const result of [{}, { variantRejection: 'Ambiguous variants' }, { variantRejection: 'Weak variant match' }]) {
+      await expect(makeElement(result).toHaveVariant(names)).rejects.toThrow(/loading.*locked/);
+      await expect(makeElement(result).not.toHaveVariant(names)).rejects.toThrow(/cannot exclude/);
+    }
+  });
+
+  it('rejects invalid inputs before taking a screenshot', async () => {
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const captures = vi.spyOn(live, 'ensureFresh');
+    const save = makeElement({}, live);
+    for (const value of ['', [], ['ready', ' '], Array<string>(2), [null] as unknown as string[]]) {
+      await expect(save.toHaveVariant(value)).rejects.toThrow(/non-empty/);
+      await expect(save.not.toHaveVariant(value)).rejects.toThrow(/non-empty/);
+    }
+    expect(captures).not.toHaveBeenCalled();
   });
 });

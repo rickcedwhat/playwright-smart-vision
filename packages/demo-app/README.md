@@ -109,3 +109,39 @@ and 50 ms duration presets. **Save settings** triggers the toast, and
 **Reset** restores the default duration and clears the notification. The
 [toast benchmark report](../../benchmarks/results/notification-toast/README.md)
 covers timing and false-positive controls.
+
+## Appearance Lab
+
+Open **Appearance Lab** from the desktop. The controls on the left change
+the canvas preview on the right. Click Save to hold the loading state and
+switch between Classic and Modern wording. Choose Ready to start over.
+The star and checkbox toggle independently. Move shifts the window without
+changing the preview. Reset restores the original position and settings.
+
+Try these defects one at a time. Wrong color changes the connection dot
+from green to red at similar grayscale intensity. Light field leaves the
+project name in light mode when the rest of the preview is dark. No loading
+keeps Save visible during Loading. The Atlas badge stays the same in both
+themes. Use the preview alone for recognition so the selected controls
+cannot give away the expected answer.
+
+Run the recognition comparison from the repository root with
+`pnpm --filter @rickcedwhat/playwright-smart-vision exec playwright test appearance-baseline --reporter=line`.
+Open the printed `recognition.json` path for decisions, top-left locations,
+per-template scores and cost samples. The adjacent PNGs include each query
+frame. The test captures the preview without the Lab controls, then replays
+it at different positions and at 125% size. It makes one immediate
+`toHaveVariant` assertion per case. The project name is a visual label in
+this comparison, with no OCR or value-region checks.
+
+A green test verifies the fixture and reference controls. Check the
+`decision` entries for incorrect decisions, including intentionally
+ambiguous variants. The expected result describes whether the queried
+variant should be accepted. It does not certify the selected location or
+the competing variant. Compare scores and locations separately.
+
+The cost sample measures offline lookup on one 840 × 640 screenshot,
+including PNG reads and decoding. It reports median wall time over 11
+lookups after one warmup per library size. RSS is sampled for the entire
+Node worker after each call in the same process. It includes unrelated
+allocations and excludes Chromium. Compare runs on the same machine.

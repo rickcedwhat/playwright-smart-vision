@@ -1,3 +1,4 @@
+import { enabledFlag } from './template-files.js';
 import { safeTemplatePath } from './template-path.js';
 import { captureDirectory } from './author/captures.js';
 import * as fs from 'fs';
@@ -119,7 +120,7 @@ export interface StorageElement {
   swaps?: Record<string, string[]>;
   read?: string;
   ocrSource?: ElementConfig['ocrSource'];
-  variants?: Record<string, { filename: string }>;
+  variants?: Record<string, { filename: string; enabled?: boolean }>;
   animated?: boolean;
 }
 
@@ -194,7 +195,10 @@ export function storageElementConfig(dir: string, el: StorageElement): ElementCo
       Object.entries(el.variants).map(([variant, entry]) => {
         if (!variant.trim()) throw new Error(`Element "${el.name}" has an empty variant name.`);
         try {
-          return [variant, { template: safeTemplatePath(path.join(dir, 'templates'), entry?.filename) }];
+          return [variant, {
+            template: safeTemplatePath(path.join(dir, 'templates'), entry?.filename),
+            ...enabledFlag(`${el.name}.${variant}`, entry.enabled),
+          }];
         } catch (error) {
           throw new Error(`Element "${el.name}" variant "${variant}": ${String(error)}`, { cause: error });
         }

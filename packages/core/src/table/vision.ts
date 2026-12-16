@@ -21,7 +21,7 @@ export interface TableLandmarks {
   bottomBoundary?: string;
 }
 
-async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, string>): Promise<Map<string, TableRect>> {
+async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, readonly string[]>): Promise<Map<string, TableRect>> {
   await ensureCvReady();
   const vision = new VisionUtil();
   const color = vision.loadImage(image);
@@ -29,9 +29,9 @@ async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, str
   try {
     frame = vision.toGrayscale(color);
     const locations = new Map<string, TableRect>();
-    for (const [name, file] of templates) {
-      const template = await fs.readFile(file);
-      const result = probeTarget(vision, frame, { templates: [{ image: template }], errors: [] });
+    for (const [name, files] of templates) {
+      const images = await Promise.all(files.map(async file => ({ image: await fs.readFile(file) })));
+      const result = probeTarget(vision, frame, { templates: images, errors: [] }, { skipOversized: images.length > 1 });
       if (result.status !== 'likely match') {
         const scores = result.candidates.map(candidate => candidate.confidence.toFixed(3)).join(', ');
         const detail = [...result.errors, ...(scores ? [`candidate scores: ${scores}`] : [])].join('; ');
@@ -108,7 +108,7 @@ function assembleRows(words: WordBox[], columns: readonly TableColumn[], bounds:
 
 /** Resolve geometry and OCR from the same screenshot. Bounds are screenshot pixels. */
 export async function readVisualTable(
-  image: Buffer, landmarks: TableLandmarks, templates: ReadonlyMap<string, string>,
+  image: Buffer, landmarks: TableLandmarks, templates: ReadonlyMap<string, readonly string[]>,
 ): Promise<TableSnapshot> {
   const locations = await locateLandmarks(image, templates);
   const frame = PNG.sync.read(image);

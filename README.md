@@ -229,8 +229,10 @@ await release();
 | `.toBeUnchecked()` | Checkbox is not checked |
 | `.toBeVisible()` | Element template found on screen |
 | `.toBeEmpty()` | Field contains no text |
-| `.toBeEnabled()` | Button matches enabled variant template |
-| `.toBeDisabled()` | Button matches disabled variant template |
+| `.toHaveVariant(nameOrList)` | Confirmed state matches one of the requested names |
+| `.toHaveAppearance(name)` | The selected image matches in RGB at the located element |
+| `.toBeEnabled()` | Matched variant declares `enabled: true` |
+| `.toBeDisabled()` | Matched variant declares `enabled: false` |
 
 Pass `{ caseInsensitive: true }` to `toHaveText` or `toHaveValue` to ignore
 case when comparing strings. By default, `toHaveText` checks for a substring
@@ -338,22 +340,61 @@ For fields where text may be truncated:
 
 ## Button Variants
 
-Define multiple states for buttons:
+[Try Appearance Lab](docs/appearance-quickstart.md) or
+[choose a check and migrate an existing screen](packages/core/skills/psv-test-writing/references/appearances.md).
+A progress indicator can have two approved labels. Check the state in a
+workflow, then check the precise rendering in a design-specific test.
+
+
+Give each visual state a name. Set `enabled` when that state tells you whether the control can be used.
 
 ```ts
+// An element in defineScreen({ elements: [...] })
 {
   name: 'saveButton',
   type: ElementType.BUTTON,
   variants: {
-    enabled: { template: 'save-enabled.png' },
-    disabled: { template: 'save-disabled.png' },
+    ready: { template: 'save.png', enabled: true },
+    loading: { template: ['saving.png', 'saving-now.png'], enabled: false },
+    locked: { template: 'locked.png', enabled: false },
+    pending: { template: 'pending.png' },
   }
 }
 
-// Test specific states
-await form.element('saveButton').toBeEnabled();
-await form.element('saveButton').toBeDisabled();
+// In a test
+const save = form.element('saveButton')
+await save.toBeEnabled()
+await save.click()
+await save.toHaveVariant('loading')
 ```
+
+Use `await form.toHaveTheme('dark')` to check a configured set of appearances together on one screenshot.
+
+Use `toBeDisabled()` when either loading or locked is acceptable. Use
+`toHaveVariant('loading')` when you need to prove that saving started.
+`save.info().enabled` reflects the most recent match. A missing flag, weak
+match or ambiguous result leaves availability unknown. Neither assertion
+passes in that case, including their `.not` forms.
+
+**Migration** — The names `enabled` and `disabled` no longer imply a flag.
+Add the boolean beside `template` (or `filename` in a saved screen), or
+use `toHaveVariant('disabled')` to check the exact name. The flag records
+your interpretation of the pixels. It does not affect checkbox values or
+prevent clicks. Assert availability explicitly before clicking when it matters.
+
+For several acceptable **states**, use a list of exact names. This checks the
+same frame against the whole list, with one retry budget. A negated assertion
+requires a confirmed state outside the list. Missing or ambiguous evidence
+fails either assertion, even with a single name.
+
+```ts
+await save.toHaveVariant(['loading', 'locked'], { timeout: 2000 })
+await save.not.toHaveVariant(['loading', 'locked'])
+```
+
+When two images mean the same state, keep them under one name as in
+`loading` above. Use `save.variant()` for the last state and
+`await save.getVariant()` for a fresh live observation.
 
 ## Demo Application
 

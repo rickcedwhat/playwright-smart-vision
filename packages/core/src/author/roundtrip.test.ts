@@ -59,7 +59,7 @@ describe('safe authoring round trips', () => {
   it('preserves legacy runtime variants, explicit value regions, parts and readiness without sidecars', () => {
     applyScreen('form', pass());
     const index = read();
-    index.elements[0].variants = { disabled: { filename: 'save.png' }, loading: { filename: 'states/loading.png' } };
+    index.elements[0].variants = { disabled: { filename: 'save.png' }, loading: { filename: 'states/loading.png', enabled: false } };
     // Combined legacy definitions normalize to variants-only rather than bypassing state matching.
     fs.mkdirSync(path.join(dir, 'templates/states'));fs.copyFileSync(path.join(dir, 'templates/save.png'), path.join(dir, 'templates/states/loading.png'));
     index.elements[1].ocrRect = { x: 4, y: 2, width: 30, height: 16 };
@@ -75,7 +75,7 @@ describe('safe authoring round trips', () => {
     expect(fs.readFileSync(path.join(dir, 'templates/states/loading.png'))).toEqual(bytes);
     expect(result.elements[1]).toMatchObject({ read: 'clipboard', charset: 'digits', swaps: { O: ['0'] }, overflow: 'right', ocrRect: index.elements[1].ocrRect });
     expect(result.elements[1].parts[0]).toMatchObject({ x: 5, read: 'clipboard', charset: 'digits' });
-    expect(loadScreen('form').elementConfigs[0]?.variants?.loading).toBeDefined();
+    expect(loadScreen('form').elementConfigs[0]?.variants?.loading?.enabled).toBe(false);
   });
   it('supports canonical refinements and explicit clearing', () => {
     const input = pass();input.elements[0]!.variants = { disabled: { filename: 'save.png' } };

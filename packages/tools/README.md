@@ -90,3 +90,114 @@ printf '\n'
 npm publish "$TARBALL" --ignore-scripts --access public
 npm view @rickcedwhat/playwright-smart-vision-tools version
 ```
+
+## Generate a screen from hand-authored templates
+
+With the tools and matching core packages installed, point the CLI at **one
+screen directory**. The command does not start a server.
+
+```text
+screens/form/
+  blank.png
+  templates/
+    title.png
+    save/
+      ready.png
+      loading.classic.png
+      loading.modern.png
+```
+
+```sh
+pnpm exec smart-vision generate ./screens/form
+```
+
+- **Edit `screen.mts`.** The CLI creates this file only when absent. It
+  starts with all discovered elements. Add types, OCR options, readiness
+  and availability flags here.
+- **Regenerate `templates.generated.mts`.** This file exports the typed
+  `templates` object. Run the same command after adding, renaming or
+  removing images. Exclude the file from automatic formatting. The CLI
+  refuses to overwrite edited output. If you need to recover, move the
+  edited file aside, regenerate and transfer your customizations to
+  `screen.mts`.
+
+For example, customize the generated screen's `elements` and `ready` entries
+to make both loading images count as disabled. Keep the other state references
+so new variants appear automatically.
+
+```ts
+ready: 'title',
+elements: [
+  templates.title,
+  {
+    ...templates.save,
+    variants: {
+      ...templates.save.variants,
+      loading: { ...templates.save.variants.loading, enabled: false },
+    },
+  },
+],
+```
+
+Use the screen from an ESM Playwright test. The `.mjs` import resolves to
+the `.mts` source in Playwright without changing your project's module type.
+
+```ts
+import { screen as form } from './screens/form/screen.mjs'
+
+// Inside a Smart Vision fixture callback
+await vision.screen(form).element('save').toHaveVariant('loading')
+```
+
+Review the generated diff and typecheck the screen after changes. If you
+replace the initial `Object.values(templates)` with a hand-picked list,
+new elements must be added there manually. Removing a referenced name
+will surface as a TypeScript error. The command uses the core library's
+`discoverTemplates` conventions and refuses Apply-managed directories.
+It does not validate image contents. Run tests from the source tree or
+copy the PNGs alongside the emitted modules when compiling ahead of time.
+
+### Check a generated screen in CI
+
+```sh
+pnpm exec smart-vision validate ./screens/form
+pnpm exec smart-vision validate ./screens/form --visual
+```
+
+Validation reads the PNGs and compares the generated references with today's
+file layout. It exits with code 1 for errors including missing or corrupt
+images, identical pixels within one element, and stale or edited references.
+Restore accidentally deleted files. For intentional changes, review the diff
+and rerun `generate`. Images must be non-interlaced PNGs up to 64 MiB and
+32 million pixels each.
+
+Warnings allow CI to pass. Separate controls may share an image. With
+`--visual`, the CLI also checks each crop against `blank.png` for competing
+locations, oversized crops and flat colors. Other states can legitimately
+be absent from that screenshot.
+
+The CLI never executes `screen.mts`. Typecheck it separately. To check
+custom paths, readiness and unused PNGs in the actual definition, call
+`validateScreenTemplates` from the core package's `/author` entry point.
+
+### Review generated appearances in Template Manager
+
+Start the manager with `pnpm exec smart-vision --dir ./screens`, select
+the generated screen and choose **Manage appearances**. Each group shows
+the element and, when applicable, the variant. The preview lists images
+from the folder, including any that your custom `screen.mts` leaves out.
+
+- Rename changes the appearance suffix. For example, renaming
+  `save/loading.modern.png` to `updated` produces `save/loading.updated.png`.
+- Remove archives the PNG beside the original under a hidden
+  `.removed-…` name. Discovery ignores it. To restore it, rename the
+  backup to the original filename and run `generate` again. Keep at
+  least one readable image in each group.
+- Both operations refresh `templates.generated.mts` and leave `screen.mts`
+  untouched. Recheck manually written paths, inferred types and image
+  ordering after edits. Renaming can change the order used to break ties.
+
+Editing requires a local filesystem with hard links and current generated
+references. Resolve stale references or hand edits before making changes.
+Use a separate folder for Apply-managed screens. They keep their existing
+variant editor and one image per state.

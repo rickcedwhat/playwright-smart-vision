@@ -65,10 +65,12 @@ export async function validateRead(options: ValidateReadOptions): Promise<ReadVa
   const templateRoot = path.join(directory, 'templates');
   if (await fs.realpath(templateRoot) !== templateRoot) throw new Error('Expected a real templates directory.');
   const resolveTemplate = (file: string) => resolveLibraryFile(templateRoot, path.relative(templateRoot, file));
-  if (config.templatePath) config.templatePath = await resolveTemplate(config.templatePath);
+  const resolveFiles = (files: string | readonly string[]) => typeof files === 'string'
+    ? resolveTemplate(files) : Promise.all(files.map(resolveTemplate));
+  if (config.templatePath) config.templatePath = await resolveFiles(config.templatePath);
   if (config.sectionTemplatePath) config.sectionTemplatePath = await resolveTemplate(config.sectionTemplatePath);
   for (const variant of Object.values(config.variants ?? {})) {
-    variant.template = await resolveTemplate(variant.template);
+    variant.template = await resolveFiles(variant.template);
   }
 
   const blank = await resolveLibraryFile(directory, 'blank.png');

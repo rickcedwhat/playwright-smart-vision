@@ -1,3 +1,4 @@
+import { enabledFlag, resolveTemplates } from './template-files.js';
 import type { ElementConfig, FieldPart, Rect, ScreenComparison, ElementType } from './types.js';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -72,6 +73,8 @@ export function screenAssetsDir(screenName: string, fallbackDir: string): string
  * Configuration for a single screen/page
  */
 export interface ScreenConfig {
+  /** Each named theme lists only its required element → appearance overrides. */
+  themes?: Record<string, Record<string, string>>;
   /** Screen identifier (e.g., 'login', 'checkout') */
   name: string;
   
@@ -104,11 +107,12 @@ export interface ScreenConfig {
 export function defineScreen(config: {
   name: string;
   baseDir: string;
+  themes?: ScreenConfig['themes'];
   blankScreen?: string;
   elements: Array<{
     name: string;
-    template?: string;  // For single-state elements
-    variants?: Record<string, { template: string }>;  // For multi-state elements
+    template?: string | readonly string[];  // Interchangeable images of one element
+    variants?: Record<string, { template: string | readonly string[]; enabled?: boolean }>;  // For multi-state elements
     type?: ElementType;
     section?: string;  // Filename in templates/, locates a parent region first
     sectionTemplatePath?: string;
@@ -135,14 +139,15 @@ export function defineScreen(config: {
       type: el.type,
     };
     
-    // Handle single template or variants
-    if (el.template) {
-      elementConfig.templatePath = path.join(config.baseDir, 'templates', el.template);
+    if (el.template !== undefined) {
+      if (el.variants) throw new Error(`Element "${el.name}" cannot combine template and variants.`);
+      elementConfig.templatePath = resolveTemplates(config.baseDir, el.name, el.template);
     } else if (el.variants) {
       elementConfig.variants = {};
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {
         elementConfig.variants[variantName] = {
-          template: path.join(config.baseDir, 'templates', variantConfig.template),
+          ...enabledFlag(`${el.name}.${variantName}`, variantConfig.enabled),
+          template: resolveTemplates(config.baseDir, `${el.name}.${variantName}`, variantConfig.template),
         };
       }
     }
@@ -182,6 +187,7 @@ export function defineScreen(config: {
     name: config.name,
     blankScreenPath,
     elementConfigs,
+    ...(config.themes && { themes: config.themes }),
   };
   
   if (config.baseDir) {
