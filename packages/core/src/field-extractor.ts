@@ -264,9 +264,8 @@ export class FieldExtractor {
     }
     // A visual lookup needs only the live winner. In particular, a smaller blank
     // must never force a section-scoped action to relocate on the whole frame.
-    const visualOnly = Array.isArray(config.templatePath) || config.type === ElementType.BUTTON ||
-      config.type === ElementType.ICON || options.locateOnly;
-    if (visualOnly && best && !config.read && !config.charset && !config.ocrRect && !config.parts?.length &&
+    const visualOnly = config.type === ElementType.BUTTON || config.type === ElementType.ICON || options.locateOnly;
+    if (visualOnly && best && !config.charset && !config.ocrRect && !config.parts?.length &&
         !config.isCheckbox && !config.animated && !config.ocrSource &&
         config.type !== ElementType.CHECKBOX && config.type !== ElementType.FIELD &&
         config.type !== ElementType.DROPDOWN) {
@@ -335,35 +334,28 @@ export class FieldExtractor {
       const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
         !config.parts?.length && !isCheckbox && source === 'live' ? { element: config.name } : undefined);
       const blankReadRect = offsetRect(blankRect, config.ocrRect, blankForm.cols, blankForm.rows);
-      if (alternatives && source !== 'live' &&
-          (readRect.width !== blankReadRect.width || readRect.height !== blankReadRect.height)) {
-        throw new ValueReadConfigurationError(`Element "${config.name}": different appearance sizes require a shared value region for comparison.`);
-      }
-      filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
-      blankROI = source === 'live' && !config.parts?.length ? filledROI.clone() : this.visionUtil.extractROI(blankForm, blankReadRect);
-
+      // A composite reads its parts independently. Comparing the parent first
+      // would reject valid regions when only the surrounding artwork resized.
       const threshold = config.animated ? 60 : 80;
       const minDiffPixels = config.animated ? 5 : 10;
-
-      const comparison = this.visionUtil.compareRegions(
-        filledROI,
-        blankROI,
-        threshold,
-        minDiffPixels
-      );
-
-      if (this.debug) {
-        console.log(`Element "${config.name}" blank match:`, blankRect, located.blankConfidence);
-        console.log(`Element "${config.name}" live match:`, filledRect, located.filledConfidence);
-        console.log(
-          `Field "${config.name}" diff pixels:`,
-          comparison.diffPixelCount,
-          `(${comparison.diffPercentage.toFixed(2)}%)`
-        );
+      let isEmpty = false;
+      if (!config.parts?.length || isCheckbox || config.animated) {
+        if (alternatives && source !== 'live' &&
+            (readRect.width !== blankReadRect.width || readRect.height !== blankReadRect.height)) {
+          throw new ValueReadConfigurationError(`Element "${config.name}": different appearance sizes require a shared value region for comparison.`);
+        }
+        filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
+        blankROI = source === 'live' ? filledROI.clone() : this.visionUtil.extractROI(blankForm, blankReadRect);
+        const comparison = this.visionUtil.compareRegions(filledROI, blankROI, threshold, minDiffPixels);
+        isEmpty = !comparison.different;
+        if (this.debug) {
+          console.log(`Element "${config.name}" blank match:`, blankRect, located.blankConfidence);
+          console.log(`Element "${config.name}" live match:`, filledRect, located.filledConfidence);
+          console.log(`Field "${config.name}" diff pixels:`, comparison.diffPixelCount, `(${comparison.diffPercentage.toFixed(2)}%)`);
+        }
       }
 
       let value = '';
-      let isEmpty = !comparison.different;
       let parts: ElementResult[] | undefined;
       let traceImage: Buffer | undefined;
       let traceName: string | undefined;
@@ -379,16 +371,19 @@ export class FieldExtractor {
         traceName = `checkbox:${config.name} → ${value}`;
         isEmpty = false;
       } else if (config.animated) {
-        value = comparison.different ? 'visible' : 'hidden';
-        isEmpty = !comparison.different;
+        value = isEmpty ? 'hidden' : 'visible';
       } else if (config.parts?.length) {
         const ocrThreshold = options.ocrThreshold ?? 50;
         parts = [];
         for (const part of config.parts) {
           const relative = { x: part.x, y: part.y, width: part.width, height: part.height };
-          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows,
-            partSource(part) === 'live' ? { element: config.name, part: part.name } : undefined);
-          const blankPart = offsetRect(blankRect, relative, blankForm.cols, blankForm.rows);
+          const geometry = { element: config.name, part: part.name };
+          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows, geometry);
+          const readSource = partSource(part);
+          if (readSource !== 'live' && !boundedValueRect(blankRect, relative, blankForm.cols, blankForm.rows)) {
+            throw new ValueReadConfigurationError(`Element "${config.name}" part "${part.name}" does not fit the blank reference screenshot.`);
+          }
+          const blankPart = readSource === 'live' ? filledPart : requestedRect(blankRect, relative);
           const read = await this.readChangedText(
             blankForm,
             filledPart,
@@ -398,7 +393,7 @@ export class FieldExtractor {
             part.charset || config.charset,
             undefined,
             ocrThreshold,
-            partSource(part),
+            readSource,
             options.onRead,
             (part.read ?? config.read) === 'clipboard',
             part.name,

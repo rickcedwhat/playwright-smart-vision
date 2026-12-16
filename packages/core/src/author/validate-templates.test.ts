@@ -81,3 +81,13 @@ it('rejects stale theme references, empty themes and unknown landmarks', async (
   form.themes = { empty: {}, dark: { save: 'missing' }, light: { old: 'save' }, valid: { save: 'save' } };
   expect((await validateScreenTemplates(form)).map(issue => issue.file)).toEqual(['themes.empty', 'themes.dark', 'themes.light']);
 });
+
+it('requires at least one explicit readiness target but accepts the default', async () => {
+  const form = screen([{ name: 'save', template: 'save.png' }]);
+  expect(await validateScreenTemplates(form)).toEqual([]);
+  for (const ready of [[], { any: [] }]) {
+    expect(await validateScreenTemplates({ ...form, ready })).toMatchObject([
+      { severity: 'error', file: 'ready', message: expect.stringContaining('at least one') },
+    ]);
+  }
+});

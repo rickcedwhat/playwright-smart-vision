@@ -159,3 +159,52 @@ test('changing an anchor across frames keeps separate reference and live locatio
     await extractor.dispose();
   }
 });
+
+test('resized controls ignore inherited field reads and compare only configured parts', async ({ page }, info) => {
+  await ensureCvReady();
+  const blankScreenPath = info.outputPath('blank.png');
+  const live = info.outputPath('live.png');
+  const small = info.outputPath('small.png');
+  const large = info.outputPath('large.png');
+  await page.setContent('<div style="width:100px;height:40px;background:#ddd;border:2px solid black">Ada</div>');
+  const box = page.locator('div');
+  await page.screenshot({ path: blankScreenPath });
+  await box.screenshot({ path: small });
+  await box.evaluate(node => { node.style.width = '160px'; node.style.height = '65px'; node.style.background = '#ccc'; });
+  await page.screenshot({ path: live });
+  await box.screenshot({ path: large });
+  const templatePath = [small, large];
+  const extractor = new FieldExtractor(new OCRUtil(), false, {
+    name: 'test', languages: ['eng'], supportsCharset: true, create: () => ({ read: () => 'Ada' }),
+  });
+  try {
+    for (const initRead of ['ocr', 'clipboard'] as const) {
+      const screen = ScreenResult.bind(page, extractor, {
+        name: 'form', blankScreenPath,
+        elementConfigs: [ElementType.BUTTON, ElementType.ICON].map(type => ({ name: type, type, templatePath })),
+      }, info.outputDir, { initRead });
+      await screen.refresh();
+      for (const name of [ElementType.BUTTON, ElementType.ICON]) {
+        expect(screen.element(name).info().location.width).toBe(164);
+      }
+    }
+    await extractor.loadForms(blankScreenPath, live);
+    const field = { name: 'customer', type: ElementType.FIELD, templatePath };
+    await expect(extractor.extractElement(field)).rejects.toThrow(/shared value region/);
+    const result = await extractor.extractElement({ ...field, parts: [
+      { name: 'name', x: 2, y: 2, width: 60, height: 25, ocrSource: 'live' },
+      { name: 'unchanged', x: 65, y: 2, width: 25, height: 25 },
+    ] });
+    expect(result.parts?.map(part => part.value)).toEqual(['Ada', '']);
+
+    // The wider live image has room for this part, the blank reference does not.
+    await extractor.loadForms(small, live);
+    const extra = { name: 'extra', x: 110, y: 2, width: 25, height: 25 };
+    await expect(extractor.extractElement({ ...field, parts: [extra] }))
+      .rejects.toThrow(/extra.*blank reference screenshot/);
+    await expect(extractor.extractElement({ ...field, parts: [{ ...extra, ocrSource: 'live' }] }))
+      .resolves.toMatchObject({ parts: [{ name: 'extra' }] });
+  } finally {
+    await extractor.dispose();
+  }
+});

@@ -107,6 +107,9 @@ export async function validateScreenTemplates(
   }
   const ready = screen.ready;
   const required = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready?.any ?? [];
+  if (ready !== undefined && !required.length) {
+    report('ready', 'Specify at least one ready element or omit ready to use the first element.');
+  }
   for (const name of required) {
     if (!names.has(name)) report('ready', `Unknown element "${name}". Update ready or restore the element.`);
   }

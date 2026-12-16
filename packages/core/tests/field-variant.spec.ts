@@ -208,3 +208,24 @@ test('an action rectangle cannot turn a shared label into proof of button state'
     await extractor.dispose();
   }
 });
+
+test('alternate label and message images still read changed text by default', async () => {
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil(), false, {
+    name: 'label reader', languages: ['eng'], supportsCharset: true,
+    create: () => ({ read: () => 'Indiana' }),
+  });
+  try {
+    await extractor.loadForms(asset(''), asset('-in'));
+    for (const type of [ElementType.LABEL, ElementType.MESSAGE]) {
+      for (const read of [undefined, 'ocr'] as const) {
+        const result = await extractor.extractElement({
+          name: 'state', type, read, templatePath: [asset('-il'), asset('-in')],
+        });
+        expect(result).toMatchObject({ value: 'Indiana', isEmpty: false });
+      }
+    }
+  } finally {
+    await extractor.dispose();
+  }
+});
