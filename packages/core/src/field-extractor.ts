@@ -1,3 +1,4 @@
+import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
 import { getCv, VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
@@ -8,10 +9,16 @@ import type { ElementConfig, ElementResult, ScreenComparison } from './types.js'
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
 
+function requestedRect(base: Rect, inner: Rect): Rect {
+  return {
+    x: Math.round(base.x + inner.x), y: Math.round(base.y + inner.y),
+    width: Math.round(inner.width), height: Math.round(inner.height),
+  };
+}
+
 function boundedValueRect(base: Rect, inner: Rect, width: number, height: number): boolean {
-  if (!['x','y','width','height'].every(key => Number.isFinite(inner[key as keyof Rect]))) return false;
-  const x = Math.round(base.x + inner.x), y = Math.round(base.y + inner.y);
-  const w = Math.round(inner.width), h = Math.round(inner.height);
+  if (![inner.x, inner.y, inner.width, inner.height].every(Number.isFinite)) return false;
+  const { x, y, width: w, height: h } = requestedRect(base, inner);
   return w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= width && y + h <= height;
 }
 
@@ -20,19 +27,22 @@ function offsetRect(
   inner: Rect | undefined,
   maxWidth: number,
   maxHeight: number,
-  strict = false,
+  live?: { element: string; part?: string },
 ): Rect {
-  if (strict && inner && !boundedValueRect(base, inner, maxWidth, maxHeight)) {
-    throw new ValueReadConfigurationError('Live OCR value region extends outside the screenshot or has invalid geometry.');
-  }
   if (!inner) return base;
-  const x = Math.max(0, Math.round(base.x + inner.x));
-  const y = Math.max(0, Math.round(base.y + inner.y));
+  const requested = requestedRect(base, inner);
+  if (live && !boundedValueRect(base, inner, maxWidth, maxHeight)) {
+    throw new ReadGeometryError({
+      ...live, anchor: base, relative: inner, requested,
+      screenshot: { width: maxWidth, height: maxHeight },
+    });
+  }
+  const x = Math.max(0, requested.x);
+  const y = Math.max(0, requested.y);
   return {
-    x,
-    y,
-    width: Math.max(1, Math.min(Math.round(inner.width), maxWidth - x)),
-    height: Math.max(1, Math.min(Math.round(inner.height), maxHeight - y)),
+    x, y,
+    width: Math.max(1, Math.min(requested.width, maxWidth - x)),
+    height: Math.max(1, Math.min(requested.height, maxHeight - y)),
   };
 }
 
@@ -270,7 +280,7 @@ export class FieldExtractor {
           parts: config.parts?.map(part => ({ ...unavailable, name: part.name })) });
       }
       const readRect = offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows,
-        !config.parts?.length && !isCheckbox && source === 'live');
+        !config.parts?.length && !isCheckbox && source === 'live' ? { element: config.name } : undefined);
       const blankReadRect = offsetRect(blankRect, config.ocrRect, blankForm.cols, blankForm.rows);
       filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
       blankROI = source === 'live' && !config.parts?.length ? filledROI.clone() : this.visionUtil.extractROI(blankForm, blankReadRect);
@@ -319,7 +329,8 @@ export class FieldExtractor {
         parts = [];
         for (const part of config.parts) {
           const relative = { x: part.x, y: part.y, width: part.width, height: part.height };
-          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows, partSource(part) === 'live');
+          const filledPart = offsetRect(filledRect, relative, this.filledForm.cols, this.filledForm.rows,
+            partSource(part) === 'live' ? { element: config.name, part: part.name } : undefined);
           const blankPart = offsetRect(blankRect, relative, blankForm.cols, blankForm.rows);
           const read = await this.readChangedText(
             blankForm,

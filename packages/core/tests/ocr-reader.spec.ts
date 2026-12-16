@@ -102,3 +102,26 @@ test('fixture, validation and init read the same crop and preserve raw evidence'
   }
   expect(closed).toEqual([1, 2]);
 });
+
+test('a screen refresh identifies the failing part and attaches its exact frame', async ({ page, vision }, info) => {
+  await page.setViewportSize({ width: 400, height: 160 });
+  await page.setContent('<h2>Customer</h2>');
+  const blankScreenPath = info.outputPath('blank.png');
+  const templatePath = info.outputPath('customer.png');
+  await page.screenshot({ path: blankScreenPath });
+  await page.locator('h2').screenshot({ path: templatePath });
+  const form = vision.screen({
+    name: 'form', blankScreenPath, elementConfigs: [{
+      name: 'phone', templatePath, ocrSource: 'live',
+      parts: [{ name: 'prefix', x: 10, y: 150, width: 80, height: 20 }],
+    }],
+  });
+  await expect(form.refresh()).rejects.toThrow(/"form"\."phone"\."prefix".*outside the screenshot/);
+  const evidence = info.attachments.filter(item => item.name.startsWith('form.phone.prefix'));
+  expect(evidence.map(item => item.contentType)).toEqual(['application/json', 'image/png']);
+  const body = (item: typeof evidence[number]) => item.body ?? fs.readFileSync(item.path!);
+  expect(JSON.parse(body(evidence[0]!).toString())).toMatchObject({
+    screen: 'form', element: 'phone', part: 'prefix', screenshot: { width: 400, height: 160 },
+  });
+  expect(body(evidence[1]!).readUInt32BE(16)).toBe(400);
+});

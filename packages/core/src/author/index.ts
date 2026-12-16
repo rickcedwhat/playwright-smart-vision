@@ -37,3 +37,4 @@ export { saveScreenCapture, captureDirectory } from './captures.js';
 export type { CaptureOptions } from './captures.js';
 
 export { suggestElements, type ElementSuggestion } from './suggest.js';
+export { ReadGeometryError, type ReadGeometry } from '../read-geometry.js';

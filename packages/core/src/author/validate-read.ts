@@ -1,3 +1,4 @@
+import { ReadGeometryError } from '../read-geometry.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { storageElementConfig, type StorageElement } from '../configure.js';
@@ -99,6 +100,7 @@ export async function validateRead(options: ValidateReadOptions): Promise<ReadVa
       }),
     };
   } catch (error) {
+    if (error instanceof ReadGeometryError) throw new ReadGeometryError(error.geometry, screen);
     if (error instanceof LiveValueUnavailableError) return {
       ...identity, status: 'unavailable', reason: error.message,
       ...(error.result?.confidence !== undefined && { confidence: error.result.confidence }),

@@ -4,7 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { PNG } from 'pngjs';
-import { validateRead } from '../dist/author/index.js';
+import { ReadGeometryError, validateRead } from '../dist/author/index.js';
 import { OCRUtil, normalizeOcrText, setOcrStrategy } from '../dist/utils/ocr.js';
 
 const recognize = mock.method(OCRUtil.prototype, 'extractText', async (_input, options) => {
@@ -151,9 +151,43 @@ test('a selected part can be read when a sibling is outside the screenshot', asy
     { name: 'quantity', x: 16, y: 2, width: 24, height: 18 },
     { name: 'suffix', x: 42, y: 36, width: 6, height: 18 },
   ] });
-  await assert.rejects(validateRead(options()), /region extends outside/);
+  await assert.rejects(validateRead(options()), error => {
+    assert.ok(error instanceof ReadGeometryError);
+    assert.equal(error.screen, 'inventory');
+    assert.match(error.message, /"inventory"\."stock"\."suffix".*region extends outside the screenshot by 20px on the bottom/);
+    assert.match(error.message, /adjust the part bounds/);
+    assert.deepEqual(error.geometry.requested, { x: 44, y: 38, width: 6, height: 18 });
+    return true;
+  });
   const result = await validateRead({ ...options(), part: 'quantity' });
   assert.equal(result.status, 'read');
   assert.equal(result.value, 'O units');
   assert.deepEqual(result.reads.map(({ part }) => part), ['quantity']);
+});
+
+test('shows the matched anchor and the visible part of an invalid live crop without OCR', async () => {
+  const relative = { x: 16, y: -4, width: 55, height: 18 };
+  await index({ ocrRect: relative });
+  const capture = await fs.readFile(options().screenshot);
+  await assert.rejects(validateRead(options()), error => {
+    assert.ok(error instanceof ReadGeometryError);
+    assert.match(error.message, /2px on the top and 5px on the right/);
+    assert.match(error.message, /adjust ocrRect/);
+    assert.deepEqual(error.geometry, {
+      element: 'stock', relative,
+      anchor: { x: 2, y: 2, width: 44, height: 24 },
+      requested: { x: 18, y: -2, width: 55, height: 18 },
+      screenshot: { width: 68, height: 36 },
+    });
+    const png = PNG.sync.read(error.preview(capture));
+    assert.equal(png.data.readUInt32BE((2 * png.width + 2) * 4), 0x0077ffff);
+    assert.equal(png.data.readUInt32BE(18 * 4), 0xff382bff);
+    return true;
+  });
+  assert.equal(recognize.mock.callCount(), 0);
+});
+
+test('distinguishes invalid dimensions from an off-screen read', async () => {
+  await index({ ocrRect: { x: 16, y: 2, width: 0.3, height: 18 } });
+  await assert.rejects(validateRead(options()), /invalid geometry.*round to at least one pixel/);
 });

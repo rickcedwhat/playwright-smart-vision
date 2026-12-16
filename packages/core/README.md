@@ -111,6 +111,22 @@ When the appearance is inconclusive, `not.toHaveVariant()` keeps retrying until
 a different appearance is confirmed or the assertion times out. With only one
 saved variant, use a value assertion to check for a different field value.
 
+## Diagnose a live OCR region outside the screenshot
+
+A screen wait may read multiple fields. Look for the screen, element and
+optional part named in `ReadGeometryError`. The Playwright report attaches
+the failed frame with the field in blue and the visible portion of the read
+region in red. A completely off-screen region has no red outline. The JSON
+attachment includes the relative region, requested screenshot pixels and
+frame dimensions.
+
+Check the matched template and viewport first. If the whole field is visible,
+review its OCR rectangle or part in Template Manager. To investigate offline,
+import `ReadGeometryError` and `validateRead` from the author entry point.
+When validation throws this error, inspect `error.geometry` or call
+`error.preview(screenshotBuffer)` with the original PNG to get the annotated
+PNG. Invalid live regions still fail before OCR reads that region.
+
 ## Require a single OCR target
 
 By default, `getByText` returns the first matching occurrence. Sorting a list
