@@ -104,6 +104,16 @@ test('Appearance Lab at 125% with original, resized and recaptured appearances',
           expect(typeof connected).toBe('object');
           expect(saving).not.toBe('missing heading');
         }
+        if (typeof connected === 'object') {
+          // Status bounds in the preview are (26, 272, 142, 26).
+          const scale = moved ? 1 : 1.25;
+          const cx = (connected.x + connected.width / 2 - (moved ? 168 : 32)) / scale;
+          const cy = (connected.y + connected.height / 2 - (moved ? 104 : 32)) / scale;
+          expect(cx).toBeGreaterThanOrEqual(26);
+          expect(cx).toBeLessThan(168);
+          expect(cy).toBeGreaterThanOrEqual(272);
+          expect(cy).toBeLessThan(298);
+        }
         if (typeof saving === 'object') {
           expect(state).not.toBe('ready');
           expect(saving.x).toBeGreaterThanOrEqual(expected.x);
