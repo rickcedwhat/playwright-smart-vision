@@ -49,15 +49,25 @@ const form = defineScreen({
   elements: [{
     name: 'save', type: ElementType.BUTTON,
     variants: {
-      ready: { template: 'save.png' },
-      loading: { template: ['saving.png', 'saving-now.png'] },
-      disabled: { template: 'save-disabled.png' },
+      ready: { template: 'save.png', enabled: true },
+      loading: { template: ['saving.png', 'saving-now.png'], enabled: false },
+      disabled: { template: 'save-disabled.png', enabled: false },
     },
   }],
 });
 
 await vision.screen(form).element('save').toHaveVariant('loading');
 ```
+
+Use `toBeDisabled()` when either loading or disabled is acceptable.
+The matched variant supplies `info().enabled`. The flag describes expected
+availability independently of checkbox values and does not block clicks.
+
+**Migration** — A name like `disabled` no longer supplies a flag. Declare
+`enabled: false` or `enabled: true` beside `template` (or `filename` in
+a stored screen). Without a declared flag on a confirmed state, both
+availability assertions and their negations fail. For an exact name use
+`toHaveVariant('disabled')`.
 
 The strongest image represents each state on each attempt. For visual
 states the best score must reach 0.80. A different state scoring at least

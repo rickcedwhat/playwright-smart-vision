@@ -1,3 +1,4 @@
+import { enabledFlag } from '../template-files.js';
 import { safeTemplatePath } from '../template-path.js';
 import { captureDirectory } from './captures.js';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ import { screenDir } from './storage.js';
 import { writeScreenCatalog, screenCatalogPath } from './catalog.js';
 
 export interface AuthoringRect { x: number; y: number; width: number; height: number }
-export type AuthoringVariants = Record<string, { filename: string }>;
+export type AuthoringVariants = Record<string, { filename: string; enabled?: boolean }>;
 export type AuthoringReady = string | string[] | { any: string[] };
 export interface AuthoringRefinements {
   /** Relative to the template anchor; null requests generated geometry. */
@@ -329,6 +330,7 @@ function validateVariantMap(variants: AuthoringVariants, label: string): void {
   if (!variants || typeof variants !== 'object' || Array.isArray(variants)) throw new Error(`${label}.variants must be a map of names to { filename }.`);
   for (const [name, value] of Object.entries(variants)) {
     if (!name.trim() || !value || typeof value !== 'object' || typeof value.filename !== 'string') throw new Error(`${label}: invalid variant ${JSON.stringify(name)}.`);
+    enabledFlag(`${label}.${name}`, value.enabled);
     safeTemplatePath('/templates', value.filename);
   }
 }

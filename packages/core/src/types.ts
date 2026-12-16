@@ -30,6 +30,8 @@ export enum ElementType {
  * Variant configuration for elements with multiple states
  */
 export interface ElementVariant {
+  /** Whether this state permits interaction. Omit when unknown. */
+  enabled?: boolean;
   /** One or more interchangeable images of this state */
   template: string | readonly string[];
   
@@ -212,6 +214,8 @@ export interface ElementResult {
   /** Type of element */
   type?: ElementType | undefined;
   
+  /** Declared by the matched variant. Independent of the checkbox value. */
+  enabled?: boolean;
   /** Which variant matched (if element has variants) */
   variant?: string | undefined;
   /** Why matching could not establish a unique saved state. */

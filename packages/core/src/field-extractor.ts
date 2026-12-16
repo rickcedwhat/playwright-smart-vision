@@ -1,6 +1,6 @@
 import type { AppearanceCandidate } from './template-evidence.js';
 import { confidenceFloor, decideVariant } from './visual-confidence.js';
-import { templateFiles } from './template-files.js';
+import { enabledFlag, templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
 import { getCv, VisionUtil } from './utils/vision.js';
@@ -75,6 +75,7 @@ function templateChoices(config: ElementConfig): TemplateChoice[] {
     if (!variant.trim() || !entry?.template) {
       throw new ValueReadConfigurationError(`Element "${config.name}" has an invalid template for variant "${variant}".`);
     }
+    enabledFlag(`${config.name}.${variant}`, entry.enabled);
     return templateFiles(`${config.name}.${variant}`, entry.template).map(file => ({ file, variant }));
   });
   if (!choices.length) throw new ValueReadConfigurationError(`Element "${config.name}" has no templatePath or variants`);
@@ -608,14 +609,17 @@ export class FieldExtractor {
     const decision = visualStates ? decideVariant(scores, confirmed) : undefined;
     const accepted = visualStates ? !!decision?.variant : best.confidence >= 0.7;
     const appearance = { candidates, ...(accepted && { matched: candidates[choices.indexOf(best.choice)]! }) };
-    return { ...best, decision: { ...decision, appearance } };
+    return { ...best, decision: {
+      ...decision, appearance,
+      ...(decision?.variant && enabledFlag(config.name, config.variants?.[decision.variant]?.enabled)),
+    } };
   }
 
   /** Label confidence locates the field. Only its value pixels can identify its appearance. */
   private async fieldAppearance(
     image: any, config: ElementConfig, choices: TemplateChoice[], selected: TemplateChoice,
     location: Rect, confidence: number, selectedTemplate?: any,
-  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates' | 'appearance'>> {
+  ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates' | 'appearance' | 'enabled'>> {
     const region = config.ocrRect;
     if (!selected.variant) return { appearance: singleAppearance(selected, confidence) };
     const candidates: AppearanceCandidate[] = choices.map(c => ({ ...c }));
@@ -664,9 +668,11 @@ export class FieldExtractor {
         } finally { if (template !== selectedTemplate) template.delete(); }
       }
     } finally { actual.delete(); }
-    if (matches.size === 1) return {
-      variant: [...matches][0], appearance: { candidates, matched: candidates.find(c => c.differingPixels === 0)! },
-    };
+    if (matches.size === 1) {
+      const matched = candidates.find(c => c.differingPixels === 0)!;
+      const variant = matched.variant!;
+      return { variant, ...enabledFlag(config.name, config.variants?.[variant]?.enabled), appearance: { candidates, matched } };
+    }
     if (matches.size > 1) return {
       appearance: { candidates }, variantCandidates: [...matches],
       variantRejection: `Ambiguous value appearance: ${[...matches].join(', ')}.`,

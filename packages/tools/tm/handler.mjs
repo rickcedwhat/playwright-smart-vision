@@ -904,7 +904,9 @@ async function handleInternal(req, res, url, standalone) {
     for (const item of incoming) {
       const file = `${folder}/${kebab(item.name)}.png`;
       fs.writeFileSync(path.join(tmplRoot, ...file.split('/')), Buffer.from(item.b64, 'base64'));
-      variants[item.name] = { filename: file };
+      // Recapturing a state changes its image, not its declared availability.
+      const enabled = el.variants?.[item.name]?.enabled;
+      variants[item.name] = { filename: file, ...(typeof enabled === 'boolean' && { enabled }) };
     }
     delete el.filename;
     el.variants = variants;

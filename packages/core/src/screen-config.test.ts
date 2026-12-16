@@ -60,18 +60,28 @@ test('typed screens preserve absolute template paths and resolve relative altern
 test('a named variant resolves one or several images in both configuration helpers', () => {
   const baseDir = path.join(os.tmpdir(), 'psv-states');
   const variants = {
-    ready: { template: 'ready.png' },
-    loading: { template: ['saving.png', 'saving-now.png'] as const },
+    ready: { template: 'ready.png', enabled: true },
+    loading: { template: ['saving.png', 'saving-now.png'] as const, enabled: false },
   };
   const config = { baseDir, name: 'crm', elements: [{ name: 'save', variants }] };
   for (const helper of [defineScreen, defineTypedScreen]) {
     const screen = helper(config);
     const file = (name: string) => path.join(baseDir, 'templates', name);
     expect(screen.elementConfigs[0]?.variants).toEqual({
-      ready: { template: file('ready.png') },
-      loading: { template: [file('saving.png'), file('saving-now.png')] },
+      ready: { template: file('ready.png'), enabled: true },
+      loading: { template: [file('saving.png'), file('saving-now.png')], enabled: false },
     });
     expect(() => helper({ ...config, elements: [{ name: 'save', variants: { loading: { template: [] } } }] }))
       .toThrow(/save.loading.*non-empty/);
   }
+});
+
+test('rejects non-boolean flags in runtime and stored variants', () => {
+  const enabled = 'false' as unknown as boolean;
+  expect(() => defineScreen({ baseDir: '/screens', name: 'crm', elements: [
+    { name: 'save', variants: { locked: { template: 'locked.png', enabled } } },
+  ] })).toThrow(/save.locked.enabled.*boolean/);
+  expect(() => storageElementConfig('/screens', {
+    name: 'save', variants: { locked: { filename: 'locked.png', enabled } },
+  })).toThrow(/save.locked.enabled.*boolean/);
 });

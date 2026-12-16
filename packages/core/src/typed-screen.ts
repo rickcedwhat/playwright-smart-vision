@@ -1,4 +1,4 @@
-import { resolveTemplates } from './template-files.js';
+import { enabledFlag, resolveTemplates } from './template-files.js';
 import path from 'node:path';
 import type { ScreenComparison, ElementConfig } from './types.js';
 import { ScreenResult } from './screen-result.js';
@@ -72,6 +72,7 @@ export function defineTypedScreen<
       for (const [variantName, variantConfig] of Object.entries(el.variants)) {
         if (variantConfig && typeof variantConfig === 'object' && 'template' in variantConfig) {
           elementConfig.variants[variantName] = {
+            ...enabledFlag(`${el.name}.${variantName}`, variantConfig.enabled),
             template: resolveTemplates(config.baseDir, `${el.name}.${variantName}`, variantConfig.template),
           };
         }
