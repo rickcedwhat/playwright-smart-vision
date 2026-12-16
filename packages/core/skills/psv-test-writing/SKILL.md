@@ -133,5 +133,5 @@ states. In `defineScreen`, use `valueMask: { placeholder: 'inline.png' }`
 with those two templates, `ocrSource: 'live'` and one shared authored
 `ocrRect` inside the outline. Keep the raised label outside it. Verify
 `toHaveValue('')`, replace the value, then verify `toHaveValue()` on the
-same field. For a canvas that listens only for key presses, use
-`Strategies.Fill.clearAndType()`.
+same field. For a canvas that listens only for key presses, use the
+`clearAndType()` fill strategy shown above.

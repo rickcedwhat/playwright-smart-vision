@@ -118,6 +118,11 @@ test('full outlined field retains its identity while the value changes', async (
     }, extractor, info.outputDir, { overlay: false, actions: { fill: Strategies.Fill.clearAndType() } });
     const name = form.element('displayName');
     await name.toHaveValue('', { timeout: 0 });
+    await name.click({ timeout: 0 });
+    await page.keyboard.press('Enter');
+    await page.screenshot({ path: info.outputPath('empty-error.png'), clip });
+    await name.toHaveColors(['#b42332'], { minPixels: 5, timeout: 0 });
+    await name.toHaveValue('', { timeout: 0 });
     await name.fill('Morgan', { timeout: 0 });
     await name.toHaveValue('Morgan', { timeout: 0 });
     await page.keyboard.press('Tab');
@@ -134,23 +139,27 @@ test('full outlined field retains its identity while the value changes', async (
     await page.keyboard.press('Tab');
     await name.toHaveValue('', { timeout: 0 });
 
-    // Replace only the label. Same outline, same size, wrong field.
-    await name.fill('Morgan', { timeout: 0 });
+    // Relabel the fixture on subsequent canvas paints without changing its layout.
     await page.evaluate(() => {
       const ctx = document.querySelector('canvas')!.getContext('2d')!;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(186, 286, 108, 20);
-      ctx.font = '14px Arial';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#1762c0';
-      ctx.fillText('Department', 192, 296);
+      const draw = ctx.fillText.bind(ctx);
+      ctx.fillText = (text, x, y, maxWidth) =>
+        draw(text === 'Display name' ? 'Department' : text, x, y, maxWidth);
     });
+    // The initial click sees the original label. The focus repaint changes it.
+    await name.fill('Morgan', { timeout: 0 });
     const decoy = info.outputPath('lookalike.png');
     await page.screenshot({ path: decoy });
+    await page.screenshot({ path: info.outputPath('decoy.png'), clip });
     const found = await extractor.locateOnScreenshot(decoy, field);
     await expect(name.toHaveValue('', { timeout: 0 })).rejects.toThrow(/not located|unavailable|not visible/);
     expect(found.confidence).toBeLessThan(0.7);
     await expect(name.fill('Taylor', { timeout: 0 })).rejects.toThrow(/not visible/);
+    // The same decoy must be rejected in its empty inline layout.
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Tab');
+    await expect(name.toHaveValue('', { timeout: 0 })).rejects.toThrow(/not located|unavailable|not visible|No usable/);
     await expect(extractor.locateOnScreenshot(decoy, { ...field, ocrRect: { ...field.ocrRect, width: 380 } }))
       .rejects.toThrow(/must fit inside/);
     await expect(extractor.locateOnScreenshot(decoy, { ...field, valueMask: { placeholder: 'missing.png' } }))

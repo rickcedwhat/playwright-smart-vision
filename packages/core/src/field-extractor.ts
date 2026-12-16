@@ -57,6 +57,8 @@ function addOrigin(rect: Rect, origin: Rect | undefined): Rect {
 
 // Allow minor grayscale rounding, but never discard a small distinguishing stroke.
 const VALUE_PIXEL_TOLERANCE = 8;
+// The inline hint must keep its lettering even when validation recolors it.
+const PLACEHOLDER_CORRELATION = 0.99;
 
 type TemplateChoice = { file: string; variant?: string; placeholder?: boolean };
 
@@ -384,7 +386,7 @@ export class FieldExtractor {
       let traceName: string | undefined;
       let ocrRead: ElementResult['ocrRead'];
       if (selected.placeholder) {
-        // Only an exact placeholder region qualifies for this branch (see scoreTemplates).
+        // Only confirmed inline lettering qualifies for this branch (see scoreTemplates).
         isEmpty = true;
       } else if (isCheckbox) {
         if (config.ocrRect) {
@@ -595,7 +597,7 @@ export class FieldExtractor {
     const visualStates = !!config.variants && !this.usesValueAppearance(config);
     let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
     for (const choice of choices) {
-      const candidate: AppearanceCandidate = { ...choice, skipped: 'does not fit' };
+      const candidate: AppearanceCandidate = { file: choice.file, ...(choice.variant && { variant: choice.variant }), skipped: 'does not fit' };
       candidates.push(candidate);
       const template = await this.loadChoice(config, choice);
       let needle = template;
@@ -673,7 +675,10 @@ export class FieldExtractor {
     const expected = this.visionUtil.extractROI(template, region);
     const actual = this.visionUtil.extractROI(image, requestedRect(location, region));
     try {
-      return !this.visionUtil.compareRegions(expected, actual, VALUE_PIXEL_TOLERANCE, 0).different;
+      // Constant templates yield a spurious perfect normalized correlation.
+      const { minVal, maxVal } = getCv().minMaxLoc(expected);
+      if (minVal === maxVal) throw new ValueReadConfigurationError('A placeholder must contain visible text inside ocrRect.');
+      return this.visionUtil.matchTemplate(actual, expected).confidence >= PLACEHOLDER_CORRELATION;
     } finally {
       actual.delete();
       expected.delete();
