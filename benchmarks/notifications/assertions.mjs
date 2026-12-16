@@ -157,6 +157,9 @@ try {
             assert(label === mode || label === 'blank', 'Unrecognized toast pixels: ' + label);
             return { ms: Math.round(at - frames[0].at), label };
           });
+          for (const { first, count, accepted } of result.attempts) {
+            if (accepted) assert.equal(evidence[first + count - 1].label, mode, 'Accepted a blank frame');
+          }
           const seen = evidence.some(f => f.label === mode);
           // The two-step check only reads text in its second screenshot.
           // A toast seen solely by the visibility gate isn't an OCR rejection.

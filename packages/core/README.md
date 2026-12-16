@@ -444,6 +444,19 @@ try {
 }
 ```
 
+If dismissing the notice always opens a confirmation, keep both actions
+in one callback. Verify the specific prompt before clicking a generic Yes.
+Each action locates its control again, even if Cancel now occupies the
+original Dismiss position.
+
+```ts
+const remove = addScreenHandler('notice', async notice => {
+  await notice.element('dismiss').click();
+  await notice.element('question').toHaveAppearance('question.png');
+  await notice.element('yes').click();
+});
+```
+
 For an auto-expiring notice with no button, target the specific message.
 The empty callback leaves the default disappearance check enabled.
 
