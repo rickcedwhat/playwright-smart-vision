@@ -367,7 +367,16 @@ export class FieldExtractor {
       if (!config.parts?.length || isCheckbox || config.animated) {
         if (alternatives && source !== 'live' &&
             (readRect.width !== blankReadRect.width || readRect.height !== blankReadRect.height)) {
-          throw new ValueReadConfigurationError(`Element "${config.name}": different appearance sizes require a shared value region for comparison.`);
+          const reason = `Element "${config.name}": different appearance sizes require a shared value region for comparison.`;
+          // Refreshing another control can also visit a plain heading. Keep its
+          // live landmark, but never treat incomparable pixels as an empty read.
+          if (config.type === ElementType.LABEL && Array.isArray(config.templatePath) &&
+              !config.read && !config.ocrSource && !config.ocrRect && !config.charset &&
+              !config.options && !config.swaps && !config.overflow && !config.animated && !isCheckbox) {
+            return { ...unavailableTarget(config, reason), ...appearance,
+              location: filledRect, blankLocation: blankRect, confidence: located.filledConfidence };
+          }
+          throw new ValueReadConfigurationError(reason);
         }
         filledROI = this.visionUtil.extractROI(this.filledForm, readRect);
         blankROI = source === 'live' ? filledROI.clone() : this.visionUtil.extractROI(blankForm, blankReadRect);

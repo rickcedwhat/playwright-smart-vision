@@ -189,6 +189,14 @@ test('resized controls ignore inherited field reads and compare only configured 
       }
     }
     await extractor.loadForms(blankScreenPath, live);
+    const heading = { name: 'heading', type: ElementType.LABEL, templatePath };
+    const comparison = await extractor.extractElements([heading]);
+    expect(comparison).toMatchObject({ totalElements: 1, emptyElements: 0, filledElements: 0 });
+    expect(comparison.elements[0]).toMatchObject({
+      valueState: 'unavailable', location: { width: 164 }, blankLocation: { width: 104 },
+      appearance: { matched: { file: large } },
+    });
+    await expect(extractor.extractElement({ ...heading, read: 'ocr' })).rejects.toThrow(/shared value region/);
     const field = { name: 'customer', type: ElementType.FIELD, templatePath };
     await expect(extractor.extractElement(field)).rejects.toThrow(/shared value region/);
     const result = await extractor.extractElement({ ...field, parts: [
