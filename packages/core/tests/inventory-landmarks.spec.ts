@@ -197,7 +197,7 @@ for (const deviceScaleFactor of [1, 2]) {
   });
 }
 
-test('above uses the matched top edge to exclude duplicate text below a moved footer', async ({ page }, info) => {
+test('above and rightOf use strict matched edges after a footer moves', async ({ page }, info) => {
   await page.setViewportSize({ width: 960, height: 700 });
   await page.setContent('<canvas width="960" height="700"></canvas><style>body{margin:0}</style>');
   const draw = (offset: { x: number; y: number }) => page.evaluate(({ x, y }) => {
@@ -248,7 +248,7 @@ test('above uses the matched top edge to exclude duplicate text below a moved fo
     }
     const current = info.outputPath('current.png');
     await page.screenshot({ path: current });
-    const { location: { y: topEdge } } = await extractor.locateOnScreenshot(current, {
+    const { location: { x: leftEdge, width: landmarkWidth, y: topEdge } } = await extractor.locateOnScreenshot(current, {
       name: 'activityLog',
       templatePath: footer,
     });
@@ -261,16 +261,71 @@ test('above uses the matched top edge to exclude duplicate text below a moved fo
         const word = (text: string, y: number) => ({
           text, confidence: 99, x: 400 * scale, y: y * scale, width: 80 * scale, height: 20 * scale,
         });
-        return [word('Contained', topEdge - 20), word('Straddling', topEdge - 10)];
+        const edge = leftEdge + landmarkWidth;
+        return [
+          word('Contained', topEdge - 20), word('Straddling', topEdge - 10),
+          { ...word('Adjacent', topEdge + 50), x: edge * scale },
+          { ...word('Overlap', topEdge + 80), x: (edge - 1) * scale },
+        ];
       };
       const above = notifications.above('activityLog');
       expect(await above.getAllByText('Contained')).toHaveLength(1);
       expect(await above.getAllByText('Straddling')).toHaveLength(0);
+      const right = notifications.rightOf('activityLog');
+      expect(await right.getAllByText('Adjacent')).toHaveLength(1);
+      expect(await right.getAllByText('Overlap')).toHaveLength(0);
     } finally {
       ocr.extractPageWords = extractPageWords;
     }
     const empty = notifications.below('activityLog').above('notificationHeading');
     await expect(empty.getAllByText(query)).rejects.toThrow('Empty text scope');
+  } finally {
+    extractor.cleanup();
+    await cleanupOCR();
+  }
+});
+
+test('reads the live stock count in Item details without a value crop', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.setContent('<body style="margin:0"><canvas width="1200" height="800"></canvas></body>');
+  const show = async (quantity: number) => {
+    const file = new URL(`../../../benchmarks/results/inventory-maintenance/theme/stock-${quantity}.png`, import.meta.url);
+    await page.evaluate(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      document.querySelector('canvas')!.getContext('2d')!.drawImage(image, 0, 0);
+    }, 'data:image/png;base64,' + (await fs.readFile(file)).toString('base64'));
+  };
+  await show(24);
+  // Author only stable labels on the reference frame. No SKU, quantity or read region.
+  const blankScreenPath = info.outputPath('reference.png');
+  await page.screenshot({ path: blankScreenPath });
+  const elementConfigs = [];
+  for (const [name, clip] of Object.entries({
+    detailsHeading: { x: 584, y: 151, width: 132, height: 28 },
+    availability: { x: 580, y: 284, width: 130, height: 30 },
+  })) {
+    const templatePath = info.outputPath(name + '.png');
+    await page.screenshot({ path: templatePath, clip });
+    elementConfigs.push({ name, templatePath, type: ElementType.LABEL });
+  }
+  await ensureOcrRuntime();
+  const extractor = new FieldExtractor(await getOCRUtil());
+  try {
+    const inventory = ScreenResult.bind(page, extractor, {
+      name: 'inventory', blankScreenPath, elementConfigs,
+    }, info.outputDir);
+    const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+    const quantity = await stock.getByText(/^\d+ units$/, { strict: true, timeout: 0 });
+    await quantity.toHaveText('24 units', { timeout: 0 });
+    await show(0);
+    await expect(quantity.toHaveText('24 units', { timeout: 0 })).rejects.toThrow(/got "0 units"/);
+    await quantity.toHaveText('0 units', { timeout: 0 });
+    await stock.toContainText('0 units', { timeout: 0 });
+    await expect(stock.getAllByText('LT240')).resolves.toHaveLength(0);
+    await expect(inventory.rightOf('availability').leftOf('detailsHeading').getAllByText('units'))
+      .rejects.toThrow('Empty text scope');
   } finally {
     extractor.cleanup();
     await cleanupOCR();

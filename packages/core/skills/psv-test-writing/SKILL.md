@@ -102,7 +102,8 @@ Use `notifications.below('notificationHeading').above('activityLog')` when
 the same message can appear in both a notification area and the activity log.
 
 Author stable named templates for the landmarks. `below()` uses the bottom
-edge, `above()` uses the top edge, and `leftOf()` uses the left edge. The scope
+edge, `above()` uses the top edge, `leftOf()` uses the left edge and
+`rightOf()` uses the right edge. The scope
 intersects those edges and includes only whole OCR words. Each attempt matches all required landmarks
 on one capture. A missing landmark is an error, including for
 `getAllByText()`. Polling lookups share one timeout across the chain.
@@ -110,3 +111,16 @@ Use `strict: true` when a click requires one OCR result. It checks uniqueness
 at lookup and again before dispatch. The default selects the first match.
 If duplicates remain, narrow the scope or use a stable row identifier.
 Use `getAllByText()` when multiple results are intentional.
+
+For a read-only quantity, scope to the visible labels around it. Locate the
+format first so an incorrect number still appears in the assertion failure.
+
+```ts
+import type { ScreenResult } from '@rickcedwhat/playwright-smart-vision';
+
+export async function checkStock(inventory: ScreenResult) {
+  const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+  const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
+  await quantity.toHaveText('24 units');
+}
+```

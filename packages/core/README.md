@@ -389,6 +389,21 @@ const item = await rows.getByText('LT240', { strict: true, timeout: 3000 });
 await item.click();
 ```
 
+For a read-only value in the details panel, use the surrounding labels.
+In Inventory the quantity sits below and to the right of *Item details* and
+above *Availability*. The SKU is on the same line but outside the right-hand scope.
+
+```ts
+const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
+await quantity.toHaveText('24 units');
+```
+
+`rightOf()` includes only words starting at or beyond the matched landmark's
+right edge. Reusing a landmark costs one match per capture. The format query
+lets the assertion report *0 units* when the number is wrong. If the layout
+changes or OCR misses the pattern, the lookup itself can fail.
+
 For scoped strings, built-in OCR tries a 2× grayscale frame on a miss or
 a single low-confidence result, within the lookup budget. This adds OCR work
 only for screenshots up to 2,073,600 source pixels. Regex and custom locators

@@ -44,7 +44,7 @@ export type ScreenExtractor = {
 
 type TextMatchOptions = { preservePunctuation?: boolean };
 type CaptureOptions = TextMatchOptions & { strict?: boolean };
-type TextBoundary = { direction: 'below' | 'above' | 'leftOf'; anchor: ElementConfig };
+type TextBoundary = { direction: 'below' | 'above' | 'leftOf' | 'rightOf'; anchor: ElementConfig };
 type TextScope = readonly TextBoundary[];
 
 function textScopeLabel(scope?: TextScope): string {
@@ -61,6 +61,7 @@ export interface LandmarkTextLookup extends ScopedTextLookup {
   below(name: string): LandmarkTextLookup;
   above(name: string): LandmarkTextLookup;
   leftOf(name: string): LandmarkTextLookup;
+  rightOf(name: string): LandmarkTextLookup;
 }
 
 type CapturedFrame = { image: Buffer; sequence: number; revision: number; deviceScale?: number | undefined };
@@ -634,6 +635,11 @@ export class ScreenResult {
     return this.scopeText([], 'leftOf', name);
   }
 
+  /** Search to the right of the right edge of a named visual landmark. */
+  rightOf(name: string): LandmarkTextLookup {
+    return this.scopeText([], 'rightOf', name);
+  }
+
   private scopeText(existing: TextScope, direction: TextBoundary['direction'], name: string): LandmarkTextLookup {
     if (!this.host || !this.page) throw new Error(`${direction} requires ScreenResult.bind(page, ...)`);
     const anchor = this.host.screen.elementConfigs.find(config => config.name === name);
@@ -643,6 +649,7 @@ export class ScreenResult {
     return {
       below: next => this.scopeText(scope, 'below', next),
       above: next => this.scopeText(scope, 'above', next),
+      rightOf: next => this.scopeText(scope, 'rightOf', next),
       leftOf: next => this.scopeText(scope, 'leftOf', next),
       getByText: (query, options) => this.findText(query, options, scope),
       getAllByText: (query, options) => this.findAllText(query, options, scope),
@@ -708,6 +715,7 @@ export class ScreenResult {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
       let bottom = Infinity;
+      let left = 0;
       let right = Infinity;
       for (const { direction, anchor } of scope) {
         let location = locations.get(anchor);
@@ -724,18 +732,21 @@ export class ScreenResult {
         }
         if (direction === 'below') top = Math.max(top, location.y + location.height);
         else if (direction === 'above') bottom = Math.min(bottom, location.y);
+        else if (direction === 'rightOf') left = Math.max(left, location.x + location.width);
         else right = Math.min(right, location.x);
       }
       checkBudget();
-      // Playwright writes PNG screenshots. IHDR stores the device-pixel height
-      // as a big-endian uint32 at byte 20, without decoding the pixel buffer.
+      // PNG IHDR dimensions are in screenshot pixels, just like landmark and word boxes.
+      const width = image.readUInt32BE(16);
+      right = Math.min(right, width);
       const imageHeight = image.readUInt32BE(20);
       bottom = Math.min(bottom, imageHeight);
-      if (right <= 0 || top >= bottom) {
-        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, right ${right}).`);
+      if (left >= right || top >= bottom) {
+        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, left ${left}, right ${right}).`);
       }
       checkBudget();
-      const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right;
+      const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom &&
+        word.x >= left && word.x + word.width <= right;
       let matches = await matchPageText(image, query, matching, inside, canRead, host.locator, deadline);
       // Small glyphs can merge at native resolution. Retry only scoped string
       // misses or a single unreadable hit. Never collapse duplicate matches.
@@ -743,7 +754,6 @@ export class ScreenResult {
       if ((!matches.length || weak) && !host.locator && typeof query === 'string' && canRead()) {
         // Preserve line context and never turn a clipped word into a match.
         // Cap the extra pass at four times the pixels of a 1080p screenshot.
-        const width = image.readUInt32BE(16);
         if (width * imageHeight <= 1920 * 1080) {
           const { scaledWords } = await import('./utils/scaled-ocr.js');
           const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), canRead);
