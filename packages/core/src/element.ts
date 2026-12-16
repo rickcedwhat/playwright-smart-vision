@@ -1,3 +1,5 @@
+import { PNG } from 'pngjs';
+import { colorCheck, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
 import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
 import { LiveValueUnavailableError } from './types.js';
@@ -561,6 +563,43 @@ export class ScreenElement {
         await this.withOverlay();
       }
     });
+  }
+
+  /** Exact RGB counts for the live matched crop, most common first. */
+  async getColors(options?: { timeout?: number }): Promise<ElementColor[]> {
+    return ocrStep(`element('${this.label}').getColors()`, () => this.observeColors(options?.timeout));
+  }
+
+  /** Require every requested color on one fresh observation of this element. */
+  async toHaveColors(expected: readonly string[], options: HaveColorsOptions = {}): Promise<void> {
+    const check = colorCheck(expected, options);
+    return this.assertionStep(`element('${this.label}').toHaveColors(${JSON.stringify(expected)})`, async () => {
+      await this.observeColors(options.timeout, check);
+    });
+  }
+
+  private async observeColors(timeout?: number, check?: (colors: ElementColor[]) => string | undefined) {
+    const live = this.live;
+    if (this.parentName || !live?.[appearanceFrame]) throw new Error('Color checks require a live, template-backed element.');
+    let colors: ElementColor[] = [];
+    let crop: PNG | undefined;
+    try {
+      await retryAttempts(live, async () => {
+        crop = undefined;
+        const frame = await live[appearanceFrame]!(this.rootName);
+        this.result = retainRead(frame.result, this.result);
+        const observation = readColors(frame);
+        if (!observation.colors) return `Element "${this.label}": ${observation.error}`;
+        colors = observation.colors;
+        crop = observation.crop;
+        const error = check?.(colors);
+        return error && `Element "${this.label}": ${error}`;
+      }, expectTimeout(timeout), 'fresh');
+      return colors;
+    } catch (error) {
+      if (crop) await attachOcrImage(`${this.label} actual colors`, PNG.sync.write(crop));
+      throw error;
+    }
   }
 
   /** Check a named appearance, or use its PNG filename to disambiguate. */

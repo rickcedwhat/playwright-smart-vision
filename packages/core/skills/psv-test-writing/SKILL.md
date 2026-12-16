@@ -59,6 +59,9 @@ Assert field data with `toHaveValue()`. If OCR reads IL as m, inspect the crop w
 
 [Choose a state, appearance or theme check](references/appearances.md) when the design varies.
 Keep alternate labels under one variant and use `toHaveVariant('loading')` for progress.
+For a status color, inspect `await badge.getColors()` on a tight template.
+Use `await badge.toHaveColors(['#008b69'], { minPixels: 50 })` with a threshold
+based on the actual indicator. A color anywhere in the crop counts.
 Reserve `toHaveAppearance('modern')` for a required rendering and `toHaveTheme('dark')` for declared landmarks on one frame.
 Use explicit `enabled` flags for availability. Negated variant assertions require a confirmed other state.
 Check transient feedback immediately after the action and verify that removing it breaks the test.

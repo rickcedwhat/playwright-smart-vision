@@ -26,6 +26,7 @@ export { ScreenResult } from './screen-result.js';
 export type { LandmarkTextLookup, ScopedTextLookup } from './screen-result.js';
 export type { VisualTableDefinition } from './table/vision.js';
 export { ScreenElement, NegatedScreenElement } from './element.js';
+export type { ElementColor, HaveColorsOptions } from './element-colors.js';
 export type { HaveTextOptions, MatchOptions, WaitForOptions } from './element.js';
 export { TextElement, findAllMatches } from './text-element.js';
 export type { TextQuery, TextElementOptions, TextLookupOptions, TextMatch, WordBox } from './text-element.js';
