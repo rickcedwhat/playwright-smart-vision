@@ -1,0 +1,167 @@
+import { test, expect } from '@playwright/test';
+import { statSync, writeFileSync } from 'node:fs';
+import { FieldExtractor } from '../src/field-extractor.js';
+import { ScreenResult } from '../src/screen-result.js';
+import { ElementType, type ElementConfig, type ElementResult } from '../src/types.js';
+import { OCRUtil } from '../src/utils/ocr.js';
+import { ensureCvReady } from '../src/utils/vision.js';
+
+// Capture only fixture pixels. The Lab controls would leak the answer into the search.
+test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
+  await page.goto(new URL('../../demo-app/index.html', import.meta.url).href);
+  await page.mouse.click(400, 230);
+  const choose = (x: number, y: number) => page.mouse.click(120 + x, 80 + y);
+  const capture = (x: number, y: number, width: number, height: number, name: string) =>
+    page.screenshot({ clip: { x, y, width, height }, path: info.outputPath(name + '.png') });
+  const preview = (name: string, dx = 0, dy = 0) => capture(440 + dx, 168 + dy, 572, 444, name);
+  const save = (name: string) => capture(800, 520, 180, 48, name);
+  await save('ready');
+  await capture(466, 440, 142, 26, 'green');
+  const ready = await preview('original');
+  await choose(760, 460);
+  await save('loading');
+  const classic = await preview('classic');
+  await choose(650, 30);
+  const moved = await preview('moved', 136, 72);
+  expect(moved.equals(classic)).toBe(true);
+  await page.mouse.click(256 + 650, 152 + 30);
+  await choose(200, 210);
+  const modern = await preview('modern');
+  await choose(200, 450);
+  const missing = await preview('missing');
+  expect(missing.equals(ready)).toBe(true);
+  await choose(60, 410);
+  await choose(60, 325);
+  await save('disabled');
+  const disabled = await preview('inactive');
+  await choose(200, 325);
+  const locked = await preview('locked');
+  await choose(60, 285);
+  await choose(200, 410);
+  const red = await preview('wrong-color');
+  await choose(60, 410);
+  await choose(200, 125);
+  await capture(472, 308, 508, 48, 'darkField');
+  const dark = await preview('dark');
+  await choose(60, 450);
+  const partial = await preview('partial');
+
+  for (const [a, b] of [[classic, modern], [ready, classic], [ready, red], [ready, disabled], [disabled, locked], [dark, partial]] as const) {
+    expect(a.equals(b)).toBe(false);
+  }
+
+  // Replay the same pixels for all comparisons. Offset and scale the whole preview.
+  await page.setViewportSize({ width: 840, height: 640 });
+  async function show(image: Buffer, dx = 0, dy = 0, scale = 1) {
+    await page.setContent(`<body style="margin:0;background:#2c5aa0">
+      <img style="position:absolute;left:${32 + dx}px;top:${32 + dy}px;width:${572 * scale}px"
+        src="data:image/png;base64,${image.toString('base64')}">`);
+  }
+  await show(ready);
+  const blankScreenPath = info.outputPath('blank.png');
+  await page.screenshot({ path: blankScreenPath });
+  const template = (name: string) => ({ template: info.outputPath(name + '.png') });
+  const button = (names: string[]): ElementConfig => ({
+    name: 'save', type: ElementType.BUTTON,
+    variants: Object.fromEntries(names.map(name => [name, template(name)])),
+  });
+  const full = button(['ready', 'loading', 'disabled']);
+  const status = { name: 'status', type: ElementType.ICON, variants: { green: template('green') } };
+  // Check visual appearance only, with no OCR value assertion.
+  const field = { name: 'project', type: ElementType.LABEL, variants: { dark: template('darkField') } };
+  const tie = { ...full, variants: { loading: template('loading'), other: template('loading') } };
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  type Observation = Pick<ElementResult, 'variant' | 'confidence' | 'location'> & {
+    name: string; query: string; expected: boolean; accepted: boolean;
+    decision: string; scores: Record<string, number | undefined>;
+    expectedLocation: ElementResult['location'];
+  };
+  const rows: Observation[] = [];
+  async function measure(name: string, image: Buffer, config: ElementConfig, query: string,
+    expected: boolean, dx = 0, dy = 0, scale = 1) {
+    await show(image, dx, dy, scale);
+    const screenshot = info.outputPath(name + '-frame.png');
+    await page.screenshot({ path: screenshot });
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'preview', blankScreenPath, elementConfigs: [config],
+    }, info.outputDir);
+    const target = screen.element(config.name);
+    let accepted = true;
+    try {
+      await target.toHaveVariant(query, { timeout: 0 });
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes('does not have variant'))) throw error;
+      accepted = false;
+    }
+    const { variant, confidence, location } = target.info();
+    const scores: Record<string, number | undefined> = {};
+    for (const [key, choice] of Object.entries(config.variants!)) {
+      const probe = await extractor.locateOnScreenshot(screenshot, { ...config, variants: { [key]: choice } });
+      scores[key] = probe.confidence;
+    }
+    // Ground truth comes from the rendered fixture, independently of the winning crop.
+    const [x, y, width, height] = config.name === 'save' ? [360, 352, 180, 48] as const
+      : config.name === 'status' ? [26, 272, 142, 26] as const : [32, 140, 508, 48] as const;
+    const expectedLocation = {
+      x: 32 + dx + x * scale, y: 32 + dy + y * scale, width: width * scale, height: height * scale,
+    };
+    const decision = expected === accepted ? 'correct' : accepted ? 'false positive' : 'false negative';
+    const row = { name, query, expected, accepted, decision, variant, confidence, expectedLocation, location, scores };
+    rows.push(row);
+    return row;
+  }
+
+  try {
+    const original = await measure('classic', classic, full, 'loading', true);
+    const shifted = await measure('moved', moved, full, 'loading', true, 136, 72);
+    await measure('scaled', classic, full, 'loading', true, 0, 0, 1.25);
+    await measure('alternate', modern, full, 'loading', true);
+    const absent = await measure('missing', missing, full, 'loading', false);
+    await measure('only-loading', missing, button(['loading']), 'loading', false);
+    const inactive = await measure('disabled', disabled, full, 'ready', false);
+    await measure('locked', locked, full, 'disabled', false);
+    await measure('tie', classic, tie, 'loading', false);
+    await measure('tie-reversed', classic, { ...tie, variants: {
+      other: template('loading'), loading: template('loading'),
+    } }, 'loading', false);
+    const green = await measure('green', ready, status, 'green', true);
+    await measure('red', red, status, 'green', false);
+    const darkField = await measure('dark', dark, field, 'dark', true);
+    await measure('partial', partial, field, 'dark', false);
+
+    // Warm each library size once. Time offline lookups including PNG reads and decoding.
+    const cost = [];
+    for (const names of [['loading'], ['loading', 'ready'], ['loading', 'ready', 'disabled']]) {
+      const lookup = () => extractor.locateOnScreenshot(info.outputPath('classic-frame.png'), button(names));
+      await lookup();
+      const samples = [];
+      const before = process.memoryUsage.rss();
+      let peak = before;
+      for (let i = 0; i < 11; i++) {
+        const start = performance.now();
+        await lookup();
+        samples.push(performance.now() - start);
+        peak = Math.max(peak, process.memoryUsage.rss());
+      }
+      samples.sort((a, b) => a - b);
+      const bytes = names.reduce((n, key) => n + statSync(template(key).template).size, 0);
+      cost.push({ names, bytes, medianMs: samples[5], workerRssStart: before, maxSampledWorkerRss: peak });
+    }
+    const report = { browser: browser.version(), node: process.version, platform: process.platform,
+      arch: process.arch, rows, cost };
+    const path = info.outputPath('recognition.json');
+    writeFileSync(path, JSON.stringify(report, null, 2) + '\n');
+    await info.attach('recognition', { path, contentType: 'application/json' });
+    console.log('Appearance baseline', path);
+    // Guard known controls, without turning today's false positives into requirements.
+    expect(original).toMatchObject({ accepted: true, location: { x: 392, y: 384 } });
+    expect(shifted).toMatchObject({ accepted: true, location: { x: 528, y: 456 } });
+    expect(absent).toMatchObject({ accepted: false, variant: 'ready', location: absent.expectedLocation });
+    expect(inactive).toMatchObject({ accepted: false, variant: 'disabled', location: inactive.expectedLocation });
+    expect(green).toMatchObject({ accepted: true, location: { x: 58, y: 304 } });
+    expect(darkField).toMatchObject({ accepted: true, location: { x: 64, y: 172 } });
+  } finally {
+    await extractor.dispose();
+  }
+});
