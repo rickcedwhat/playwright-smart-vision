@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
-import { setTimeout as delay } from 'node:timers/promises';
+import { packWithRetry } from './pack-with-retry.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const pkg='@rickcedwhat/playwright-smart-vision';
 const appearanceGuide = 'skills/psv-test-writing/references/appearances.md';
@@ -32,20 +32,12 @@ const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:work,encoding:'utf8'
 async function pack() {
   const args = ['pack', packageSpec, '--ignore-scripts', '--json', '--pack-destination', work];
   if (registry) args.push('--registry=https://registry.npmjs.org', '--prefer-online');
-  const maxAttempts = 24;
-  for (let attempt = 1; ; attempt++) {
-    const result = spawnSync('npm', args, { cwd: work, encoding: 'utf8' });
-    if (result.status === 0) {
-      const packed = JSON.parse(result.stdout);
-      return Array.isArray(packed) ? packed[0] : packed[pkg];
-    }
-    if (!registry || attempt === maxAttempts || !/\b(?:E404|ETARGET)\b/.test(result.stderr)) {
-      throw result.error ?? new Error(`npm pack failed for ${packageSpec}: ${result.stderr}`);
-    }
-    // npm may list the new version on a different edge before pack can fetch it.
-    console.error(`Waiting for ${packageSpec} to become available on npm (attempt ${attempt}/${maxAttempts}).`);
-    await delay(5000);
-  }
+  const stdout = await packWithRetry(
+    () => spawnSync('npm', args, { cwd: work, encoding: 'utf8' }),
+    { registry, packageSpec },
+  );
+  const packed = JSON.parse(stdout);
+  return Array.isArray(packed) ? packed[0] : packed[pkg];
 }
 
 try {
