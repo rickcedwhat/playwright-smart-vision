@@ -10,6 +10,55 @@ to author a template and run your first visual test in a clean npm project.
 [Add Smart Vision to an existing project](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/existing-project-quickstart.md)
 to use it with your own app and review the first test in Template Manager.
 
+## Discover templates in a hand-authored screen
+
+When you already have PNGs, `discoverTemplates(baseDir)` returns an array
+you can inspect and pass to `defineScreen`. It reads directory entries only.
+Keep `blank.png` beside `templates/` for the runtime.
+
+```text
+form/
+  blank.png
+  templates/
+    title.png
+    title.compact.png
+    save/
+      ready.png
+      loading.classic.png
+      loading.modern.png
+```
+
+```ts
+import { defineScreen, ElementType } from '@rickcedwhat/playwright-smart-vision'
+import { discoverTemplates } from '@rickcedwhat/playwright-smart-vision/author'
+
+const baseDir = './form'
+const elements = discoverTemplates(baseDir)
+const form = defineScreen({
+  name: 'form', baseDir, ready: 'title',
+  elements: elements.map(el => el.name === 'save' ? { ...el, type: ElementType.BUTTON } : el),
+})
+```
+
+Here `title` accepts two images. The folder creates one `save` element
+with two states, `ready` and `loading`. The suffix after a dot names an
+appearance of the same element or state. A single file stays a string.
+The unsuffixed file comes first, then named images in filename order.
+Elements sort by name. Set `ready` explicitly when the first element
+isn't a reliable indication that the screen has loaded.
+
+- Names keep their spelling. Start each part with an ASCII letter and use
+  letters, digits, hyphens or underscores. Avoid Windows device names and
+  inherited object keys such as `constructor`.
+- Use one folder level. Mixing `save.png` with `save/`, conflicting case,
+  symlinks and empty groups cause errors. Hidden entries and non-PNG files
+  are ignored. Discovery does not decode images, infer control types,
+  assign enabled flags or write configuration.
+- Keep hand-authored sources separate from Apply output. Screens with
+  `index.json` or `first-pass.json` are refused. Use `inspectLibrary` to
+  review those screens. Discovery ignores `manager.json`, though
+  `defineScreen` can still load its optional field settings.
+
 ## Accept interchangeable images
 
 A hand-written `defineScreen` element can use a single filename or several
