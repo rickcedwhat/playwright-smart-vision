@@ -14,5 +14,7 @@ test('close, credible states are ambiguous in either declaration order', () => {
     expect(result.variantCandidates).toEqual(['disabled', 'locked']);
     expect(result.variant).toBeUndefined();
   }
+  expect(decideVariant(new Map([['ready', 1], ['loading', 0.95]])).variantCandidates)
+    .toEqual(['ready', 'loading']);
   expect(decideVariant(new Map([['ready', 0.99], ['loading', 0.91]]))).toEqual({ variant: 'ready' });
 });

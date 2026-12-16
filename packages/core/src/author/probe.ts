@@ -1,4 +1,4 @@
-import { confidenceFloor, ambiguityMargin } from '../visual-confidence.js';
+import { confidenceFloor, competingScore } from '../visual-confidence.js';
 import fs from 'node:fs/promises';
 import { ensureCvReady, getCv, VisionUtil } from '../utils/vision.js';
 import type { Rect } from '../types.js';
@@ -127,7 +127,7 @@ export function probeTarget(
   }
   const [first, second] = candidates;
   const status = !first || first.confidence < confidenceFloor ? 'insufficient evidence'
-    : second && second.confidence >= confidenceFloor && first.confidence - second.confidence <= ambiguityMargin
+    : second && competingScore(first.confidence, second.confidence)
       ? 'ambiguous' : errors.length ? 'insufficient evidence' : 'likely match';
   return { status, candidates, errors };
 }

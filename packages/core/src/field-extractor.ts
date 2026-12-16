@@ -232,7 +232,9 @@ export class FieldExtractor {
       ? await this.bestTemplateMatch(this.filledForm, config, choices) : undefined;
     // A visual lookup needs only the live winner. In particular, a smaller blank
     // must never force a section-scoped action to relocate on the whole frame.
-    if (alternatives && best && !config.ocrRect && !config.parts?.length &&
+    const visualOnly = Array.isArray(config.templatePath) || config.type === ElementType.BUTTON ||
+      config.type === ElementType.ICON || options.locateOnly;
+    if (visualOnly && best && !config.read && !config.charset && !config.ocrRect && !config.parts?.length &&
         !config.isCheckbox && !config.animated && !config.ocrSource &&
         config.type !== ElementType.CHECKBOX && config.type !== ElementType.FIELD &&
         config.type !== ElementType.DROPDOWN) {
@@ -547,7 +549,9 @@ export class FieldExtractor {
       try {
         // Reject an oversized appearance even if its label alone would fit.
         if ((choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
-        needle = this.labelNeedle(template, config);
+        // Only value-checked fields can rely on the label alone for location.
+        // A button or icon must prove its state with the whole image.
+        needle = choice.variant && !this.usesValueAppearance(config) ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         if (Array.isArray(config.templatePath) || (choice.variant && !this.usesValueAppearance(config))) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
@@ -579,9 +583,8 @@ export class FieldExtractor {
     location: Rect, confidence: number, selectedTemplate?: any,
   ): Promise<Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates'>> {
     const region = config.ocrRect;
-    if (!selected.variant || !region || !this.usesValueAppearance(config)) {
-      return { variant: selected.variant };
-    }
+    if (!selected.variant) return {};
+    if (!region || !this.usesValueAppearance(config)) return decideVariant(new Map());
     if (!(confidence >= 0.7)) return { variantRejection: 'Field anchor is not visible.' };
     if (!boundedValueRect(location, region, image.cols, image.rows)) {
       return { variantRejection: 'Value region is outside the screenshot.' };

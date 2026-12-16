@@ -152,3 +152,53 @@ for (const scenario of ['clipped padding', 'small section', 'oversized section']
     }
   });
 }
+
+test('variant selection preserves whole-template OCR for a changed label', async () => {
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil(), false, {
+    name: 'label reader', languages: ['eng'], supportsCharset: true,
+    create: () => ({ read: () => 'Indiana' }),
+  });
+  try {
+    await extractor.loadForms(asset(''), asset('-in'));
+    for (const type of [undefined, ElementType.LABEL]) {
+      const result = await extractor.extractElement({
+        name: 'state', type, read: 'ocr', charset: 'text', variants: { indiana },
+      });
+      expect(result).toMatchObject({ variant: 'indiana', value: 'Indiana', isEmpty: false });
+    }
+  } finally {
+    await extractor.dispose();
+  }
+});
+
+test('an action rectangle cannot turn a shared label into proof of button state', async ({ page }, info) => {
+  await ensureCvReady();
+  await page.setViewportSize({ width: 320, height: 120 });
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const render = (color: string) => page.setContent(
+      `<div style="width:180px;height:48px;background:${color}"><div style="width:80px;height:48px;background:#888;color:white">Status</div></div>`,
+    );
+    await render('black');
+    const template = info.outputPath('on.png');
+    await page.screenshot({ path: template, clip: { x: 8, y: 8, width: 180, height: 48 } });
+    await render('white');
+    const shot = info.outputPath('off.png');
+    await page.screenshot({ path: shot });
+    const config = {
+      name: 'status', type: ElementType.BUTTON, variants: { on: { template } },
+      ocrRect: { x: 80, y: 0, width: 100, height: 48 },
+    };
+    await extractor.loadForms(shot, shot);
+    for (const result of [
+      await extractor.locateOnScreenshot(shot, config),
+      await extractor.extractElement(config, { locateOnly: true }),
+    ]) {
+      expect(result.variant).toBeUndefined();
+      expect(result.variantRejection).toContain('Weak');
+    }
+  } finally {
+    await extractor.dispose();
+  }
+});
