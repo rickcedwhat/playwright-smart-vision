@@ -88,12 +88,48 @@ test('stored screen scales section and appearance evidence without replacing its
   const save = preview.element('save');
   await save.toBeVisible({ timeout: 0 });
   expect(save.info().location).toEqual({ x: 482, y: 472, width: 225, height: 60 });
-  // A red change must fail the strict RGB check even at the correct scale.
+  // Chromium and OpenCV can interpolate edges differently. Measure this
+  // before introducing a defect so an existing mismatch cannot pass the test.
+  async function differences() {
+    try {
+      await save.toHaveAppearance('save.png', { timeout: 0 });
+      return 0;
+    } catch (error) {
+      const count = error instanceof Error && error.message.match(/(\d+) of 13500 pixels differ/);
+      if (!count) throw error;
+      return Number(count[1]);
+    }
+  }
+  const baseline = await differences();
   await page.setContent(`<body style="margin:0"><img src="data:image/png;base64,${readFileSync(frame('scaled-frame')).toString('base64')}">
     <div style="position:absolute;left:490px;top:490px;background:red;width:8px;height:8px"></div>`);
-  await expect(save.toHaveAppearance('save.png', { timeout: 0 })).rejects.toThrow(/of 13500 pixels differ/);
+  expect(await differences()).toBe(baseline + 64);
   const expected = info.attachments.find(item => item.name === 'save expected save.png')!;
   expect(PNG.sync.read(expected.body!)).toMatchObject({ width: 225, height: 60 });
   expect(readFileSync(dir + '/templates/save.png')).toEqual(PNG.sync.write(button));
   await expect(vision.screen('preview', { scale: 1000 }).refresh()).rejects.toThrow(/scaled size/);
+});
+
+test('downsampling cannot turn a flat image or label strip into a click', async ({ page, vision }, info) => {
+  await page.setViewportSize({ width: 320, height: 240 });
+  await page.setContent('<body onclick="document.title = \'clicked\'">Unrelated screen</body>');
+  for (const width of [4, 64]) {
+    const image = new PNG({ width, height: 4 });
+    // A checkerboard averages to one shade. The wider image keeps a dark value area.
+    for (let y = 0; y < 4; y++) for (let x = 0; x < width; x++) {
+      const i = 4 * (width * y + x);
+      image.data.fill(x < 32 && (x + y) % 2 ? 255 : 0, i, i + 3);
+      image.data[i + 3] = 255;
+    }
+    const templatePath = info.outputPath('tiny-' + width + '.png');
+    writeFileSync(templatePath, PNG.sync.write(image));
+    const screen = vision.screen({
+      name: 'small', blankScreenPath: frame('original'),
+      elementConfigs: [{ name: 'tiny', templatePath, type: ElementType.BUTTON,
+        ...(width === 64 && { ocrRect: { x: 32, y: 0, width: 32, height: 4 } }) }],
+    }, { scale: 0.25 });
+    await expect(screen.element('tiny').click({ timeout: 0 })).rejects.toThrow(/no visible detail/);
+    await expect(screen.waitFor({ timeout: 100 })).rejects.toThrow(/no visible detail/);
+  }
+  expect(await page.title()).toBe('');
 });

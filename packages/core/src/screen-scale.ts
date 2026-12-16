@@ -30,7 +30,10 @@ export function scaleScreen(screen: ScreenConfig, resize: Resize, scale = 1): Sc
   if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('Screen scale must be a positive finite number.');
   const references = new ScaledAssets(scale, resize);
   const edge = (value: number) => Math.round(value * scale);
-  function region<T extends Rect>(box: T): T {
+  function region<T extends Rect>(box: T, masked = false): T {
+    if (masked && (![box.x, box.y, box.width, box.height].every(Number.isInteger) || box.x < 0 || box.y < 0)) {
+      throw new RangeError('valueMask requires a non-negative integer ocrRect before scaling.');
+    }
     const x = edge(box.x), y = edge(box.y);
     const width = edge(box.x + box.width) - x, height = edge(box.y + box.height) - y;
     if (![x, y, width, height].every(Number.isSafeInteger) || width <= 0 || height <= 0) {
@@ -42,8 +45,8 @@ export function scaleScreen(screen: ScreenConfig, resize: Resize, scale = 1): Sc
     ...screen, [assets]: references,
     elementConfigs: screen.elementConfigs.map(config => ({
       ...config, [assets]: references,
-      ...(config.ocrRect && { ocrRect: region(config.ocrRect) }),
-      ...(config.parts && { parts: config.parts.map(region) }),
+      ...(config.ocrRect && { ocrRect: region(config.ocrRect, !!config.valueMask) }),
+      ...(config.parts && { parts: config.parts.map(part => region(part)) }),
     })),
   };
   return scaled;

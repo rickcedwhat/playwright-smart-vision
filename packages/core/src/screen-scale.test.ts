@@ -37,3 +37,10 @@ test('a binding reuses resized pixels until the original changes', () => {
   expect(cache.image('asset.png', Buffer.from(input))).toBe(result);
   expect(cache.image('asset.png', Buffer.from('updated')).toString()).toBe('updated');
 });
+
+test('rounding cannot turn an invalid authored mask into a valid value region', () => {
+  for (const x of [-0.1, 0.25]) {
+    const element = { name: 'customer', valueMask: true as const, ocrRect: { x, y: 0, width: 20, height: 8 } };
+    expect(() => scaleScreen({ ...screen, elementConfigs: [element] }, resize, 1.25)).toThrow(/before scaling/);
+  }
+});

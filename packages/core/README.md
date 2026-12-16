@@ -130,7 +130,11 @@ when translating a matched point to a mouse click. Don't multiply it in again
 if you measured screenshot pixels. A resized reference is limited to
 16,777,216 pixels. A layout change, a font redrawn at another size or an
 unscaled overlay may need separate appearances. Check strict RGB assertions
-carefully because interpolation can change colors. Scaled lookup failures
+carefully because interpolation can change colors. On our 125% replay,
+`toHaveVariant('loading')` passed while `toHaveAppearance('save.png')`
+flagged 598 pixels on the unchanged button. For pixel-level checks, prefer
+a reference captured at the actual size with the same renderer and `scale: 1`.
+Scaled lookup failures
 show the resized reference and skip library suggestions and crop downloads
 to avoid mixing pixel sizes.
 
