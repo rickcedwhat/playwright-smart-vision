@@ -11,6 +11,7 @@ import { VISIBLE_CONFIDENCE } from '../../packages/core/dist/element.js';
 import { ensureOcrRuntime } from '../../packages/core/dist/screen.js';
 import { cleanupOCR, getOCRUtil } from '../../packages/core/dist/utils/ocr.js';
 import { notificationControl } from './fixture.mjs';
+import { installReplay, watchSurfaces } from './surfaces.mjs';
 
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
@@ -23,7 +24,10 @@ const config = { name: 'toast', type: 'label', templatePath: path.join(temp, 'to
 const shot = path.join(temp, 'frame.png');
 const clip = { x: 150, y: 432, width: 434, height: 60 };
 const presets = [1000, 250, 100, 50];
-const methods = ['poll150', 'poll40', 'dedup150', 'signal'];
+const surfaces = process.argv[3] === '--surfaces';
+const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', 'signal'];
+const modes = surfaces ? ['normal', 'second', 'overlay', 'replaced', 'unsupported', 'blocked', 'missing']
+  : ['normal', 'missing', 'wrong', 'duplicate', 'busy'];
 const budget = 700;
 const now = () => performance.now();
 const summary = [];
@@ -118,7 +122,8 @@ async function arm() {
 
 async function measure(page, extractor, method, offset) {
   const frames = [];
-  const dedup = method === 'dedup150' || method === 'signal';
+  const signal = method === 'signal' || (surfaces && method !== 'poll150');
+  const dedup = method === 'dedup150' || signal;
   const store = process.memoryUsage().rss;
   const cpu = process.cpuUsage();
   const start = now();
@@ -141,8 +146,9 @@ async function measure(page, extractor, method, offset) {
       if (match && match.confidence >= VISIBLE_CONFIDENCE) break;
       const remaining = budget - (now() - start);
       if (remaining <= 0) break;
-      if (method === 'signal') {
-        reason = await page.evaluate(ms => window.waitForFrame(ms), Math.min(remaining, 350));
+      if (signal) {
+        const fallback = method === 'all150' ? 150 : 350;
+        reason = await page.evaluate(ms => window.waitForFrame(ms), Math.min(remaining, fallback));
       } else {
         reason = 'timer';
         await sleep(Math.min(remaining, method === 'poll40' ? 40 : 150));
@@ -159,14 +165,28 @@ async function measure(page, extractor, method, offset) {
 }
 
 async function run(page, extractor, expected, mode, duration, offset, method) {
-  await page.mouse.click(170 + presets.indexOf(duration) * 110, 234);
+  if (surfaces) await page.evaluate(ms => { window.duration = ms; }, duration);
+  else await page.mouse.click(170 + presets.indexOf(duration) * 110, 234);
   await page.evaluate(() => { window.paints = []; });
-  let result;
+  let result, subscriptions;
+  const watch = surfaces && method !== 'poll150';
   try {
+    if (watch) {
+      subscriptions = await page.evaluate(watchSurfaces, method === 'first350');
+      const supported = !['blocked', 'unsupported'].includes(mode);
+      const multiple = mode === 'second' && method !== 'first350';
+      assert.equal(subscriptions, supported ? (multiple ? 2 : 1) : 0);
+    }
     if (method === 'signal') await page.evaluate(arm);
     result = await measure(page, extractor, method, offset);
   } finally {
-    if (method === 'signal') await page.evaluate(() => window.disposeSignal?.());
+    if (watch || method === 'signal') {
+      const cleanup = await page.evaluate(() => window.disposeSignal?.());
+      if (watch) {
+        assert(cleanup.ended, 'Stream tracks must stop after every search');
+        assert.deepEqual(cleanup.playbackErrors, []);
+      }
+    }
   }
   const visible = mode !== 'missing' && mode !== 'duplicate';
   if (visible) await page.waitForFunction(() => {
@@ -187,7 +207,7 @@ async function run(page, extractor, expected, mode, duration, offset, method) {
   if (mode === 'wrong' && accepted) {
     await fs.writeFile(path.join(output, method + '-wrong.png'), frames.at(-1).bytes);
   }
-  return { mode, duration, offset, method, ...stats, paintedMs: hidden ? hidden.time - shown.time : null,
+  return { mode, duration, offset, method, subscriptions, ...stats, paintedMs: hidden ? hidden.time - shown.time : null,
     accepted, caught: accepted && last.exact, frames: observations };
 }
 
@@ -196,15 +216,17 @@ try {
   browser = await chromium.launch();
   await ensureOcrRuntime();
   extractor = new FieldExtractor(await getOCRUtil());
-  for (const mode of ['normal', 'missing', 'wrong', 'duplicate', 'busy']) {
-    const file = path.join(temp, mode + '.html');
-    const ordinary = mode === 'normal' || mode === 'busy';
-    await fs.writeFile(file, ordinary ? html : notificationControl(html, mode));
+  for (const mode of modes) {
+    const ordinary = surfaces ? mode !== 'missing' : mode === 'normal' || mode === 'busy';
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    await page.addInitScript(instrument);
-    await page.goto(pathToFileURL(file).href);
-    await page.mouse.click(290, 240);
-    await page.mouse.click(240, 372);
+    if (!surfaces || mode === 'normal') {
+      const file = path.join(temp, mode + '.html');
+      await fs.writeFile(file, ordinary ? html : notificationControl(html, mode));
+      await page.addInitScript(instrument);
+      await page.goto(pathToFileURL(file).href);
+      await page.mouse.click(290, 240);
+      await page.mouse.click(240, 372);
+    }
     if (mode === 'normal') {
       await page.screenshot({ path: path.join(output, 'before.png') });
       await page.mouse.click(200, 299);
@@ -222,10 +244,22 @@ try {
         ctx.fillRect(2, 2, 24, 24);
       }, 40);
     });
-    const durations = mode === 'normal' ? [50, 100, 250] : mode === 'busy' ? [100] : [250];
+    if (surfaces) {
+      await page.goto('about:blank');
+      const png = async name => 'data:image/png;base64,' + await fs.readFile(path.join(output, name + '.png'), 'base64');
+      await page.evaluate(installReplay, { mode, before: await png('before'), saved: await png('saved') });
+      for (const show of [true, false]) {
+        await page.evaluate(value => window.calibrate(value), show);
+        const frame = await page.screenshot();
+        assert.equal(crop(frame).equals(expected), show, 'Unexpected replay pixels: ' + mode);
+      }
+    }
+    const durations = surfaces
+      ? (ordinary ? [100, 500] : [100])
+      : mode === 'normal' ? [50, 100, 250] : mode === 'busy' ? [100] : [250];
     for (const duration of durations) {
       const rows = [];
-      for (const offset of ordinary ? [25, 75, 125, 175, 225] : [75]) {
+      for (const offset of ordinary && duration !== 500 ? [25, 75, 125, 175, 225] : [75]) {
         const first = (rows.length / methods.length) % methods.length;
         for (const method of methods.slice(first).concat(methods.slice(0, first))) {
           const row = await run(page, extractor, expected, mode, duration, offset, method);
@@ -246,9 +280,21 @@ try {
     chromium: browser.version(), threshold: VISIBLE_CONFIDENCE, budget, summary,
   }, null, 2) + '\n');
   assert(summary.some(r => r.mode === 'normal' && r.caught), 'No positive control matched');
-  assert(summary.every(r => r.mode === 'normal' || r.mode === 'busy' || !r.trialsWithExactFrame),
+  assert(summary.every(r => !['missing', 'wrong', 'duplicate'].includes(r.mode) || !r.trialsWithExactFrame),
     'A negative control contained the exact target');
   assert(summary.some(r => r.frameWakes > 0), 'No video frame callbacks observed');
+  if (surfaces) {
+    for (const r of summary) {
+      if (['blocked', 'unsupported'].includes(r.mode)) assert.equal(r.frameWakes, 0);
+      const observesTarget = r.mode === 'normal' && r.method !== 'poll150'
+        || r.mode === 'second' && r.method.startsWith('all');
+      if (observesTarget && r.duration === 100) {
+        assert(r.frameWakes > 0, r.mode + ' ' + r.method + ' never woke on a frame');
+      }
+      assert.equal(r.falseAccepts, 0);
+      if (r.duration === 500) assert.equal(r.caught, r.trials, r.mode + ' ' + r.method + ' missed long control');
+    }
+  }
 } finally {
   try {
     extractor?.cleanup();

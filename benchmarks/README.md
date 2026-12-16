@@ -286,6 +286,36 @@ setup. Retaining PNGs for later checks and garbage collection affect RSS.
 Repeat runs before drawing conclusions. This single-canvas experiment doesn't
 establish support for other browsers, video streams or off-canvas changes.
 
+### Same pixels on different surfaces (#287)
+
+Run `node benchmarks/notifications/retries.mjs /tmp/toast-surfaces --surfaces`
+after building. The experiment captures the real Notifications screen before
+and during a toast, then replays the images on a blank page. Calibration checks
+the toast crop in both frames before timing. The observer never reads fixture
+state. It only requests a fresh screenshot when a canvas produces a video frame
+or a timer expires. The replay never draws a starter pixel to wake the stream.
+
+| Schedule | Canvas subscriptions at search start | Pause after a miss if silent |
+| --- | --- | --- |
+| `poll150` | None | 150 ms |
+| `first350` | First canvas | 350 ms |
+| `all350` | All available canvases | 350 ms |
+| `all150` | All available canvases | 150 ms |
+
+The three signal schedules skip matching consecutive identical PNGs. Compare
+`first350` and `all350` to isolate coverage, then `all350` and `all150` to
+isolate the fallback. The total search budget stays at 700 ms. Each search
+checks that its capture tracks stop. Stream setup and disposal are outside
+the timed loop.
+
+The six positive cases draw on the first canvas, a second canvas, an image
+overlay, a replacement canvas, or a canvas with capture missing or throwing
+a simulated `SecurityError`. Each has five offsets for a 100 ms toast and one
+500 ms control per method. A no-toast control brings the total to 148 trials.
+The replacement happens after subscription. No observer follows new nodes.
+Only the screenshot supplies match evidence. See `runs.jsonl` for each
+screenshot's trigger, timing and independent exact-pixel check.
+
 ### Recording exercise
 
 For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`

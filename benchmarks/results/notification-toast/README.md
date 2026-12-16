@@ -69,3 +69,34 @@ All four methods rejected the missing and duplicate-text controls but
 The signal merits more testing. This sample covers one seeded canvas in
 Chromium. Even the 40 ms schedule varied from 3/5 to 5/5 on the shortest
 toast. Keep the current defaults while testing other surfaces and engines.
+
+## Where the frame signal stops helping (#287)
+
+[How to repeat the surface experiment](../../README.md#same-pixels-on-different-surfaces-287).
+One Chromium run, with a 100 ms toast triggered at five different offsets.
+The same screenshots supplied the before and after pixels on every surface.
+The numbers are exact toast sightings accepted by the matcher.
+
+| Target surface | Poll 150 ms | First canvas, 350 ms fallback | All canvases, 350 ms fallback | All canvases, 150 ms fallback |
+| --- | ---: | ---: | ---: | ---: |
+| First canvas | 2/5 | 5/5 | 5/5 | 5/5 |
+| Second canvas | 2/5 | 0/5 | 5/5 | 5/5 |
+| Image overlay | 2/5 | 0/5 | 0/5 | 2/5 |
+| Replaced canvas | 2/5 | 0/5 | 0/5 | 2/5 |
+| API missing | 2/5 | 0/5 | 0/5 | 2/5 |
+| Capture blocked | 2/5 | 0/5 | 0/5 | 2/5 |
+
+The second canvas only helped when observed. An image overlay never needed
+to redraw a canvas. At the 175 ms trigger offset, the next screenshot with
+a 350 ms fallback came after the overlay disappeared. The 150 ms fallback
+caught it. The click offsets deliberately stress the gap between captures.
+These counts do not estimate population success rates.
+
+All 24 longer controls (500 ms) passed and all four no-toast controls stayed
+negative. Missing and blocked capture were simulated. The experiment only
+subscribes at the start of each search. A canvas created later can be missed.
+
+**Recommendation.** Keep periodic screenshots at the existing cadence.
+Experiment with canvas frames as extra wakeups. Measure the cost of watching
+many canvases, replacement detection, navigation and real cross-browser
+support before exposing a public option.
