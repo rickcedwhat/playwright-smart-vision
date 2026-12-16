@@ -161,6 +161,14 @@
     const notificationsTile = { ...dropdownsTile, x: 32, y: 238 };
     const floatingTile = { ...notificationsTile, x: 366 };
     const nameField = { x: 64, y: 192, width: 380, height: 60 };
+    const raisedLabel = { x: nameField.x + 12, y: nameField.y - 10, width: 108, height: 20 };
+    function labelRaised() {
+      return profileName.focused || profileName.value.length > 0;
+    }
+    function hitsNameField(x, y) {
+      return !profileName.disabled && (containsPoint(nameField, x, y) ||
+        (labelRaised() && containsPoint(raisedLabel, x, y)));
+    }
     const nameSubmit = { x: 64, y: 312, width: 112, height: 36 };
     const nameToggle = { x: 548, y: 312, width: 148, height: 36 };
     function newNameField() {
@@ -253,7 +261,7 @@
       if (floating) {
         const { value, focused, selected, disabled, checked } = profileName;
         const invalid = checked && value.trim().length < 3;
-        const raised = focused || value.length > 0;
+        const raised = labelRaised();
         const accent = disabled ? '#8291a0' : invalid ? '#b42332' : focused ? '#1762c0' : '#526477';
         const border = focused || invalid ? 2 : 1;
         const { x: left, y: top, width: w, height: h } = nameField;
@@ -262,7 +270,7 @@
         block(nameField, accent);
         block({ x: left + border, y: top + border, width: w - border * 2, height: h - border * 2 },
           disabled ? '#edf0f4' : '#fff');
-        if (raised) block({ x: left + 12, y: top - 10, width: 108, height: 20 }, '#fff');
+        if (raised) block(raisedLabel, '#fff');
         text('Display name', left + 18, raised ? top : top + h / 2, raised ? 14 : 20, accent);
         ctx.font = '20px Arial';
         const valueWidth = ctx.measureText(value).width;
@@ -381,7 +389,7 @@
       } else if (currentView === 'strats-floating') {
         const field = profileName;
         field.selected = false;
-        field.focused = !field.disabled && containsPoint(nameField, x, y);
+        field.focused = hitsNameField(x, y);
         if (containsPoint(nameToggle, x, y)) {
           field.disabled = !field.disabled;
           field.checked = false;
@@ -2031,7 +2039,7 @@
         const left = x - stratsWindow.x;
         const top = y - stratsWindow.y;
         if (currentView === 'strats-floating') {
-          if (!profileName.disabled && containsPoint(nameField, left, top)) return 'text';
+          if (hitsNameField(left, top)) return 'text';
           const buttons = [stratsClose, stratsBack, stratsReset, nameToggle];
           if (!profileName.disabled) buttons.push(nameSubmit);
           return buttons.some(rect => containsPoint(rect, left, top)) ? 'pointer' : 'default';

@@ -27,7 +27,8 @@ test('two label crops follow one canvas input through focus, validation and disa
   await page.mouse.click(720, 433);
   await page.mouse.click(260, 325);
   await capture('focused');
-  const raised = await asset('raised-label', 187, 286, 103, 24);
+  // Its center sits above the outline. Refilling must work from the label itself.
+  const raised = await asset('raised-label', 187, 284, 103, 20);
   await page.keyboard.press('Tab');
   const extractor = await createOcrExtractor();
   try {
