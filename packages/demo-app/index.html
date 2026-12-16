@@ -118,7 +118,7 @@
         box(352, 168, 508, 1, secondary);
         label('Project name', 352, 206, secondary);
         const darkField = dark && model.defect !== 'Light field';
-        box(352, 228, 508, 48, darkField ? '#2c3d53' : pale);
+        box(352, 228, 508, 48, darkField ? '#2c3d53' : pale, 0);
         label('Atlas', 368, 252, darkField ? fg : ink, '17px Arial');
         label(model.favorite ? '★' : '☆', 802, 138, accent, '30px Arial');
         area(790, 112, 58, 54, () => { model.favorite = !model.favorite; });
@@ -131,7 +131,7 @@
         // Same shape and near-identical luminance, deliberately different hue.
         box(352, 366, 14, 14, model.defect === 'Wrong color' ? '#bb3333' : '#008b69', 7);
         label('Connected', 378, 373, secondary);
-        box(352, 444, 110, 40, '#293e57');
+        box(352, 444, 110, 40, '#293e57', 0);
         label('◆   Atlas', 370, 464, 'white', 'bold 15px Arial');
         const loading = model.state === 'Loading' && model.defect !== 'No loading';
         const unavailable = model.state === 'Disabled' || model.state === 'Locked';
