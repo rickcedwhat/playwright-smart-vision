@@ -1,3 +1,4 @@
+import { templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
 import { getCv, VisionUtil } from './utils/vision.js';
@@ -57,7 +58,12 @@ const VALUE_PIXEL_TOLERANCE = 8;
 type TemplateChoice = { file: string; variant?: string };
 
 function templateChoices(config: ElementConfig): TemplateChoice[] {
-  if (config.templatePath) return [{ file: config.templatePath }];
+  if (config.templatePath !== undefined) {
+    if (config.variants && typeof config.templatePath !== 'string') {
+      throw new ValueReadConfigurationError(`Element "${config.name}" cannot combine template alternatives and variants.`);
+    }
+    return templateFiles(config.name, config.templatePath).map(file => ({ file }));
+  }
   const choices = Object.entries(config.variants ?? {}).map(([variant, entry]) => {
     if (!variant.trim() || typeof entry?.template !== 'string' || !entry.template.trim()) {
       throw new ValueReadConfigurationError(`Element "${config.name}" has an invalid template for variant "${variant}".`);
@@ -485,7 +491,8 @@ export class FieldExtractor {
 
   // Constrain candidate selection to the same section used during extraction.
   private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[]) {
-    if (!config.sectionTemplatePath || !this.usesValueAppearance(config)) {
+    const alternatives = Array.isArray(config.templatePath);
+    if (!config.sectionTemplatePath || (!alternatives && !this.usesValueAppearance(config))) {
       return this.scoreTemplates(image, config, choices);
     }
     const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
@@ -512,7 +519,7 @@ export class FieldExtractor {
       let needle = template;
       try {
         // Extraction rejects an oversized variant even if its label alone would fit.
-        if (choice.variant && !fitsInside(template, image)) continue;
+        if ((choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         needle = this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         const match = this.visionUtil.matchTemplate(image, needle);
@@ -710,8 +717,8 @@ export class FieldExtractor {
       throw new Error('customMatcher is required');
     }
 
-    if (!config.templatePath) {
-      throw new Error(`Element "${config.name}" with customMatcher requires templatePath to locate the element`);
+    if (typeof config.templatePath !== 'string' || !config.templatePath) {
+      throw new Error(`Element "${config.name}" with customMatcher requires a single templatePath`);
     }
 
     const templateBuffer = await fs.readFile(config.templatePath);

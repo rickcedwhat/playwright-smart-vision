@@ -1,3 +1,4 @@
+import { templateFiles } from './template-files.js';
 import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
@@ -540,13 +541,13 @@ export class ScreenResult {
     const { rightBoundary, bottomBoundary } = definition;
     const names = [...columns.map(column => column.anchor), rightBoundary, ...(bottomBoundary !== undefined ? [bottomBoundary] : [])];
     if (new Set(names).size !== names.length) throw new Error('Visual table landmarks must be distinct.');
-    const templates = new Map<string, string>();
+    const templates = new Map<string, readonly string[]>();
     for (const name of names) {
       const matches = host.screen.elementConfigs.filter(config => config.name === name);
       if (matches.length !== 1 || !matches[0]?.templatePath) {
         throw new Error(`Table landmark "${name}" must identify one screen element with a base template.`);
       }
-      templates.set(name, matches[0].templatePath);
+      templates.set(name, templateFiles(name, matches[0].templatePath));
     }
     const landmarks = { columns, rightBoundary, ...(bottomBoundary !== undefined && { bottomBoundary }) };
     return createTable({

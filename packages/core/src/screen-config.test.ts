@@ -23,3 +23,25 @@ test.each(['', '../other.png', 'data.txt', 'D:private.png', 'c:/private.png'])('
   const variants = { gold: { filename } };
   expect(() => storageElementConfig('/screens', { name: 'title', variants })).toThrow(/title.*gold.*filename/);
 });
+
+test('defineScreen resolves interchangeable images without inventing variants', () => {
+  const baseDir = path.join(os.tmpdir(), 'psv-appearances');
+  const { elementConfigs } = defineScreen({ baseDir, name: 'lab', elements: [
+    { name: 'plain', template: 'a.png' },
+    { name: 'one', template: ['a.png'] },
+    { name: 'both', template: ['a.png', 'other/b.png'] as const },
+  ] });
+  const first = path.join(baseDir, 'templates', 'a.png');
+  expect(elementConfigs.map(el => el.templatePath)).toEqual([
+    first, first, [first, path.join(baseDir, 'templates', 'other', 'b.png')],
+  ]);
+  expect(elementConfigs[2]?.variants).toBeUndefined();
+});
+
+test('defineScreen explains invalid template lists and conflicting states', () => {
+  const define = (template: string[], variants?: Record<string, { template: string }>) =>
+    defineScreen({ name: 'lab', baseDir: '.', elements: [{ name: 'save', template, ...(variants && { variants }) }] });
+  expect(() => define([])).toThrow(/save.*non-empty/);
+  expect(() => define(['one.png', ' '])).toThrow(/save.*non-empty/);
+  expect(() => define(['one.png'], { loading: { template: 'two.png' } })).toThrow(/save.*template and variants/);
+});
