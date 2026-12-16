@@ -109,3 +109,18 @@ and 50 ms duration presets. **Save settings** triggers the toast, and
 **Reset** restores the default duration and clears the notification. The
 [toast benchmark report](../../benchmarks/results/notification-toast/README.md)
 covers timing and false-positive controls.
+
+## Appearance Lab
+
+Open **Appearance Lab** from the desktop. The controls on the left change
+the canvas preview on the right. Click Save to hold the loading state and
+switch between Classic and Modern wording. Choose Ready to start over.
+The star and checkbox toggle independently. Move shifts the window without
+changing the preview. Reset restores the original position and settings.
+
+Try these defects one at a time. Wrong color changes the connection dot
+from green to red at similar grayscale intensity. Light field leaves the
+project name in light mode when the rest of the preview is dark. No loading
+keeps Save visible during Loading. The Atlas badge stays the same in both
+themes. Use the preview alone for recognition so the selected controls
+cannot give away the expected answer.
