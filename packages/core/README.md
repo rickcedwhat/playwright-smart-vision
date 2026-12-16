@@ -171,8 +171,32 @@ or a negated variant assertion. Check `info().variantRejection` for details.
 
 This stricter rule also applies to existing single-image states. Add an
 approved image for a legitimate alternate rendering. Match scores use
-grayscale, so a hue change alone can go undetected. Template Manager and
-stored screen indexes still use one filename per state.
+grayscale, so a hue change alone can go undetected. Apply-managed indexes
+still use one filename per state.
+
+### Check a particular image and its color
+
+Use a variant when either wording is acceptable. Use a specific appearance
+when the test needs to verify the exact label, icon or color.
+
+```ts
+const save = vision.screen(form).element('save')
+await save.toHaveVariant('loading') // either approved wording
+await save.toHaveAppearance('loading.modern.png', { timeout: 2000 }) // only “Saving now”
+```
+
+Pass the unique filename of a PNG configured on that live element. Each
+attempt locates the element in grayscale, then checks the requested image
+against the full crop at that location on the same screenshot. The state
+must be confirmed for a variant. Every RGB channel must be within eight
+levels at every pixel. Alpha is ignored. Use a stable crop because dynamic
+text, scale changes and font rendering can affect this strict comparison.
+
+On failure, Playwright attaches the expected PNG and, when the location
+is confirmed, the actual crop. These can contain application data. A zero
+timeout takes one observation. This positive assertion requires a live
+template-backed element. It does not read a field value or support parts
+or custom matchers.
 
 ## Debug a failed lookup
 

@@ -200,6 +200,36 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     const darkField = await measure('dark', dark, field, 'dark', true);
     await measure('partial', partial, field, 'dark', false);
 
+    // Explicit appearance checks verify the RGB crop on the same frame as the lookup.
+    const live = (config: ElementConfig) => ScreenResult.bind(page, extractor, {
+      name: 'preview', blankScreenPath, elementConfigs: [config],
+    }, info.outputDir).element(config.name);
+    const badge = live(status);
+    await show(ready, 136, 72);
+    await badge.toHaveAppearance('green.png', { timeout: 0 });
+    await show(red);
+    await badge.toHaveVariant('green', { timeout: 0 }); // Deliberate grayscale false positive.
+    const firstAttachment = info.attachments.length;
+    await expect(badge.toHaveAppearance('green.png', { timeout: 0 })).rejects.toThrow(/pixels differ in RGB/);
+    expect(info.attachments.slice(firstAttachment).map(a => a.name)).toEqual(['status expected green.png', 'status actual']);
+    for (const [index, attachment] of info.attachments.slice(firstAttachment).entries()) {
+      writeFileSync(info.outputPath(index ? 'actual-color.png' : 'expected-color.png'), attachment.body!);
+    }
+    await show(modern);
+    const groupedSave = live(grouped);
+    await groupedSave.toHaveAppearance('loading-now.png', { timeout: 0 });
+    await expect(groupedSave.toHaveAppearance('loading.png', { timeout: 0 })).rejects.toThrow(/pixels differ in RGB/);
+    await expect(groupedSave.toHaveAppearance('absent.png', { timeout: 0 })).rejects.toThrow(/No configured template/);
+    const plain = live({ name: 'save', type: ElementType.BUTTON, templatePath: loading.template });
+    await plain.toHaveAppearance('loading-now.png', { timeout: 0 });
+    await show(dark);
+    await live(field).toHaveAppearance('darkField.png', { timeout: 0 });
+    await show(partial);
+    await expect(live(field).toHaveAppearance('darkField.png', { timeout: 0 })).rejects.toThrow(/expected appearance/);
+    await show(ready);
+    await expect(live({ ...full, variants: { loading } }).toHaveAppearance('loading.png', { timeout: 0 }))
+      .rejects.toThrow(/No confirmed appearance/);
+
     // Rerun the alternate wording with explicitly approved images.
     for (const [name, pixels] of [['classic', classic], ['modern', modern]] as const) {
       const result = await measure('grouped-' + name, pixels, grouped, 'loading', true);

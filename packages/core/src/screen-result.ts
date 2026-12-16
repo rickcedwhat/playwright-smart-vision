@@ -1,3 +1,4 @@
+import { appearanceFrame, type AppearanceFrame } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
@@ -25,7 +26,7 @@ import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
   loadForms(blankFormPath: string, filledFormPath: string): Promise<void>;
-  locateOnScreenshot(screenshotPath: string, config: ElementConfig): Promise<ElementResult>;
+  locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
     options?: { locateOnly?: boolean },
@@ -496,6 +497,17 @@ export class ScreenResult {
     if (!handled) return captured;
     // Handlers can replace the on-disk frame.
     return captureScale ? capture() : { image: fs.readFileSync(shot) };
+  }
+
+  /** @internal Keep the pixels and match from exactly the same observation. */
+  async [appearanceFrame](name: string): Promise<AppearanceFrame> {
+    const host = this.host;
+    const config = host?.screen.elementConfigs.find(item => item.name === name);
+    if (!host || !config || config.customMatcher) throw new Error('toHaveAppearance requires a live template-backed element.');
+    return this.withLiveShot(async (shot, frame) => {
+      const result = await withExtractorFrame(host.extractor, () => host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
+      return { result, image: frame.image };
+    });
   }
 
   private async loadExtracted(shot: string, frame: CapturedFrame, visibleTarget?: string): Promise<void> {

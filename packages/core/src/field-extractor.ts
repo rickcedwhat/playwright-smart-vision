@@ -525,21 +525,24 @@ export class FieldExtractor {
   }
 
   // Constrain candidate selection to the same section used during extraction.
-  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[]) {
+  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = false) {
     if (!config.sectionTemplatePath || (!Array.isArray(config.templatePath) && !config.variants)) {
       return this.scoreTemplates(image, config, choices);
     }
     const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
     try {
       if (!fitsInside(section, image)) {
+        if (strictSection) return;
         return this.scoreTemplates(image, config, choices);
       }
-      const origin = this.visionUtil.matchTemplate(image, section).rect;
+      const match = this.visionUtil.matchTemplate(image, section);
+      if (strictSection && (!(match.confidence >= 0.7) || section.data.every((v: number) => v === section.data[0]))) return;
+      const origin = match.rect;
       const crop = this.visionUtil.extractROI(image, origin);
       try {
         const best = await this.scoreTemplates(crop, config, choices);
         // Mirror locateOnBoth when no saved field fits the section.
-        if (!best) return this.scoreTemplates(image, config, choices);
+        if (!best) return strictSection ? undefined : this.scoreTemplates(image, config, choices);
         return { ...best, location: addOrigin(best.location, origin) };
       } finally { crop.delete(); }
     } finally { section.delete(); }
@@ -785,11 +788,16 @@ export class FieldExtractor {
    * Match an element's template against a live screenshot (no blank alignment).
    * Uses the label portion when ocrRect is set so filled values do not tank confidence.
    */
-  async locateOnScreenshot(screenshotPath: string, config: ElementConfig): Promise<ElementResult> {
+  async locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult> {
+    // Explicit appearance assertions require an informative needle and must never
+    // fall back to a decoy outside the configured section.
+    if (options?.strictAppearance && typeof config.templatePath === 'string' && !config.variants) {
+      config = { ...config, templatePath: [config.templatePath] };
+    }
     const choices = templateChoices(config);
     const shot = await this.loadGrayscaleTemplate(screenshotPath);
     try {
-      const best = await this.bestTemplateMatch(shot, config, choices);
+      const best = await this.bestTemplateMatch(shot, config, choices, options?.strictAppearance);
       return {
         name: config.name, type: config.type, value: '', isEmpty: true,
         ...(best ? best.decision ?? await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)
