@@ -156,3 +156,26 @@ will surface as a TypeScript error. The command uses the core library's
 `discoverTemplates` conventions and refuses Apply-managed directories.
 It does not validate image contents. Run tests from the source tree or
 copy the PNGs alongside the emitted modules when compiling ahead of time.
+
+### Check a generated screen in CI
+
+```sh
+pnpm exec smart-vision validate ./screens/form
+pnpm exec smart-vision validate ./screens/form --visual
+```
+
+Validation reads the PNGs and compares the generated references with today's
+file layout. It exits with code 1 for errors including missing or corrupt
+images, identical pixels within one element, and stale or edited references.
+Restore accidentally deleted files. For intentional changes, review the diff
+and rerun `generate`. Images must be non-interlaced PNGs up to 64 MiB and
+32 million pixels each.
+
+Warnings allow CI to pass. Separate controls may share an image. With
+`--visual`, the CLI also checks each crop against `blank.png` for competing
+locations, oversized crops and flat colors. Other states can legitimately
+be absent from that screenshot.
+
+The CLI never executes `screen.mts`. Typecheck it separately. To check
+custom paths, readiness and unused PNGs in the actual definition, call
+`validateScreenTemplates` from the core package's `/author` entry point.

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -142,6 +142,39 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
       assert.equal(await fs.readFile(refs, 'utf8'), first + '// user changes');
       assert.equal(await fs.readFile(screen, 'utf8'), authored);
       await assert.rejects(fs.access(env.SMART_VISION_HOME), { code: 'ENOENT' });
+    });
+
+    await t.test('checks real images without executing or updating the authored module', async () => {
+      const base = path.join(cwd, 'sample');
+      const images = path.join(base, 'templates');
+      const crm = path.join(tools, '../demo-tests/screens/customer-information');
+      const run = (action, ...flags) => execFileSync(command, [...entryArgs, action, 'sample', ...flags], { ...options, stdio: 'pipe' });
+      await fs.mkdir(images, { recursive: true });
+      await fs.copyFile(path.join(crm, 'blank.png'), path.join(base, 'blank.png'));
+      const save = path.join(images, 'save.png');
+      await fs.copyFile(path.join(crm, 'templates/save/enabled.png'), save);
+      run('generate');
+      await fs.writeFile(path.join(base, 'screen.mts'), 'throw new Error("Must not execute")');
+      assert.match(run('validate', '--visual'), /Checked 1 elements?/);
+      await fs.copyFile(save, path.join(base, 'blank.png'));
+      await fs.copyFile(path.join(crm, 'blank.png'), save);
+      const warning = spawnSync(command, [...entryArgs, 'validate', 'sample', '--visual'], options);
+      assert.equal(warning.status, 0);
+      assert.match(warning.stderr, /warning templates\/save.png.*larger than the capture/);
+      const refs = path.join(base, 'templates.generated.mts');
+      const original = await fs.readFile(refs, 'utf8');
+      const away = path.join(base, 'away.png');
+      await fs.rename(save, away);
+      assert.throws(() => run('validate'), error => error.status === 1 && /Restore.*save.png/.test(error.stderr));
+      await fs.rename(away, path.join(images, 'ok.png'));
+      await fs.copyFile(path.join(images, 'ok.png'), path.join(images, 'ok.alt.png'));
+      await fs.writeFile(path.join(images, 'broken.png'), 'broken');
+      assert.throws(() => run('validate'), error => error.status === 1 &&
+        ['Stale references', 'save.png', 'ok.png', 'duplicates', 'broken.png', 'smart-vision generate']
+          .every(text => error.stderr.includes(text)));
+      assert.equal(await fs.readFile(refs, 'utf8'), original);
+      await fs.appendFile(refs, '// edited');
+      assert.throws(() => run('validate'), error => error.status === 1 && /Edited references/.test(error.stderr));
     });
 
     const launchArgs = [...entryArgs, '--dir', './project screens', '--port', '0'];

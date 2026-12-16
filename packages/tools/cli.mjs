@@ -8,6 +8,10 @@ const HELP = `Playwright Smart Vision · Template Manager
 
 Usage: smart-vision [options]
        smart-vision generate <screen-directory>
+       smart-vision validate <screen-directory> [--visual]
+
+  validate         Check PNGs and generated references without running screen.mts
+  --visual         Warn about ambiguous matches on blank.png
 
   generate         Refresh templates.generated.mts and create screen.mts once
 
@@ -92,16 +96,20 @@ try {
       port: { type: 'string' },
       dir: { type: 'string' },
       open: { type: 'boolean' },
+      visual: { type: 'boolean' },
     },
   });
   if (values.help) {
     console.log(HELP);
-  } else if (positionals.length) {
-    if (positionals[0] !== 'generate' || positionals.length !== 2 || !positionals[1].trim() || Object.keys(values).length) {
-      throw new Error('Expected smart-vision generate <screen-directory> without server options.');
+  } else if (positionals.length || values.visual) {
+    const [action, directory] = positionals;
+    if (!['generate', 'validate'].includes(action) || positionals.length !== 2 || !directory.trim() ||
+        Object.keys(values).some(key => key !== 'visual' || action !== 'validate')) {
+      throw new Error('Expected smart-vision generate <screen-directory> or validate <screen-directory> [--visual].');
     }
-    const { generate } = await import('./generate.mjs');
-    generate(positionals[1]);
+    const { generate, validate } = await import('./generate.mjs');
+    if (action === 'generate') generate(directory);
+    else await validate(directory, values.visual);
   } else {
     const value = values.port ?? (process.env.PORT || '2020');
     const port = Number(value);
