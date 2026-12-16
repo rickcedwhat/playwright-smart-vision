@@ -259,6 +259,35 @@ OCR. It records paint timing and whether each captured frame contains the
 toast. It also exposes the false-positive risk of visually similar templates
 and of identical text outside the notification area.
 
+### Retry timing experiment (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-retries`
+with a new output directory. This Chromium experiment uses the built template
+matcher on fresh screenshots. It simulates retry schedules outside the public
+assertion API. It doesn't change the library's retry behavior.
+
+- `poll150` and `poll40` pause 150 or 40 ms after a miss.
+- `dedup150` skips matching a byte-identical repeat of the previous miss.
+- `signal` adds a canvas video frame wakeup with a 350 ms fallback to
+  duplicate skipping. Only the original screenshot matcher can accept a frame.
+
+Each search starts immediately. After 700 ms no new attempt starts. An in-flight
+attempt can finish later. Order rotates across five click offsets (25–225 ms).
+The busy case animates unrelated pixels on the same canvas. Missing, wrong
+message and duplicate text outside the toast area are separate controls.
+
+Compare `before.png` and `saved.png`. In `summary.json`, `caught` counts accepted
+frames whose entire toast region equals the saved reference. `falseAccepts`
+counts other accepted frames. Decoding for this check happens after timing.
+Inspect `runs.jsonl` for each trial's click request, frame intervals and scores.
+Paint times measure canvas draw calls, not monitor presentation. CPU and RSS
+deltas cover the Node process during search, excluding browser and stream
+setup. Retaining PNGs for later checks and garbage collection affect RSS.
+Repeat runs before drawing conclusions. This single-canvas experiment doesn't
+establish support for other browsers, video streams or off-canvas changes.
+
+### Recording exercise
+
 For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`
 into a fresh directory (or recreate it with `notifications/record.mjs`).
 Generate transition crops next to that recording, then prepare both variants
