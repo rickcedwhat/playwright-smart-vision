@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { statSync, writeFileSync } from 'node:fs';
 import { FieldExtractor } from '../src/field-extractor.js';
 import { ScreenResult } from '../src/screen-result.js';
-import { ElementType, type ElementConfig } from '../src/types.js';
+import { ElementType, type ElementConfig, type ElementResult } from '../src/types.js';
 import { OCRUtil } from '../src/utils/ocr.js';
 import { ensureCvReady } from '../src/utils/vision.js';
 
@@ -46,7 +46,7 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
   await choose(60, 450);
   const partial = await preview('partial');
 
-  for (const [a, b] of [[classic, modern], [ready, classic], [ready, red], [disabled, locked], [dark, partial]] as const) {
+  for (const [a, b] of [[classic, modern], [ready, classic], [ready, red], [ready, disabled], [disabled, locked], [dark, partial]] as const) {
     expect(a.equals(b)).toBe(false);
   }
 
@@ -72,7 +72,12 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
   const tie = { ...full, variants: { loading: template('loading'), other: template('loading') } };
   await ensureCvReady();
   const extractor = new FieldExtractor(new OCRUtil());
-  const rows: Array<Awaited<ReturnType<typeof measure>>> = [];
+  type Observation = Pick<ElementResult, 'variant' | 'confidence' | 'location'> & {
+    name: string; query: string; expected: boolean; accepted: boolean;
+    decision: string; scores: Record<string, number | undefined>;
+    expectedLocation: ElementResult['location'];
+  };
+  const rows: Observation[] = [];
   async function measure(name: string, image: Buffer, config: ElementConfig, query: string,
     expected: boolean, dx = 0, dy = 0, scale = 1) {
     await show(image, dx, dy, scale);
@@ -95,8 +100,14 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
       const probe = await extractor.locateOnScreenshot(screenshot, { ...config, variants: { [key]: choice } });
       scores[key] = probe.confidence;
     }
-    const outcome = expected === accepted ? 'correct' : accepted ? 'false positive' : 'false negative';
-    const row = { name, query, expected, accepted, outcome, variant, confidence, location, scores };
+    // Ground truth comes from the rendered fixture, independently of the winning crop.
+    const [x, y, width, height] = config.name === 'save' ? [360, 352, 180, 48] as const
+      : config.name === 'status' ? [26, 272, 142, 26] as const : [32, 140, 508, 48] as const;
+    const expectedLocation = {
+      x: 32 + dx + x * scale, y: 32 + dy + y * scale, width: width * scale, height: height * scale,
+    };
+    const decision = expected === accepted ? 'correct' : accepted ? 'false positive' : 'false negative';
+    const row = { name, query, expected, accepted, decision, variant, confidence, expectedLocation, location, scores };
     rows.push(row);
     return row;
   }
@@ -146,8 +157,8 @@ test('Appearance Lab recognition baseline', async ({ page, browser }, info) => {
     // Guard known controls, without turning today's false positives into requirements.
     expect(original).toMatchObject({ accepted: true, location: { x: 392, y: 384 } });
     expect(shifted).toMatchObject({ accepted: true, location: { x: 528, y: 456 } });
-    expect(absent.accepted).toBe(false);
-    expect(inactive.accepted).toBe(false);
+    expect(absent).toMatchObject({ accepted: false, variant: 'ready', location: absent.expectedLocation });
+    expect(inactive).toMatchObject({ accepted: false, variant: 'disabled', location: inactive.expectedLocation });
     expect(green).toMatchObject({ accepted: true, location: { x: 58, y: 304 } });
     expect(darkField).toMatchObject({ accepted: true, location: { x: 64, y: 172 } });
   } finally {
