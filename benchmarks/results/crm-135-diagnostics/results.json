@@ -1,0 +1,110 @@
+{
+  "issue": 135,
+  "baseline": "crm-135-fresh.json#after",
+  "model": "openai/gpt-6-sol",
+  "harbor": "0.28.0",
+  "codex": "0.174.0",
+  "commit": "e067f51d60f895c2a4afe29492dc751fb447618b",
+  "packageSha256": "1533601c5b413e968934248a31741646f54940c6b2d498dbea6b66a6f8d48969",
+  "submissionSha256": "171dfb7d74da4d07b2027cc82462ebc838ff2b04aa41dd5c8ebcbbde7fa4dbde",
+  "instructionSha256": "d0c9b45440eecb672f7aa8109c81a16c157661c9d6ddc26e6eca4a05bd1b56d3",
+  "authorSeconds": 754,
+  "uncachedInputTokens": 110122,
+  "outputTokens": 21145,
+  "namedElements": 23,
+  "templateImages": 30,
+  "trials": {
+    "normal": {
+      "id": "18c72ffd-b642-4eb3-9c4a-dc58ad4df9a4",
+      "outcomes": [
+        "passed",
+        "passed",
+        "passed"
+      ],
+      "appSha256": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1"
+    },
+    "saving": {
+      "id": "c6d412ed-bd14-4967-9e1c-a46d6e269868",
+      "outcomes": [
+        "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+        "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+        "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\""
+      ],
+      "appSha256": "f30ca8dfab0d5ae1add039a5da5e9f3238f31fe7b4eefafed1dae5154f571dec"
+    },
+    "ada": {
+      "id": "cd357fa3-3b40-4149-b6b7-0f1fa6b13b60",
+      "outcomes": [
+        "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+        "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\"",
+        "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\""
+      ],
+      "appSha256": "fe25e7344384d5a584dcf87754a3586b16e68f9c41c5fe299174a0eb6e1edc3c"
+    },
+    "john": {
+      "id": "285c6db6-ad14-4e9e-b08a-c0ecf70f767e",
+      "outcomes": [
+        "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+        "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\"",
+        "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+      ],
+      "appSha256": "15925708984a6d0d86032418c52ab142a8c7a241de8c4823a773d98a07c45c34"
+    },
+    "state": {
+      "id": "9d5b0128-e5b0-4193-9ecc-d95587e36ac3",
+      "outcomes": [
+        "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\"",
+        "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\"",
+        "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\""
+      ],
+      "appSha256": "d3b65fac43cd827495c20e7d3e7ee233c5fbd6c3fe7220b25c70b1850e2e2b4b"
+    }
+  },
+  "videoSha256": "fa94d581cf96590c3e24c23f832c5a53836a6550e8ace1b0c1791f8d33ded087",
+  "taskSha256": "c2799493730ed7ac5a0dedf60677c5d9317b5a12e85437946ce45f376e55e477",
+  "acceptanceContractSha256": "b1a6629539c0a44dccda57795d4f13d69b51caf674d656851d20151bb06f2e65",
+  "verifierInputsSha256": "9084e406890b1568b37456e12a0a128e0343422eb77b09cc7a69b97d2b69004d",
+  "approval": "Pending human coverage review",
+  "design": "One fresh agent with installed plain skills and screenshot-only instructions. The previous conflicting DOM exception was removed. No questions or coaching. Replay without an agent on four changed apps.",
+  "localTests": {
+    "failed": 6,
+    "passed": 4,
+    "geometryErrors": 0,
+    "timeoutSeconds": [
+      30,
+      75
+    ],
+    "failuresByStep": {
+      "phone": 1,
+      "vinSearch": 3,
+      "customerNumber": 1,
+      "johnAddressTimeout": 1
+    }
+  },
+  "observationsClaimed": 16,
+  "allThreeScreensRoundtripped": true,
+  "optionalOmission": "The suite opens the matching VIN but does not prove that Jane Doe disappears.",
+  "stateRead": {
+    "screenshot": "review/flow-john.png",
+    "initial": {
+      "bounds": [
+        526,
+        323,
+        73,
+        23
+      ],
+      "raw": "wo"
+    },
+    "final": {
+      "bounds": [
+        531,
+        328,
+        70,
+        19
+      ],
+      "raw": "IL",
+      "requiredSwaps": false
+    },
+    "assertion": "await form.element('state').toHaveValue('IL');"
+  }
+}

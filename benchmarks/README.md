@@ -42,6 +42,14 @@ The fresh test used a single Illinois appearance and passed on Indiana. The
 separate supervised replay checks the live field value instead. Keep agent
 scores and follow-up experiments separate.
 
+In the [fresh trial after #269 and #270](results/crm-135-diagnostics/results.json),
+the agent kept `toHaveValue('IL')`. On the same screenshot, the
+[original crop](results/crm-135-diagnostics/initial.png) read as `wo` and the
+[revised crop](results/crm-135-diagnostics/final.png) read as `IL`. The suite
+passed all three normal runs and caught all four regressions on every replay.
+No invalid geometry occurred, so this trial cannot establish the impact of
+the new geometry diagnostic. Human coverage review remains open.
+
 Use a fresh destination and job names for each comparison. This variant uses
 the installed plain skills, screenshot-only exploration and a review of
 `suggestElements()` for every screen. It leaves the interaction strategies
