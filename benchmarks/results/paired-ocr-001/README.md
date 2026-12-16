@@ -191,8 +191,8 @@ Each number counts pixels with at least one RGB channel differing by more than
 eight levels. The allowance was simulated afterward.
 
 For each rendering path we captured separate clean 125% references before
-adding defects. Drawing at (0, 0) and then at (32, 32) changed 39 pixels on
-the fresh canvas. Replaying the already enlarged bitmap preserved every pixel.
+adding defects. When the canvas drew the image first at (0, 0) and then at (32, 32),
+39 pixels exceeded the RGB tolerance. Replaying the already enlarged bitmap preserved every pixel.
 The same-position column measures repeatability in this fixture. Different
 renderers, fonts or machines may produce different counts.
 
