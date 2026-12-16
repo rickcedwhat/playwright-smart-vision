@@ -105,7 +105,8 @@ matching work within the same retry budget. Plain visual alternatives
 identify a control without reading a value or setting a variant. Use a
 field with a shared value region for OCR. Keep distinct states like Ready
 and Disabled in `variants`. A custom matcher still takes one template.
-Template Manager and stored screen indexes still use one base filename.
+Apply-managed indexes still use one base filename. Template Manager also
+supports generated screens with multiple appearances.
 
 ## Give a state more than one image
 
@@ -119,7 +120,7 @@ const form = defineScreen({
     name: 'save', type: ElementType.BUTTON,
     variants: {
       ready: { template: 'save.png', enabled: true },
-      loading: { template: ['saving.png', 'saving-now.png'], enabled: false },
+      loading: { template: ['loading.classic.png', 'loading.modern.png'], enabled: false },
       disabled: { template: 'save-disabled.png', enabled: false },
     },
   }],
@@ -182,10 +183,13 @@ when the test needs to verify the exact label, icon or color.
 ```ts
 const save = vision.screen(form).element('save')
 await save.toHaveVariant('loading') // either approved wording
-await save.toHaveAppearance('loading.modern.png', { timeout: 2000 }) // only “Saving now”
+await save.toHaveAppearance('modern', { timeout: 2000 }) // only “Saving now”
 ```
 
-Pass the unique filename of a PNG configured on that live element. Each
+Use the last name before the extension. For example, `loading.modern.png`
+is `modern` and `green.png` is `green`. Names are case-sensitive. If two
+variants use `modern`, pass a unique filename such as `loading.modern.png`.
+A filename shared across folders is ambiguous. Each
 attempt locates the element in grayscale, then checks the requested image
 against the full crop at that location on the same screenshot. The state
 must be confirmed for a variant. Every RGB channel must be within eight
@@ -197,6 +201,58 @@ is confirmed, the actual crop. These can contain application data. A zero
 timeout takes one observation. This positive assertion requires a live
 template-backed element. It does not read a field value or support parts
 or custom matchers.
+
+### Verify a theme on one screenshot
+
+```ts
+const settings = defineScreen({
+  name: 'settings', baseDir,
+  elements: [
+    { name: 'heading', template: ['heading.light.png', 'heading.dark.png'] },
+    { name: 'project', template: ['project.light.png', 'project.dark.png'] },
+    { name: 'brand', template: 'brand.png' },
+  ],
+  themes: {
+    dark: { heading: 'dark', project: 'dark' },
+    light: { heading: 'light', project: 'light' },
+  },
+})
+
+await vision.screen(settings).toHaveTheme('dark')
+```
+
+Each key inside a theme names a required element. Its value selects an
+appearance already configured for that element. The logo stays shared.
+Ordinary lookups still accept either theme. The assertion neither switches
+the app theme nor infers it. Include at least one distinctive landmark and
+list every region whose regression matters. A dark heading alone cannot
+prove the field also changed. Omitted regions are unchecked.
+
+Every attempt uses one screenshot and checks landmarks in order until the
+first failure. All retries share one timeout. Empty, missing and ambiguous
+definitions fail. Run `validateScreenTemplates(settings)` after renames.
+
+### Which check should I use?
+
+| Question | Check | How it decides |
+| --- | --- | --- |
+| Is this control present? | `toBeVisible()` / `toBeHidden()` | Template confidence. A visible button can have an unknown state. |
+| Which state is it in? | `toHaveVariant('loading')` | Confirmed state across approved images. A field can require matching value pixels. |
+| Is this control available? | `toBeEnabled()` / `toBeDisabled()` | The matched variant's declared flag. |
+| Is this exact rendering correct? | `toHaveAppearance('modern')` | Located crop and RGB comparison. |
+| Did the required regions change together? | `toHaveTheme('dark')` | All listed appearances on one frame. |
+| What does it say? | `toHaveText()`, `toContainText()`, `toHaveValue()` | Read content, typically OCR or a configured clipboard read. |
+| Is a value present? | `toBeEmpty()` / `toBeFilled()` | Extracted field state. |
+| Is the box selected? | `toBeChecked()` / `toBeUnchecked()` | Checkbox extraction, independent of availability. |
+
+**Where OCR can run indirectly.** A successful visible wait, `getVariant()`
+or a screen refresh can extract other fields on that screen. Retrying
+state, availability, checkbox and confidence assertions can also trigger
+this work. The decision itself can still use image evidence. A visual menu
+strategy can read options with OCR, as can text locators and table readers.
+The built-in appearance and theme checks target only their configured
+templates and skip field reads. `value()`, `variant()` and `info()` inspect
+the last observation without starting a new read.
 
 ## Debug a failed lookup
 

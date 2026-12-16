@@ -1,3 +1,4 @@
+import { themeTargets } from '../appearance-check.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
@@ -101,6 +102,9 @@ export async function validateScreenTemplates(
     }
   } finally { visual?.frame.delete(); }
 
+  for (const theme of Object.keys(screen.themes ?? {})) {
+    try { themeTargets(screen, theme); } catch (error) { report('themes.' + theme, String(error)); }
+  }
   const ready = screen.ready;
   const required = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready?.any ?? [];
   for (const name of required) {

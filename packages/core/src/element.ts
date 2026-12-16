@@ -1,4 +1,4 @@
-import { appearanceFrame, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
+import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
 import { LiveValueUnavailableError } from './types.js';
 import type { ElementResult, Rect, ElementType } from './types.js';
@@ -165,7 +165,7 @@ async function retryUntil(
   return retryAttempts(live, attempt, timeout, start);
 }
 
-async function retryAttempts(
+export async function retryAttempts(
   live: LiveScreen | undefined, attempt: () => Promise<string | undefined>,
   timeout: number, start: 'cached' | 'fresh',
 ): Promise<void> {
@@ -563,25 +563,23 @@ export class ScreenElement {
     });
   }
 
-  /** Check the full RGB crop of one configured PNG at the live element's matched location. */
-  async toHaveAppearance(filename: string, options?: { timeout?: number }): Promise<void> {
-    if (typeof filename !== 'string' || !/^[^/\\]+\.png$/i.test(filename)) {
-      throw new TypeError('toHaveAppearance requires a configured PNG filename without a directory.');
-    }
+  /** Check a named appearance, or use its PNG filename to disambiguate. */
+  async toHaveAppearance(name: string, options?: { timeout?: number }): Promise<void> {
+    assertAppearanceName(name);
     const live = this.live;
     if (this.parentName || !live?.[appearanceFrame]) throw new Error('toHaveAppearance requires a live, template-backed element.');
-    return this.assertionStep(`element('${this.label}').toHaveAppearance(${JSON.stringify(filename)})`, async () => {
+    return this.assertionStep(`element('${this.label}').toHaveAppearance(${JSON.stringify(name)})`, async () => {
       let last: AppearanceCheck | undefined;
       try {
         await retryAttempts(live, async () => {
           last = undefined;
           const frame = await live[appearanceFrame]!(this.rootName);
           this.result = retainRead(frame.result, this.result);
-          last = checkAppearance(frame, filename);
+          last = checkAppearance(frame, name);
           return last.error;
         }, expectTimeout(options?.timeout), 'fresh');
       } catch (error) {
-        if (last?.expected) await attachOcrImage(`${this.label} expected ${filename}`, last.expected);
+        if (last?.expected) await attachOcrImage(`${this.label} expected ${name}`, last.expected);
         if (last?.actual) await attachOcrImage(`${this.label} actual`, last.actual);
         throw error;
       } finally {

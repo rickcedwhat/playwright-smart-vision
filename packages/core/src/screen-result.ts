@@ -1,4 +1,5 @@
-import { appearanceFrame, type AppearanceFrame } from './appearance-check.js';
+import { PNG } from 'pngjs';
+import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
@@ -10,11 +11,11 @@ import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
-import { ScreenElement, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
+import { ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { openedMenu } from './menu-region.js';
 import { AmbiguousTextError, findAllMatches, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
-import { ocrStep, expectTimeout } from './ocr-step.js';
+import { attachOcrImage, ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
 import { unhoverBeforeCapture } from './unhover.js';
 import { resolveCharsetSwaps, getOCRUtil, getOcrStrategy, type FieldRead } from './utils/ocr.js';
@@ -497,6 +498,40 @@ export class ScreenResult {
     if (!handled) return captured;
     // Handlers can replace the on-disk frame.
     return captureScale ? capture() : { image: fs.readFileSync(shot) };
+  }
+
+  /** All configured theme landmarks must match on one fresh screenshot. */
+  async toHaveTheme(theme: string, options?: { timeout?: number }): Promise<void> {
+    const host = this.host;
+    if (!host || !this.page) throw new Error('toHaveTheme requires a live screen.');
+    const targets = themeTargets(host.screen, theme);
+    await ocrStep(`screen('${host.screen.name}').toHaveTheme(${JSON.stringify(theme)})`, async () => {
+      let failure: AppearanceCheck | undefined;
+      let label = '';
+      try {
+        await retryAttempts(this, async () => {
+          failure = undefined;
+          return this.withLiveShot(async (shot, frame) => {
+            const decoded = PNG.sync.read(frame.image);
+            for (const { config, appearance } of targets) {
+              const result = await withExtractorFrame(host.extractor, () =>
+                host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
+              const check = checkAppearance({ result, image: frame.image }, appearance, decoded);
+              if (check.error) {
+                failure = check;
+                label = `${theme} / ${config.name}`;
+                return `Theme "${theme}" failed. ${check.error}`;
+              }
+            }
+            return undefined;
+          });
+        }, expectTimeout(options?.timeout), 'fresh');
+      } catch (error) {
+        if (failure?.expected) await attachOcrImage(label + ' expected', failure.expected);
+        if (failure?.actual) await attachOcrImage(label + ' actual', failure.actual);
+        throw error;
+      }
+    });
   }
 
   /** @internal Keep the pixels and match from exactly the same observation. */
