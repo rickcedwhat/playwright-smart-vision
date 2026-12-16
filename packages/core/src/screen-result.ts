@@ -1,3 +1,4 @@
+import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
@@ -75,12 +76,21 @@ export type ScreenHost = {
 };
 
 async function extractComparison(
-  extractor: ScreenExtractor,
+  host: ScreenHost,
+  shot: string,
   configs: readonly ElementConfig[] | ElementConfig[],
   options?: { locateOnly?: boolean },
 ): Promise<ScreenComparison> {
+  const { extractor } = host;
   if (extractor.extractElements) {
-    return extractor.extractElements(configs, options);
+    try {
+      return await extractor.extractElements(configs, options);
+    } catch (error) {
+      if (!(error instanceof ReadGeometryError)) throw error;
+      const failure = new ReadGeometryError(error.geometry, host.screen.name);
+      await attachReadGeometry(failure, shot);
+      throw failure;
+    }
   }
   if (!extractor.extractFields) {
     throw new Error('Extractor must implement extractElements or extractFields');
@@ -129,7 +139,7 @@ export class ScreenResult {
   static async fromShot(shot: string, page: Page, host: ScreenHost): Promise<ScreenResult> {
     const comparison = await withExtractorFrame(host.extractor, async () => {
       await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-      return extractComparison(host.extractor, extractionConfigs(host));
+      return extractComparison(host, shot, extractionConfigs(host));
     });
     return new ScreenResult(comparison, page, host);
   }
@@ -353,7 +363,7 @@ export class ScreenResult {
         const observation = await this.withLiveShot(async (shot, frame) => {
           const comparison = await withExtractorFrame(host.extractor, async () => {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-            return extractComparison(host.extractor, [config], { locateOnly });
+            return extractComparison(host, shot, [config], { locateOnly });
           });
           const root = comparison.elements.find(item => item.name === name);
           const result = part ? root?.parts?.find(item => item.name === part) : root;
@@ -497,7 +507,7 @@ export class ScreenResult {
       : all;
     const comparison = await withExtractorFrame(host.extractor, async () => {
       await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-      return extractComparison(host.extractor, configs);
+      return extractComparison(host, shot, configs);
     });
     if (frame.sequence >= this.completedFrame) {
       this.comparison = comparison;

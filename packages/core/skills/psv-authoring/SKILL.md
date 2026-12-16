@@ -27,6 +27,12 @@ diagnose an authored OCR value from a PNG. Review the screenshot crop, OCR
 input, raw text and final value before changing a template, OCR settings, or
 the expected result. A mismatch can be a correctly read application regression.
 
+For a `ReadGeometryError`, check the named field or part in the attached PNG
+and JSON. A screen wait can read several fields. Verify the matched template,
+capture alignment and viewport before editing the relative region. Retry
+`validateRead()` on the full frame with the named `part` when applicable.
+Keep the assertion intact.
+
 If a label repeats or Detect missed a value, optionally use
 `detectScreen({ screenshot })` from the author entry point. Filter
 `observations` for the relevant `detected` text or `words[].text` and

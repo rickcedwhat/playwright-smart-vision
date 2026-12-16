@@ -48,3 +48,4 @@ export type { SelectOptionStrategy, SelectOptionContext } from './strategies.js'
 export { presets, mergeInitOptions } from './presets.js';
 export { createScreen } from './screen-api.js';
 export type { TypedResult } from './screen-api.js';
+export { ReadGeometryError, type ReadGeometry } from './read-geometry.js';
