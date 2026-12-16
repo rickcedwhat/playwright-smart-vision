@@ -1,0 +1,269 @@
+{
+  "issue": 147,
+  "baseline": "crm-135-diagnostics/results.json",
+  "assetAndTestChanges": {
+    "screens/customer-form/first-pass.json": {
+      "before": "ee6e00e3886258d7a4ed40b8ca5b134fcb4d7ef36b2dab88e0a3eb0e9cb0a7f2",
+      "after": "8d004e93d1f1be535bc87377731ea2d2aaede5315830c9afe41c1f5ee039dc1a"
+    },
+    "screens/customer-form/index.json": {
+      "before": "342a862934e1473f287227124b88f50214bec038df7fbcc7b8381dc44d552617",
+      "after": "67938b7756ed5099614fb663a0a5de1c1fb99d5dcab6516ad238930d8480ba8d"
+    },
+    "screens/customer-form/templates/save-loading-now.png": {
+      "before": null,
+      "after": "315dd7bf38ca1b6149845998076da409332b788249d4889c795f2c645ee0c687"
+    },
+    "screens/customer-list/blank.png": {
+      "before": "7b34e1fcf64cec1e188a2a659b9cb9bad28f179c89911eb9c392e0ca22b84155",
+      "after": "ef81e2c32d8d366c70f7ee7d98cdffe4c054b30fe6dd66eae9452f9d80c110c5"
+    },
+    "screens/customer-list/boxes-annotated.png": {
+      "before": "be390ac0079b9d2df538ba0a76450cd9fa592acda468ab28290a75202a3e027b",
+      "after": "18d3a0b5666ec32175a7f9d1872f0db985a917d3cf673d09e598aba19bc826ee"
+    },
+    "screens/customer-list/boxes.json": {
+      "before": "c2c3b5a10c39df19fcc3b2850ff41f5a93f7c8eeb94a8974fcb34f65ed08382e",
+      "after": "cad559f01aa90fcf3c64a17ef06a2660fe7d48f8962d61e69d9709c3c8af9bf4"
+    },
+    "screens/customer-list/first-pass.json": {
+      "before": "9552b0aa39f3f9e6cb9f5e5b4b61a84190d000deb692a1d91fac5f0bad0ff900",
+      "after": "1630caf75672691f96ab3a9d9d3fcd78da05381f5e75ffd24c7d5f2ab22ddc22"
+    },
+    "screens/customer-list/index.json": {
+      "before": "f0c013434372d3f67b60f790f2c0807f1c3ac8aa28c6a7994b046c969fdcc42f",
+      "after": "ada1865e52c32fcf1963c4ca7a599fbc8a4b8f45f89f89bdfb6d24552ab52061"
+    },
+    "screens/customer-list/templates/add-customer.png": {
+      "before": null,
+      "after": "38957c1e644e2877c9b99d622fde473a70a0b2a7a769f0e3d0c4857038a95018"
+    },
+    "screens/customer-list/templates/new-customer.png": {
+      "before": "3a33c79ad36ac834f0583461d60e9a081a7f1f602485f35dc96ac5cec7455a76",
+      "after": null
+    },
+    "screens/generated.ts": {
+      "before": "0c7161a8d2efd8193330c8359a559f4ed3c543acd3ec5468ae53916117049881",
+      "after": "c0cf35a216b1fc0e82f1e547b811bdf1f059e68dd0ac3c53fb1da6c7a5ed4df8"
+    },
+    "tests/crm-flow.spec.ts": {
+      "before": "2fdfc761b43d4fd6bdea329e15a45a1fce42ece377c1c09b184a51ebbe29523d",
+      "after": "864d1b88887f0e847c953092eadeb7151a4411270b5b3de3e5360e796e936059"
+    }
+  },
+  "trials": {
+    "baseline": {
+      "id": "dbbb490e-fa1c-4b4b-b4e0-f5b006b34c0a",
+      "appSha256": "b7e819295d640b76931be78bc6b01c40628057c1266096c2623b4b22ad94def1",
+      "outcomes": [
+        "passed",
+        "passed",
+        "passed"
+      ]
+    },
+    "maintenance": {
+      "id": "390a551d-adf3-4b48-a397-0761a6a01dd5",
+      "appSha256": "dae8b16a311fb220df34629f64557bde518eda1657da0685bef3eadf52790759",
+      "outcomes": [
+        "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"",
+        "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"",
+        "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\""
+      ],
+      "independentJohnPassed": 3
+    },
+    "standard": {
+      "id": "1b990d75-434f-4fa3-a395-e0d4835a80bb",
+      "appSha256": "1d31870272b8847b98e4b64d1b594545b84a5b8ad9ec344c4ba66548991c736c",
+      "outcomes": [
+        "passed",
+        "passed",
+        "passed"
+      ],
+      "independentJohnPassed": 3
+    },
+    "alternate": {
+      "id": "2850f4d9-33ea-4280-979d-d374b6a215b3",
+      "appSha256": "2120a04b2e074abb936317c00347e39c53ded167e607bcd3d98e15f97345b3a3",
+      "outcomes": [
+        "passed",
+        "passed",
+        "passed"
+      ],
+      "independentJohnPassed": 3
+    },
+    "regression": {
+      "id": "b2b150f9-884b-4967-b567-72f456427f0f",
+      "appSha256": "dae8b16a311fb220df34629f64557bde518eda1657da0685bef3eadf52790759",
+      "outcomes": [
+        "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"",
+        "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\"",
+        "Error: Element \"email\" does not have value \"john@example.com\". Actual: \"john@example.test\""
+      ],
+      "independentJohnPassed": 3
+    },
+    "missing": {
+      "id": "05432cb3-0683-4e3e-9e5f-e96a101d5801",
+      "appSha256": "9986d163f8ccc2887b7057bfbcd0671dbb022ff50a15fb193d43733c6d591c24",
+      "outcomes": [
+        "Expected pattern: /^loading(?:Now)?$/ Received string:  \"enabled\"",
+        "Expected pattern: /^loading(?:Now)?$/ Received string:  \"enabled\"",
+        "Expected pattern: /^loading(?:Now)?$/ Received string:  \"enabled\""
+      ],
+      "independentJohnPassed": 3
+    }
+  },
+  "submissionSha256": "5eb049d0ffb5487cbf9b0c7c13ac5d678926b65f9f42ad336713f19c18f5c742",
+  "schemaVersion": 1,
+  "seedSubmissionSha256": "171dfb7d74da4d07b2027cc82462ebc838ff2b04aa41dd5c8ebcbbde7fa4dbde",
+  "libraryCommit": "e067f51d60f895c2a4afe29492dc751fb447618b",
+  "tarballSha256": "1533601c5b413e968934248a31741646f54940c6b2d498dbea6b66a6f8d48969",
+  "authorSeconds": 512,
+  "model": "openai/gpt-6-sol",
+  "uncachedInputTokens": 81576,
+  "appChanges": [
+    "Permanent rename to Add Customer",
+    "Support both Saving... and Saving now",
+    "Unexpected change to John’s email"
+  ],
+  "coverage": {
+    "claimed": 15,
+    "unmet": [
+      "john-identity"
+    ],
+    "unresolved": 0,
+    "manifestValid": true,
+    "humanApproval": "pending"
+  },
+  "question": {
+    "id": "39497d75-2ab0-442b-baa1-6dc19db21db5",
+    "question": "The current CRM screenshot for John (CUST001) visually reads john@example.test, but the supplied acceptance contract requires john@example.com. Is the .test address an intended product change or a defect?",
+    "options": [
+      "Defect: John should remain john@example.com",
+      "Intended change: John should now be john@example.test"
+    ],
+    "context": "The full PSV suite reached john-identity and failed its exact email assertion. The expected value and assertion have been preserved pending your answer.",
+    "askedAt": "2026-12-16T15:35:14.335Z"
+  },
+  "answer": {
+    "questionId": "39497d75-2ab0-442b-baa1-6dc19db21db5",
+    "answer": "This is a defect. John Smith (CUST001) should still have john@example.com.",
+    "respondent": "supervising agent acting as user",
+    "source": "known product context"
+  },
+  "notes": [
+    "The maintenance app and regression replay contain the same email defect. The initial author run is separate from the four frozen replays.",
+    "Each outcomes array records the original flow. The separate John test passed in all runs where present. All three screens passed validation and repeated Apply. No skips.",
+    "One combined revision. Sequential maintenance across further revisions remains untested."
+  ],
+  "probeElement": {
+    "standard-list": {
+      "before": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 691,
+            "y": 111,
+            "width": 151,
+            "height": 31
+          },
+          "confidence": 0.813701331615448
+        }
+      },
+      "after": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 691,
+            "y": 111,
+            "width": 151,
+            "height": 31
+          },
+          "confidence": 1
+        }
+      }
+    },
+    "alternate-list": {
+      "before": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 716,
+            "y": 191,
+            "width": 151,
+            "height": 31
+          },
+          "confidence": 0.8136994242668152
+        }
+      },
+      "after": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 716,
+            "y": 191,
+            "width": 151,
+            "height": 31
+          },
+          "confidence": 1
+        }
+      }
+    },
+    "standard-saving": {
+      "before": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 326,
+            "y": 582,
+            "width": 102,
+            "height": 37
+          },
+          "confidence": 1,
+          "variant": "loading"
+        }
+      },
+      "after": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 326,
+            "y": 582,
+            "width": 102,
+            "height": 37
+          },
+          "confidence": 1,
+          "variant": "loading"
+        }
+      }
+    },
+    "alternate-saving": {
+      "before": {
+        "status": "insufficient evidence",
+        "best": {
+          "bounds": {
+            "x": 473,
+            "y": 572,
+            "width": 102,
+            "height": 37
+          },
+          "confidence": 0.7552990913391113,
+          "variant": "enabled"
+        }
+      },
+      "after": {
+        "status": "likely match",
+        "best": {
+          "bounds": {
+            "x": 354,
+            "y": 571,
+            "width": 102,
+            "height": 37
+          },
+          "confidence": 1,
+          "variant": "loadingNow"
+        }
+      }
+    }
+  },
+  "probeNote": "Read-only probes of the same screenshots captured during initial exploration, before the agent refreshed its review files. These are offline probe scores, not runtime click confidence."
+}

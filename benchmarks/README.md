@@ -318,6 +318,20 @@ author's question and response before accepting the result.
 Run `node benchmarks/grade-maintenance.mjs <standard-trial> <alternate-trial> <regression-trial>`
 to check the three independent replays and the specific email mismatch.
 
+For a fourth replay, prepare `missing` from the same maintenance trial and
+run it with `nop`. This keeps Add Customer and the correct email, omits the
+loading paint and retains the save delay. Inspect all three Playwright
+reports separately from the email grader. Require a failure at the loading
+assertion each time, with no unrelated failures, skips or test timeouts.
+Check the actual assertion in the submission since a test can use multiple
+variant names for this state.
+
+The [second CRM maintenance trial](results/crm-maintenance-002/results.json)
+uses the successful #271 submission and the same packaged build. Its seed
+hash excludes generated Playwright output, just like the staged files.
+The creation suite, maintenance attempt and independent app replays have
+separate outcomes. Review the assertion diff alongside the results.
+
 The maintenance task seeds one unresolved coverage entry per required
 observation. Update those entries using the maintenance results and run
 `node /app/check-coverage.mjs` before submitting. It uses the independent
