@@ -32,7 +32,7 @@ function paths(text) {
   return new Set(Array.from(text.matchAll(/"([\w./-]+\.png)"/gi), match => match[1]));
 }
 
-function plan(directory) {
+function plan(directory, omit) {
   const base = path.resolve(directory);
   const name = path.basename(base);
   if (!name || /[\\/]/.test(name)) throw new Error('Choose a named screen folder.');
@@ -52,6 +52,22 @@ function plan(directory) {
       if (missing.length) throw new Error(`${error.message}. Restore missing PNGs under templates/: ${missing.join(', ')}.`);
     }
     throw error;
+  }
+  if (omit) {
+    // Project the post-edit list while the old references are still usable.
+    // Discovery has already validated the new name and ordered the images.
+    let found = false;
+    for (const element of elements) {
+      for (const group of Object.values(element.variants ?? { plain: element })) {
+        const files = [group.template].flat();
+        if (!files.includes(omit)) continue;
+        const remaining = files.filter(file => file !== omit);
+        if (!remaining.length) throw new Error('Keep at least one image per element or variant.');
+        group.template = remaining.length === 1 ? remaining[0] : remaining;
+        found = true;
+      }
+    }
+    if (!found) throw new Error('Appearance changed. Reopen appearances.');
   }
   const references = Object.fromEntries(elements.map(element => [element.name, element]));
   const contents = generated(`export const templates = ${JSON.stringify(references, null, 2)} as const;\n`);
@@ -101,7 +117,7 @@ async function checkPlan({ name, base, elements, contents, previous, edited, has
           if (!after.has(png)) issues.push({ severity: 'error', file: 'templates/' + png, message: 'Missing PNG. Restore it or regenerate after removal.' });
         }
         for (const png of after) {
-          if (!before.has(png)) issues.push({ severity: 'error', file: 'templates/' + png, message: 'New PNG. Regenerate to include it.' });
+          if (!before.has(png)) issues.push({ severity: 'error', file: 'templates/' + png, message: 'New PNG. After an interrupted edit, move this unreferenced file outside templates/ and reopen. Otherwise regenerate to include it.' });
         }
       }
     }
@@ -177,20 +193,21 @@ export async function editAppearance(directory, { action, file, suffix, revision
     target = path.join(path.dirname(source), '.removed-' + randomUUID() + '-' + path.basename(source));
   } else throw new Error('Unknown appearance action.');
 
-  // Reserve the destination without overwriting another file. All operations before
-  // publication are synchronous so another manager request cannot interleave here.
+  // Both names stay readable until references switch atomically. A crash
+  // can leave an extra hard link, never a reference to a missing image.
   fs.linkSync(source, target);
-  let moved = false;
   try {
-    fs.unlinkSync(source);
-    moved = true;
-    const next = plan(directory);
+    const next = plan(directory, file);
     if (next.previous !== current.previous || !next.hasScreen) throw new Error('Generated references changed. Reopen appearances.');
     publish(next.output, next.contents, true);
   } catch (error) {
-    if (moved) fs.linkSync(target, source);
     fs.unlinkSync(target);
     throw error;
+  }
+  try {
+    fs.unlinkSync(source);
+  } catch (error) {
+    throw new Error(`References updated. Move the leftover ${file} out of templates/ and reopen appearances.`, { cause: error });
   }
   return { path: path.relative(root, target).split(path.sep).join('/') };
 }

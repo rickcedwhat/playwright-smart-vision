@@ -127,6 +127,13 @@ available in the local manager over loopback.
 
 ## Review files before sharing
 
+A rename or removal publishes the new references while both filenames
+still work. If an interruption leaves an extra PNG, reopen **Manage
+appearances** and check which filename is marked as new. Verify that
+`templates.generated.mts` points to the image you want to keep. Move the
+unreferenced copy outside `templates/` and reopen the dialog before
+making another edit. If the old name is still referenced, retry the edit.
+
 Removing an appearance from a generated screen leaves a hidden recovery
 file beside the original, named `.removed-<id>-<filename>`. Consider
 ignoring `**/.removed-*` and your library's `.trash/` in version control.

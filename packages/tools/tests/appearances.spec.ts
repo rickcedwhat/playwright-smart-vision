@@ -66,3 +66,34 @@ test('preserves authored settings, rejects collisions and protects generated ass
     expect(() => applyStagedScreen('form', base, { elements: [] })).toThrow(/replace generated/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
+
+test('interruption after publishing references leaves a usable definition and a recoverable extra name', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'psv-interrupted-'));
+  const root = path.join(base, 'templates');
+  const source = path.join(root, 'title.png');
+  const unlink = fs.unlinkSync;
+  try {
+    fs.mkdirSync(root);
+    fs.copyFileSync(fileURLToPath(new URL('../../demo-tests/screens/customer-information/templates/save/enabled.png', import.meta.url)), source);
+    generate(base);
+    const { revision } = await appearances(base);
+    fs.unlinkSync = file => {
+      if (file === source) throw new Error('Simulated interruption');
+      unlink(file);
+    };
+    await expect(editAppearance(base, { action: 'rename', file: 'title.png', suffix: 'modern', revision }))
+      .rejects.toThrow(/References updated/);
+    const references = fs.readFileSync(path.join(base, 'templates.generated.mts'), 'utf8');
+    expect(references).toContain('title.modern.png');
+    expect(references).not.toContain('"title.png"');
+    expect(fs.readFileSync(path.join(root, 'title.modern.png'))).toEqual(fs.readFileSync(source));
+    expect((await appearances(base)).issues).toContainEqual(expect.objectContaining({
+      file: 'templates/title.png', message: expect.stringContaining('interrupted edit'),
+    }));
+    fs.renameSync(source, path.join(base, 'leftover.png'));
+    expect((await appearances(base)).editable).toBe(true);
+  } finally {
+    fs.unlinkSync = unlink;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
