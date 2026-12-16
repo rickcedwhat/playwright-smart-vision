@@ -501,7 +501,7 @@ export class ScreenElement {
           const reason = this.result.variantRejection;
           return actual !== expected
             ? `Element "${this.label}" does not have variant "${expected}". Actual: "${actual || 'none'}"` +
-              (reason ? `. ${reason} Use toHaveValue() for field data.` : '')
+              (reason ? `. ${reason}` : '')
             : undefined;
         }, expectTimeout(options?.timeout));
       } finally {

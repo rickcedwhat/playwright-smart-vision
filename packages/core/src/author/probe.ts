@@ -1,3 +1,4 @@
+import { confidenceFloor, ambiguityMargin } from '../visual-confidence.js';
 import fs from 'node:fs/promises';
 import { ensureCvReady, getCv, VisionUtil } from '../utils/vision.js';
 import type { Rect } from '../types.js';
@@ -16,9 +17,6 @@ export interface ElementProbe {
   candidates: ElementProbeMatch[];
   errors: string[];
 }
-
-const confidenceFloor = 0.8;
-const ambiguityMargin = 0.05;
 
 function samePlacement(a: Rect, b: Rect): boolean {
   const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));

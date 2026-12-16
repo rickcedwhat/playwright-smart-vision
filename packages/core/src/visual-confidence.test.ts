@@ -1,0 +1,18 @@
+import { expect, test } from 'vitest';
+import { decideVariant } from './visual-confidence.js';
+
+test('a winning score must be strong even when there is no competing state', () => {
+  expect(decideVariant(new Map([['loading', 0.756]]))).toMatchObject({ variantRejection: expect.stringMatching(/Weak/) });
+  expect(decideVariant(new Map([['ready', 0.8]]))).toEqual({ variant: 'ready' });
+  expect(decideVariant(new Map([['invalid', NaN]])).variant).toBeUndefined();
+});
+
+test('close, credible states are ambiguous in either declaration order', () => {
+  for (const flip of [false, true]) {
+    const entries: [string, number][] = [['locked', 0.94], ['disabled', 0.98], ['loading', 0.82]];
+    const result = decideVariant(new Map(flip ? entries.reverse() : entries));
+    expect(result.variantCandidates).toEqual(['disabled', 'locked']);
+    expect(result.variant).toBeUndefined();
+  }
+  expect(decideVariant(new Map([['ready', 0.99], ['loading', 0.91]]))).toEqual({ variant: 'ready' });
+});

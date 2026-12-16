@@ -57,6 +57,9 @@ test('a matching State label cannot prove Illinois on a moved form', async ({ pa
     expect((await extractor.locateOnScreenshot(other, config)).variant).toBe('indiana');
     await state.toHaveVariant('indiana', { timeout: 0 });
     await state.not.toHaveVariant('illinois', { timeout: 0 });
+    config.variants = { midwest: { template: [illinois.template, indiana.template, indiana.template] } };
+    await state.toHaveVariant('midwest', { timeout: 0 });
+    expect((await extractor.locateOnScreenshot(other, config)).variant).toBe('midwest');
     config.variants = { indiana, duplicate: indiana };
     await expect(state.toHaveVariant('indiana', { timeout: 0 })).rejects.toThrow(/Ambiguous.*indiana, duplicate/);
     await expect(state.not.toHaveVariant('indiana', { timeout: 0 })).rejects.toThrow(/cannot exclude.*Ambiguous/);

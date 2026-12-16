@@ -130,7 +130,10 @@ export async function lookupFeedback(
       ...(config.templatePath ? templateFiles(config.name, config.templatePath).map((file, i, files) => ({
         label: files.length === 1 ? 'Default' : `Appearance ${i + 1}`, file,
       })) : []),
-      ...Object.entries(config.variants ?? {}).map(([label, variant]) => ({ label, file: variant.template })),
+      ...Object.entries(config.variants ?? {}).flatMap(([label, variant]) =>
+        templateFiles(config.name, variant.template).map((file, i, files) => ({
+          label: files.length === 1 ? label : `${label} (${i + 1})`, file,
+        }))),
       ...(config.sectionTemplatePath ? [{ label: 'Section', file: config.sectionTemplatePath }] : []),
     ];
     const expected = visible ? 'visible' : 'hidden';
@@ -177,7 +180,8 @@ export async function lookupFeedback(
       schemaVersion: 1, screen, element: config.name, part, expected, threshold, templates,
       test: { file: info.file, title: info.title }, screenshot, libraryRoot: root,
       index: root && path.join(root, screen, 'index.json'), ocrRect: config.ocrRect,
-      candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant },
+      candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant,
+        variantRejection: candidate?.variantRejection, variantCandidates: candidate?.variantCandidates },
       repairPrompt, suggestions, appearance, recommendations,
     }, null, 2);
     await writeFile(details, json);
