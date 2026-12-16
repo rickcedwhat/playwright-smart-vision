@@ -72,3 +72,84 @@ for (const scale of [1, 2]) {
     });
   });
 }
+
+test('a section-scoped action never redirects to an exact match outside its section', async ({ page }, info) => {
+  await page.setViewportSize({ width: 500, height: 240 });
+  await page.setContent(`
+    <style>button{width:120px;height:40px} section{width:210px;border:3px solid blue}</style>
+    <section>Archived orders</section>
+    <button onclick="this.textContent='Sent'">Approve</button>
+    <button>Reject</button>
+  `);
+  const blankScreenPath = info.outputPath('blank.png');
+  const sectionTemplatePath = info.outputPath('section.png');
+  const approve = info.outputPath('approve.png');
+  const reject = info.outputPath('reject.png');
+  await page.screenshot({ path: blankScreenPath });
+  await page.locator('section').screenshot({ path: sectionTemplatePath });
+  await page.getByText('Approve').screenshot({ path: approve });
+  await page.getByText('Reject').screenshot({ path: reject });
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'orders', blankScreenPath,
+      elementConfigs: [
+        { name: 'approval', type: ElementType.BUTTON, sectionTemplatePath, templatePath: [approve, reject] },
+        { name: 'state', type: ElementType.BUTTON, sectionTemplatePath, variants: { ready: { template: approve } } },
+        { name: 'single', type: ElementType.BUTTON, sectionTemplatePath, templatePath: approve },
+      ],
+    }, info.outputDir);
+    for (const name of ['approval', 'state', 'single']) {
+      await expect(screen.element(name).click({ timeout: 300 })).rejects.toThrow(/not visible/);
+      await expect(page.locator('button').first()).toHaveText('Approve');
+    }
+
+    // Make the section large enough, move it and leave an identical decoy outside.
+    await page.locator('section').evaluate(section => {
+      section.append(document.createElement('br'), document.querySelector('button')!.cloneNode(true));
+      section.style.position = 'absolute';
+      section.style.top = '100px';
+    });
+    await page.locator('section').screenshot({ path: sectionTemplatePath });
+    await page.locator('section').evaluate(section => { section.style.left = '230px'; });
+    await screen.element('approval').click();
+    await expect(page.locator('section button')).toHaveText('Sent');
+    await expect(page.locator('body > button').first()).toHaveText('Approve');
+    await page.locator('section').evaluate(section => section.remove());
+    await expect(screen.element('approval').click({ timeout: 300 })).rejects.toThrow(/not visible/);
+    await expect(page.locator('body > button').first()).toHaveText('Approve');
+  } finally {
+    extractor.cleanup();
+  }
+});
+
+test('checking a parent appearance keeps part bounds on the current frame', async ({ page }, info) => {
+  await page.setContent('<button style="position:absolute;top:40px;left:30px">Order details</button>');
+  const blankScreenPath = info.outputPath('blank.png');
+  const templatePath = info.outputPath('row.png');
+  await page.screenshot({ path: blankScreenPath });
+  const button = page.locator('button');
+  await button.screenshot({ path: templatePath });
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'orders', blankScreenPath,
+      elementConfigs: [{ name: 'row', templatePath, sectionTemplatePath: templatePath,
+        parts: [{ name: 'inner', x: 3, y: 4, width: 20, height: 10 }] }],
+    }, info.outputDir);
+    const row = screen.element('row');
+    for (const left of [30, 120]) {
+      await button.evaluate((node, x) => { node.style.left = x + 'px'; }, left);
+      await row.toHaveAppearance('row');
+      expect(row.part('inner').location()).toEqual({ x: left + 3, y: 44, width: 20, height: 10 });
+    }
+    const inner = row.part('inner');
+    await button.evaluate(node => node.remove());
+    await screen.refresh();
+    await expect(inner.toHaveValue('', { timeout: 0 })).rejects.toThrow(/confirmed live section/);
+  } finally {
+    extractor.cleanup();
+  }
+});

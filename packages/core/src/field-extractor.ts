@@ -82,6 +82,25 @@ function templateChoices(config: ElementConfig): TemplateChoice[] {
   return choices;
 }
 
+function unavailableTarget(config: ElementConfig, reason: string): ElementResult {
+  const missing = { type: config.type, value: '', isEmpty: false, valueState: 'unavailable' as const,
+    unavailableReason: reason, confidence: 0, location: { x: 0, y: 0, width: 0, height: 0 } };
+  return { ...missing, name: config.name,
+    parts: config.parts?.map(part => ({ ...missing, name: part.name })) };
+}
+
+function liveRegions(config: ElementConfig, filledRect: Rect, confidence: number, frame: { cols: number; rows: number }) {
+  const readLocation = config.ocrRect && boundedValueRect(filledRect, config.ocrRect, frame.cols, frame.rows)
+    ? requestedRect(filledRect, config.ocrRect) : undefined;
+  const parts = (config.parts || []).map(part => {
+    const validPart = boundedValueRect(filledRect, part, frame.cols, frame.rows);
+    const loc = validPart ? requestedRect(filledRect, part) : { x: 0, y: 0, width: 0, height: 0 };
+    return { name: part.name, value: '', confidence: validPart ? confidence : 0,
+      location: loc, ...(validPart ? { ocrLocation: loc } : {}), isEmpty: true, type: config.type };
+  });
+  return { ...(readLocation && { ocrLocation: readLocation }), ...(parts.length && { parts }) };
+}
+
 function fitsInside(inner: { cols: number; rows: number }, outer: { cols: number; rows: number }): boolean {
   return inner.cols <= outer.cols && inner.rows <= outer.rows;
 }
@@ -168,7 +187,7 @@ export class FieldExtractor {
    */
   async extractElements(
     elementConfigs: readonly ElementConfig[] | ElementConfig[],
-    options: { ocrThreshold?: number; locateOnly?: boolean } = {},
+    options: { ocrThreshold?: number; locateOnly?: boolean; strictSection?: boolean } = {},
   ): Promise<ScreenComparison> {
     if (!this.blankForm || !this.filledForm) {
       throw new Error('Forms not loaded. Call loadForms() first.');
@@ -205,7 +224,7 @@ export class FieldExtractor {
    */
   async extractElement(
     config: ElementConfig,
-    options: { ocrThreshold?: number; locateOnly?: boolean; onRead?: (evidence: FieldReadEvidence) => void } = {},
+    options: { ocrThreshold?: number; locateOnly?: boolean; strictSection?: boolean; onRead?: (evidence: FieldReadEvidence) => void } = {},
   ): Promise<ElementResult> {
     if (!this.blankForm || !this.filledForm) {
       throw new Error('Forms not loaded. Call loadForms() first.');
@@ -222,7 +241,7 @@ export class FieldExtractor {
 
   private async extractAgainst(
     config: ElementConfig,
-    options: { ocrThreshold?: number; locateOnly?: boolean; onRead?: (evidence: FieldReadEvidence) => void },
+    options: { ocrThreshold?: number; locateOnly?: boolean; strictSection?: boolean; onRead?: (evidence: FieldReadEvidence) => void },
     blankForm: any,
   ): Promise<ElementResult> {
     if (!options.locateOnly) for (const entry of [config, ...(config.parts || [])]) {
@@ -234,9 +253,15 @@ export class FieldExtractor {
     }
 
     const choices = templateChoices(config);
-    const alternatives = Array.isArray(config.templatePath) || !!config.variants;
+    // Legacy value reads can align to a label smaller than the field. Never
+    // use that whole-frame fallback to dispatch an action.
+    const strictSection = !!config.sectionTemplatePath && (options.strictSection || !this.usesValueAppearance(config));
+    const alternatives = strictSection || Array.isArray(config.templatePath) || !!config.variants;
     const best = alternatives
-      ? await this.bestTemplateMatch(this.filledForm, config, choices) : undefined;
+      ? await this.bestTemplateMatch(this.filledForm, config, choices, strictSection) : undefined;
+    if (strictSection && !best) {
+      return unavailableTarget(config, 'No template fits a confirmed live section.');
+    }
     // A visual lookup needs only the live winner. In particular, a smaller blank
     // must never force a section-scoped action to relocate on the whole frame.
     const visualOnly = Array.isArray(config.templatePath) || config.type === ElementType.BUTTON ||
@@ -254,11 +279,9 @@ export class FieldExtractor {
     if (template.cols > this.filledForm.cols || template.rows > this.filledForm.rows) {
       template.delete();
       return {
-        name: config.name, type: config.type, value: '', isEmpty: false, valueState: 'unavailable',
-        unavailableReason: 'Template is larger than the live screenshot.',
+        ...unavailableTarget(config, 'Template is larger than the live screenshot.'),
         appearance: { candidates: choices.map(c => ({ ...c, skipped: 'does not fit' })) },
         ...(config.variants && decideVariant(new Map())),
-        confidence: 0, location: { x: 0, y: 0, width: 0, height: 0 },
       };
     }
 
@@ -267,7 +290,8 @@ export class FieldExtractor {
     let blankROI: any;
     try {
       // The reference can show another appearance at a different position.
-      const blank = alternatives && best ? await this.bestTemplateMatch(blankForm, config, choices) : undefined;
+      // Blank alignment supplies read geometry only. It never chooses the live target.
+      const blank = alternatives && best ? await this.bestTemplateMatch(blankForm, config, choices, false) : undefined;
       if (alternatives && best && !blank) {
         throw new ValueReadConfigurationError(`Element "${config.name}": no template fits the blank screenshot.`);
       }
@@ -288,17 +312,9 @@ export class FieldExtractor {
       if (options.locateOnly) {
         // An overlay needs locations even when a value cannot be read. Reading
         // validation and anchor-confidence gates belong below this branch.
-        const validRegion = config.ocrRect && boundedValueRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows);
-        const readLocation = validRegion ? offsetRect(filledRect, config.ocrRect, this.filledForm.cols, this.filledForm.rows) : undefined;
-        const parts = (config.parts || []).map(part => {
-          const validPart = boundedValueRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows);
-          const loc = validPart ? offsetRect(filledRect, part, this.filledForm!.cols, this.filledForm!.rows) : {x:0,y:0,width:0,height:0};
-          return { name: part.name, value: '', confidence: validPart ? located.filledConfidence : 0,
-            location: loc, ...(validPart ? {ocrLocation:loc} : {}), isEmpty: true, type: config.type };
-        });
         return { name: config.name, value: '', confidence: located.filledConfidence,
-          location: filledRect, ...(readLocation ? {ocrLocation:readLocation} : {}), blankLocation: blankRect, isEmpty: true, type: config.type,
-          ...appearance, parts: parts.length ? parts : undefined };
+          location: filledRect, blankLocation: blankRect, isEmpty: true, type: config.type,
+          ...appearance, ...liveRegions(config, filledRect, located.filledConfidence, this.filledForm) };
       }
       const isCheckbox = config.type === 'checkbox' || config.isCheckbox;
       const hasLive = config.parts?.length
@@ -525,8 +541,8 @@ export class FieldExtractor {
   }
 
   // Constrain candidate selection to the same section used during extraction.
-  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = false) {
-    if (!config.sectionTemplatePath || (!Array.isArray(config.templatePath) && !config.variants)) {
+  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = !this.usesValueAppearance(config)) {
+    if (!config.sectionTemplatePath) {
       return this.scoreTemplates(image, config, choices);
     }
     const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
@@ -564,7 +580,7 @@ export class FieldExtractor {
       let needle = template;
       try {
         // Reject an oversized appearance even if its label alone would fit.
-        if ((choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
+        if ((config.sectionTemplatePath || choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         // Only value-checked fields can rely on the label alone for location.
         // A button or icon must prove its state with the whole image.
         needle = visualStates ? template : this.labelNeedle(template, config);
@@ -803,6 +819,7 @@ export class FieldExtractor {
         ...(best ? best.decision ?? await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)
           : { ...(config.variants && decideVariant(new Map())),
             appearance: { candidates: choices.map(c => ({ ...c, skipped: 'does not fit' })) } }),
+        ...(best && liveRegions(config, best.location, best.confidence, shot)),
         confidence: best?.confidence ?? 0,
         location: best?.location ?? { x: 0, y: 0, width: 0, height: 0 },
       };
