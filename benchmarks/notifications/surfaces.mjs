@@ -50,6 +50,7 @@ export async function installReplay({ before, saved, mode }) {
 // an entirely idle canvas may stay silent until after the first screenshot.
 export function watchSurfaces(firstOnly) {
   const sources = [];
+  const playbackErrors = [];
   let pending = false, disposed = false, wake;
   const stop = source => {
     if (source.callback !== undefined) source.video.cancelVideoFrameCallback(source.callback);
@@ -62,7 +63,10 @@ export function watchSurfaces(firstOnly) {
     sources.forEach(stop);
     delete window.waitForFrame;
     delete window.disposeSignal;
-    return sources.every(s => s.stream.getTracks().every(t => t.readyState === 'ended'));
+    return {
+      ended: sources.every(s => s.stream.getTracks().every(t => t.readyState === 'ended')),
+      playbackErrors,
+    };
   };
   window.waitForFrame = ms => new Promise(resolve => {
     const timer = setTimeout(() => wake('fallback'), ms);
@@ -96,7 +100,11 @@ export function watchSurfaces(firstOnly) {
       source.callback = video.requestVideoFrameCallback(next);
     };
     source.callback = video.requestVideoFrameCallback(next);
-    video.play().catch(() => { if (!disposed) stop(source); });
+    video.play().catch(error => {
+      if (disposed) return; // Stopping an idle stream can abort pending playback.
+      playbackErrors.push(error.message);
+      stop(source);
+    });
   }
   return sources.length;
 }

@@ -181,8 +181,11 @@ async function run(page, extractor, expected, mode, duration, offset, method) {
     result = await measure(page, extractor, method, offset);
   } finally {
     if (watch || method === 'signal') {
-      const ended = await page.evaluate(() => window.disposeSignal?.());
-      if (watch) assert(ended, 'Stream tracks must stop after every search');
+      const cleanup = await page.evaluate(() => window.disposeSignal?.());
+      if (watch) {
+        assert(cleanup.ended, 'Stream tracks must stop after every search');
+        assert.deepEqual(cleanup.playbackErrors, []);
+      }
     }
   }
   const visible = mode !== 'missing' && mode !== 'duplicate';
@@ -283,6 +286,11 @@ try {
   if (surfaces) {
     for (const r of summary) {
       if (['blocked', 'unsupported'].includes(r.mode)) assert.equal(r.frameWakes, 0);
+      const observesTarget = r.mode === 'normal' && r.method !== 'poll150'
+        || r.mode === 'second' && r.method.startsWith('all');
+      if (observesTarget && r.duration === 100) {
+        assert(r.frameWakes > 0, r.mode + ' ' + r.method + ' never woke on a frame');
+      }
       assert.equal(r.falseAccepts, 0);
       if (r.duration === 500) assert.equal(r.caught, r.trials, r.mode + ' ' + r.method + ' missed long control');
     }
