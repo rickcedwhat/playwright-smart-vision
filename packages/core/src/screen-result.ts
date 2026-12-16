@@ -30,7 +30,7 @@ export type ScreenExtractor = {
   locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
-    options?: { locateOnly?: boolean },
+    options?: { locateOnly?: boolean; strictSection?: boolean },
   ): Promise<ScreenComparison>;
   extractFields?(
     configs: readonly ElementConfig[] | ElementConfig[],
@@ -82,7 +82,7 @@ async function extractComparison(
   host: ScreenHost,
   shot: string,
   configs: readonly ElementConfig[] | ElementConfig[],
-  options?: { locateOnly?: boolean },
+  options?: { locateOnly?: boolean; strictSection?: boolean },
 ): Promise<ScreenComparison> {
   const { extractor } = host;
   if (extractor.extractElements) {
@@ -366,7 +366,7 @@ export class ScreenResult {
         const observation = await this.withLiveShot(async (shot, frame) => {
           const comparison = await withExtractorFrame(host.extractor, async () => {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot);
-            return extractComparison(host, shot, [config], { locateOnly });
+            return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
           });
           const root = comparison.elements.find(item => item.name === name);
           const result = part ? root?.parts?.find(item => item.name === part) : root;
