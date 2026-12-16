@@ -92,6 +92,7 @@ export async function probeImage(screenshot: Buffer, target: Target) {
 export function probeTarget(
   vision: VisionUtil, frame: ReturnType<VisionUtil['toGrayscale']>,
   target: { templates: readonly Pick<Target['templates'][number], 'image' | 'variant'>[]; errors: readonly string[] },
+  options?: { skipOversized?: boolean },
 ): Omit<ElementProbe, 'screen' | 'element'> {
   const errors = [...target.errors];
   const matches: ElementProbeMatch[] = [];
@@ -102,7 +103,7 @@ export function probeTarget(
       image = vision.loadImage(template.image);
       needle = vision.toGrayscale(image);
       if (needle.cols > frame.cols || needle.rows > frame.rows) {
-        errors.push('Template is larger than the capture.');
+        if (!options?.skipOversized) errors.push('Template is larger than the capture.');
         continue;
       }
       if (needle.data.every((value: number) => value === needle.data[0])) {

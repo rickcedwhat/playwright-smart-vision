@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { PNG } from 'pngjs';
 import { bindOcrScreen, createOcrExtractor } from '../src/screen.js';
 import { cleanupOCR, getOCRUtil } from '../src/utils/ocr.js';
 
@@ -18,11 +19,14 @@ test('reads live Inventory cells by SKU through moves, data changes, and row reo
   };
   const blankScreenPath = info.outputPath('inventory-before.png');
   await page.screenshot({ path: blankScreenPath });
+  const oversized = info.outputPath('larger-layout.png');
+  const larger = new PNG({ width: 1201, height: 18 });
+  await fs.writeFile(oversized, PNG.sync.write(larger));
   const elementConfigs = [];
   for (const [name, clip] of Object.entries(headerClips)) {
     const templatePath = info.outputPath(name + '.png');
     await page.screenshot({ path: templatePath, clip });
-    elementConfigs.push({ name, templatePath });
+    elementConfigs.push({ name, templatePath: name === 'skuHeader' ? [oversized, templatePath] : templatePath });
   }
 
   const extractor = await createOcrExtractor();

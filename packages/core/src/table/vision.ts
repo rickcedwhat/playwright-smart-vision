@@ -31,7 +31,7 @@ async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, rea
     const locations = new Map<string, TableRect>();
     for (const [name, files] of templates) {
       const images = await Promise.all(files.map(async file => ({ image: await fs.readFile(file) })));
-      const result = probeTarget(vision, frame, { templates: images, errors: [] });
+      const result = probeTarget(vision, frame, { templates: images, errors: [] }, { skipOversized: images.length > 1 });
       if (result.status !== 'likely match') {
         const scores = result.candidates.map(candidate => candidate.confidence.toFixed(3)).join(', ');
         const detail = [...result.errors, ...(scores ? [`candidate scores: ${scores}`] : [])].join('; ');
