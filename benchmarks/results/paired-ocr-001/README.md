@@ -62,7 +62,7 @@ distinct values. Text searches test a supplied string, not free transcription.
 |---|---|---|
 | Unique *Save* | Sparse OCR missed it again. Automatic segmentation recovered it on the same frame. | `await (await crm.getByText('Save')).click()` needed no crop. |
 | [Classic](../../paired/frames/classic.png) → [new wording](../../paired/frames/modern.png) | The old crop scored 0.485. OCR found *Saving* in the new copy but missed the classic. | Grouping both under `loading` (+2,524 bytes) let `toHaveVariant('loading')` accept both and reject *Save*. |
-| [Moved](../../paired/frames/moved-frame.png) → [125% scale](../../paired/frames/scaled-frame.png) | The original crop followed the move. All three missed the scaled button. Even the scope landmark failed before OCR. | No demonstrated scale fix. Recheck the target and landmarks after zoom changes. |
+| [Moved](../../paired/frames/moved-frame.png) → [125% scale](../../paired/frames/scaled-frame.png) | The original crop followed the move. All three missed the scaled button. Even the scope landmark failed before OCR. | See the follow-up below for known bitmap sizes. Recheck the target and landmarks after zoom changes. |
 | [Light](../../paired/frames/original.png) → [dark](../../paired/frames/dark.png) | Both full OCR and the light heading crop missed dark. | Adding just the dark heading (+4,683 bytes) restored the click. |
 | Green → [red](../../paired/frames/wrong-color.png) | Text found *Connected* in both. Grayscale `toHaveVariant('green')` accepted red at 0.99998. | `toHaveAppearance('green.png')` accepted green and rejected red. |
 | Star icon and [brief toast](../notification-toast/README.md) | Template located the icon and caught the toast. Full OCR missed the isolated toast. | Use an icon crop. For toasts test timing and wrong copy separately, as in the linked live study. |
@@ -110,3 +110,44 @@ no reference crop for the new zero value and no field read outside value cases.
   excluding controls, startup, reference screens and metadata. Crops are
   deduplicated within each method. Scoped OCR filters page results and can
   retry at higher resolution. It does not necessarily process fewer pixels.
+
+## Follow-up · Can we reuse the button at 125%?
+
+[The original button](../../paired/frames/classic.png) grew from 180 × 48 to
+225 × 60 on [the frozen frame](../../paired/frames/scaled-frame.png).
+The original appearances missed it. Two approaches recovered the exact bounds.
+
+| Extra appearances alongside the originals | *Saving…* at 125% | *Save* at 125% | Moved at 100% |
+| --- | --- | --- | --- |
+| None | Miss | Unconfirmed | Loading |
+| Resize the saved PNGs to 125% | Loading | Ready | Loading |
+| Capture fresh PNGs at 125% | Loading | Ready | Loading |
+
+Keep the same test. Add a second image to each relevant variant only when
+the scale is known and validated.
+
+```ts
+// Inside the button definition
+variants: {
+  ready: { template: ['ready.png', 'ready-125.png'] },
+  loading: { template: ['loading.png', 'loading-125.png'] },
+}
+
+// In the test
+await preview.element('save').toHaveVariant('loading');
+```
+
+The independent OCR check used a heading crop aligned to whole pixels at both
+sizes. With either enlarged heading, `below('title')` found *Connected* but
+still missed *Saving*. The title and button were tested in separate bindings.
+Refreshing a label as a value can require matching region sizes on the blank
+and live screens.
+
+This simulates a uniformly stretched bitmap. Both enlarged references derive
+from the same source artwork as the test frame. Browser zoom that redraws
+text, changed layouts and unknown scales need separate evidence. No automatic
+scale search runs in PSV.
+
+Run `pnpm --dir packages/core exec playwright test appearance-scale.spec.ts`
+from the repository root. The [test](../../../packages/core/tests/appearance-scale.spec.ts)
+writes the crops and `scale.json` under the Playwright test output directory.
