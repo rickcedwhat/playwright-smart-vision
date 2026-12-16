@@ -40,6 +40,116 @@
       { name: 'Files', x: 50, y: 200, width: 80, height: 100, iconType: 'files' },
     ];
     
+    // Keep the desktop self-contained. Benchmark runners copy this HTML directly.
+    const labIcon = { name: 'Appearance Lab', x: 350, y: 200, width: 100, height: 100, iconType: 'lab' };
+    desktopIcons.push(labIcon);
+    const lab = (() => {
+      const defaults = () => ({
+        theme: 'Light', copy: 'Classic', state: 'Ready', defect: 'None',
+        favorite: false, notify: true, moved: false,
+      });
+      let model = defaults();
+      let actions = [];
+      const hit = (x, y) => actions.find(rect => containsPoint(rect, x, y));
+
+      function draw() {
+        drawDesktop();
+        const left = model.moved ? 256 : 120;
+        const top = model.moved ? 152 : 80;
+        ctx.save();
+        ctx.translate(left, top);
+        actions = [];
+        function area(x, y, width, height, run) {
+          actions.push({ x: left + x, y: top + y, width, height, run });
+        }
+        function box(x, y, w, h, color, radius = 6) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, radius);
+          ctx.fill();
+        }
+        function label(value, x, y, color, font = '15px Arial') {
+          ctx.font = font;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = color;
+          ctx.fillText(value, x, y);
+        }
+        const ink = '#18293d';
+        const muted = '#53667a';
+        const pale = '#e5edf4';
+        box(0, 0, 920, 560, '#f5f8fb', 10);
+        box(0, 0, 920, 60, ink, 8);
+        label('Appearance Lab', 28, 30, 'white', 'bold 21px Arial');
+        function command(x, title, run) {
+          box(x, 12, 88, 36, '#324760');
+          label(title, x + 18, 30, 'white');
+          area(x, 12, 88, 36, run);
+        }
+        command(612, 'Move', () => { model.moved = !model.moved; });
+        command(710, 'Reset', reset);
+        command(808, 'Close', () => { currentView = 'desktop'; });
+
+        function options(key, title, y, values) {
+          label(title, 28, y - 18, muted, 'bold 13px Arial');
+          values.forEach((value, i) => {
+            const x = 28 + (i % 2) * 136;
+            const row = y + Math.floor(i / 2) * 40;
+            const active = model[key] === value;
+            box(x, row, 128, 34, active ? '#2056a4' : pale);
+            label(value, x + 12, row + 17, active ? 'white' : ink);
+            area(x, row, 128, 34, () => { model[key] = value; });
+          });
+        }
+        options('theme', 'PREVIEW THEME', 110, ['Light', 'Dark']);
+        options('copy', 'LOADING TEXT', 190, ['Classic', 'Modern']);
+        options('state', 'BUTTON STATE', 270, ['Ready', 'Loading', 'Disabled', 'Locked']);
+        options('defect', 'SIMULATED DEFECT', 392, ['None', 'Wrong color', 'Light field', 'No loading']);
+        label('Click Save to hold the loading state.', 28, 500, muted);
+        label('Select Ready to try again.', 28, 522, muted);
+
+        const dark = model.theme === 'Dark';
+        const fg = dark ? '#f0f5ff' : ink;
+        const secondary = dark ? '#b2c3d8' : muted;
+        const accent = dark ? '#96ceff' : '#2056a4';
+        const surface = dark ? '#192435' : '#ffffff';
+        box(320, 88, 572, 444, surface, 10);
+        label('Project settings', 352, 138, fg, 'bold 24px Arial');
+        box(352, 168, 508, 1, secondary);
+        label('Project name', 352, 206, secondary);
+        const darkField = dark && model.defect !== 'Light field';
+        box(352, 228, 508, 48, darkField ? '#2c3d53' : pale);
+        label('Atlas', 368, 252, darkField ? fg : ink, '17px Arial');
+        label(model.favorite ? '★' : '☆', 802, 138, accent, '30px Arial');
+        area(790, 112, 58, 54, () => { model.favorite = !model.favorite; });
+        box(352, 307, 22, 22, accent, 4);
+        if (model.notify) label('✓', 355, 318, surface, 'bold 18px Arial');
+        else box(354, 309, 18, 18, surface, 3);
+        label('Notify team', 386, 318, fg);
+        area(352, 300, 136, 36, () => { model.notify = !model.notify; });
+
+        // Same shape and near-identical luminance, deliberately different hue.
+        box(352, 366, 14, 14, model.defect === 'Wrong color' ? '#bb3333' : '#008b69', 7);
+        label('Connected', 378, 373, secondary);
+        box(352, 444, 110, 40, '#293e57');
+        label('◆   Atlas', 370, 464, 'white', 'bold 15px Arial');
+        const loading = model.state === 'Loading' && model.defect !== 'No loading';
+        const unavailable = model.state === 'Disabled' || model.state === 'Locked';
+        const title = loading ? (model.copy === 'Classic' ? 'Saving…' : 'Saving now…')
+          : model.state === 'Locked' ? 'Locked' : 'Save';
+        box(680, 440, 180, 48, unavailable ? (dark ? '#465367' : '#d4dce6') : accent);
+        ctx.font = 'bold 16px Arial';
+        label(title, 770 - ctx.measureText(title).width / 2, 464,
+          unavailable ? secondary : surface, 'bold 16px Arial');
+        if (model.state === 'Ready') {
+          area(680, 440, 180, 48, () => { model.state = 'Loading'; });
+        }
+        ctx.restore();
+      }
+      function reset() { model = defaults(); }
+      return { draw, reset, hit };
+    })();
+
     const stratsIcon = { name: 'UI Strats', x: 250, y: 200, width: 80, height: 100, iconType: 'strats' };
     desktopIcons.push(stratsIcon);
     const stratsWindow = { x: 110, y: 110, width: 980, height: 542 };
@@ -709,6 +819,8 @@
     function render() {
       if (currentView === 'desktop') {
         drawDesktop();
+      } else if (currentView === 'lab') {
+        lab.draw();
       } else if (isStratsView()) {
         renderStrats();
       } else if (currentView === 'inventory') {
@@ -771,6 +883,16 @@
     
     function drawDesktopIcon(type, centerX, centerY) {
       ctx.save();
+      if (type === 'lab') {
+        for (const [offset, color] of [[-10, '#fff'], [10, '#18293d']]) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(centerX + offset, centerY, 17, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
       if (type === 'strats') {
         ctx.fillStyle = '#bedafa';
         for (const offset of [-12, 0, 12]) {
@@ -1437,6 +1559,10 @@
       if (currentView === 'desktop') {
         handleDesktopClick(x, y);
         return;
+      } else if (currentView === 'lab') {
+        lab.hit(x, y)?.run();
+        render();
+        return;
       } else if (isStratsView()) {
         handleStratsClick(x, y);
         return;
@@ -1514,6 +1640,12 @@
     });
     
     function handleDesktopClick(x, y) {
+      if (containsPoint(labIcon, x, y)) {
+        lab.reset();
+        currentView = 'lab';
+        render();
+        return;
+      }
       if (containsPoint(stratsIcon, x, y)) {
         Object.assign(stratsWindow, randomWindowPosition(stratsWindow.width, stratsWindow.height));
         currentView = 'strats';
@@ -1806,6 +1938,7 @@
     }
     
     function getCursorTypeForPoint(x, y) {
+      if (currentView === 'lab') return lab.hit(x, y) ? 'pointer' : 'default';
       if (currentView === 'desktop') {
         // Check desktop icons
         const overIcon = desktopIcons.some(icon => 
