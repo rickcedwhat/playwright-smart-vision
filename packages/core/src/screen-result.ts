@@ -1,3 +1,4 @@
+import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
@@ -26,7 +27,7 @@ import { createTable, type Table } from './table/index.js';
 import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
-  loadForms(blankFormPath: string, filledFormPath: string): Promise<void>;
+  loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void>;
   locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
@@ -151,7 +152,7 @@ export class ScreenResult {
    */
   static async fromShot(shot: string, page: Page, host: ScreenHost): Promise<ScreenResult> {
     const comparison = await withExtractorFrame(host.extractor, async () => {
-      await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+      await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
       return extractComparison(host, shot, extractionConfigs(host));
     });
     return new ScreenResult(comparison, page, host);
@@ -375,7 +376,7 @@ export class ScreenResult {
       try {
         const observation = await this.withLiveShot(async (shot, frame) => {
           const comparison = await withExtractorFrame(host.extractor, async () => {
-            await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+            await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
             return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
           });
           const root = comparison.elements.find(item => item.name === name);
@@ -526,7 +527,7 @@ export class ScreenResult {
             for (const { config, appearance } of targets) {
               const result = await withExtractorFrame(host.extractor, () =>
                 host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
-              const check = checkAppearance({ result, image: frame.image }, appearance, decoded);
+              const check = checkAppearance({ result, image: frame.image, references: scaledAssets(config) }, appearance, decoded);
               if (check.error) {
                 failure = check;
                 label = `${theme} / ${config.name}`;
@@ -551,7 +552,7 @@ export class ScreenResult {
     if (!host || !config || config.customMatcher) throw new Error('Visual checks require a live template-backed element.');
     return this.withLiveShot(async (shot, frame) => {
       const result = await withExtractorFrame(host.extractor, () => host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
-      return { result, image: frame.image };
+      return { result, image: frame.image, references: scaledAssets(config) };
     });
   }
 
@@ -565,7 +566,7 @@ export class ScreenResult {
       ? all.filter(config => config.name === visibleTarget)
       : all;
     const comparison = await withExtractorFrame(host.extractor, async () => {
-      await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+      await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
       return extractComparison(host, shot, configs);
     });
     if (frame.sequence >= this.completedFrame) {
@@ -611,7 +612,7 @@ export class ScreenResult {
     return createTable({
       snapshot: () => ocrStep(`table().snapshot() on "${host.screen.name}"`, async () => {
         const { readVisualTable } = await import('./table/vision.js');
-        return this.withLiveShot(async shot => readVisualTable(await fs.promises.readFile(shot), landmarks, templates), true);
+        return this.withLiveShot(async shot => readVisualTable(await fs.promises.readFile(shot), landmarks, templates, scaledAssets(host.screen)), true);
       }),
     });
   }

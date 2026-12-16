@@ -1,3 +1,4 @@
+import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
 import { confidenceFloor, decideVariant } from './visual-confidence.js';
@@ -187,12 +188,12 @@ export class FieldExtractor {
    * Blank is the whole screen; widgets on it can move. Do not warp the live
    * shot onto blank — match each template on both images independently.
    */
-  async loadForms(blankFormPath: string, filledFormPath: string): Promise<void> {
+  async loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void> {
     this.cleanup();
     const blankBuffer = await fs.readFile(blankFormPath);
     const filledBuffer = await fs.readFile(filledFormPath);
 
-    this.blankColor = this.visionUtil.loadImage(blankBuffer);
+    this.blankColor = this.visionUtil.loadImage(references?.image(blankFormPath, blankBuffer) ?? blankBuffer);
     this.filledColor = this.visionUtil.loadImage(filledBuffer);
     this.blankForm = this.visionUtil.toGrayscale(this.blankColor);
     this.filledForm = this.visionUtil.toGrayscale(this.filledColor);
@@ -252,7 +253,7 @@ export class FieldExtractor {
     }
 
     if (!config.alternateCapturePath) return this.extractAgainst(config, options, this.blankForm);
-    const alternate = await this.loadGrayscaleTemplate(config.alternateCapturePath);
+    const alternate = await this.loadGrayscaleTemplate(config.alternateCapturePath, config);
     try {
       return await this.extractAgainst(config, options, alternate);
     } finally {
@@ -522,7 +523,7 @@ export class FieldExtractor {
     const toDelete: any[] = [];
 
     if (config.sectionTemplatePath) {
-      const sectionTemplate = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
+      const sectionTemplate = await this.loadGrayscaleTemplate(config.sectionTemplatePath, config);
       try {
         if (fitsInside(template, sectionTemplate) && fitsInside(sectionTemplate, blankForm)
           && fitsInside(sectionTemplate, this.filledForm!)) {
@@ -552,8 +553,9 @@ export class FieldExtractor {
     };
   }
 
-  private async loadGrayscaleTemplate(file: string) {
-    const color = this.visionUtil.loadImage(await fs.readFile(file));
+  private async loadGrayscaleTemplate(file: string, config?: ElementConfig) {
+    const bytes = await fs.readFile(file);
+    const color = this.visionUtil.loadImage(config ? scaledAssets(config)?.image(file, bytes) ?? bytes : bytes);
     try {
       return this.visionUtil.toGrayscale(color);
     } finally { color.delete(); }
@@ -561,7 +563,7 @@ export class FieldExtractor {
 
   private async loadChoice(config: ElementConfig, choice: TemplateChoice) {
     try {
-      return await this.loadGrayscaleTemplate(choice.file);
+      return await this.loadGrayscaleTemplate(choice.file, config);
     } catch (error) {
       const variant = choice.variant ? ` variant "${choice.variant}"` : '';
       throw new ValueReadConfigurationError(
@@ -580,7 +582,7 @@ export class FieldExtractor {
     if (!config.sectionTemplatePath) {
       return this.scoreTemplates(image, config, choices);
     }
-    const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath);
+    const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath, config);
     try {
       if (!fitsInside(section, image)) {
         if (strictSection) return;
@@ -903,11 +905,7 @@ export class FieldExtractor {
       throw new ValueReadConfigurationError(`Element "${config.name}" with customMatcher requires a single templatePath`);
     }
 
-    const templateBuffer = await fs.readFile(config.templatePath);
-    const template = this.visionUtil.toGrayscale(
-      this.visionUtil.loadImage(templateBuffer)
-    );
-
+    const template = await this.loadGrayscaleTemplate(config.templatePath, config);
     const located = await this.locateOnBoth(template, config, blankForm);
     const filledROI = this.visionUtil.extractROI(this.filledForm!, located.filledRect);
     const blankROI = this.visionUtil.extractROI(blankForm, located.blankRect);

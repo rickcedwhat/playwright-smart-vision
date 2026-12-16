@@ -1,3 +1,4 @@
+import { scaleScreen } from './screen-scale.js';
 import { LocatorScope, type OcrLocator } from './ocr-locator.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import { FieldExtractor } from './field-extractor.js';
 import { ScreenResult } from './screen-result.js';
 import { cleanupOCR, getOCRUtil, setOcrStrategy, getOcrStrategy, type Charset, type FieldRead } from './utils/ocr.js';
 import { setUnhoverPoint } from './unhover.js';
-import { ensureCvReady } from './utils/vision.js';
+import { ensureCvReady, resizeReference } from './utils/vision.js';
 import {
   Strategies,
   mergeActionStrategies,
@@ -31,6 +32,8 @@ import {
 } from './strategies.js';
 
 export interface BindOcrScreenOptions {
+  /** Known ratio of live screenshot pixels to authored pixels. Does not change browser zoom. */
+  scale?: number;
   shotDir?: string;
   /** Per-screen action overrides; unspecified actions inherit fixture/page defaults. */
   actions?: ActionStrategies;
@@ -75,7 +78,7 @@ export function bindOcrScreen(
   options: BindOcrScreenOptions = {},
   locator?: LocatorScope,
 ): ScreenResult {
-  return ScreenResult.bind(page, extractor, config, shotDir, {
+  return ScreenResult.bind(page, extractor, scaleScreen(config, resizeReference, options.scale), shotDir, {
     ...(locator && { locator }),
     ...(options.overlay !== undefined && { overlay: options.overlay }),
     ...(options.unhover !== undefined && { unhover: options.unhover }),

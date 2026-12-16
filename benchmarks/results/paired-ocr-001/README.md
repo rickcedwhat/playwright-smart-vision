@@ -123,8 +123,11 @@ The original appearances missed it. Two approaches recovered the exact bounds.
 | Resize the saved PNGs to 125% | Loading | Ready | Loading |
 | Capture fresh PNGs at 125% | Loading | Ready | Loading |
 
-Keep the same test. Add a second image to each relevant variant only when
-the scale is known and validated.
+The [runtime replay](../../../packages/core/tests/screen-scale.spec.ts) now
+recovers the same bounds using only the original PNGs. For this known uniform
+resize, prefer `vision.screen('preview', { scale: 1.25 })`. It also reads
+*Atlas* and checks the click position. The earlier experiment below illustrates
+the extra assets this saves.
 
 ```ts
 // Inside the button definition
