@@ -1,6 +1,8 @@
 import type { ScreenConfig } from './screen-config.js';
 import type { Rect } from './types.js';
 
+export const scaleRevision = Symbol('scale revision');
+
 type Resize = (original: Buffer, scale: number, file: string) => Buffer;
 
 // Enumerable so extraction's shallow copies retain the binding. Neither the

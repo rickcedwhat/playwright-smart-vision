@@ -1,3 +1,4 @@
+import { scaleRevision } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
 import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
@@ -53,6 +54,7 @@ export type WaitForOptions = {
 };
 
 export type LiveScreen = {
+  readonly [scaleRevision]?: number;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
   locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
@@ -199,11 +201,30 @@ export async function retryAttempts(
  */
 export class ScreenElement {
   constructor(
-    private result: ElementResult,
+    private observation: ElementResult,
     private page?: Page,
     private live?: LiveScreen,
     private readonly parentName?: string,
-  ) {}
+  ) {
+    this.observedScale = live?.[scaleRevision];
+  }
+
+  private observedScale: number | undefined;
+
+  private get result(): ElementResult {
+    if (this.observedScale === this.live?.[scaleRevision]) return this.observation;
+    const { name, type } = this.observation;
+    return this.live?.elementResult(this.parentName ?? name, this.parentName ? name : undefined) ?? {
+      name, type, value: '', valueState: 'unavailable', isEmpty: false,
+      unavailableReason: 'Screen scale changed. Refresh the screen before reading its value.',
+      location: { x: 0, y: 0, width: 0, height: 0 },
+    };
+  }
+
+  private set result(value: ElementResult) {
+    this.observation = value;
+    this.observedScale = this.live?.[scaleRevision];
+  }
 
   private get label(): string {
     return this.parentName ? `${this.parentName}.${this.result.name}` : this.result.name;
@@ -775,9 +796,11 @@ export class ScreenElement {
       await this.ensureLocated(timeout);
       return this.result.ocrLocation ?? this.result.location;
     }
+    const generation = this.live[scaleRevision];
     const { result, deviceScale, locateOnly } = await this.live.locateForAction(
       this.rootName, this.partName, timeout, readValue,
     );
+    if (generation !== this.live[scaleRevision]) throw new Error('Screen scale changed during lookup. Retry the operation.');
     const latest = this.live.elementResult(this.rootName, this.partName) ?? this.result;
     this.result = locateOnly ? retainRead(result, latest) : result;
     return cssInputRect(result.ocrLocation ?? result.location, deviceScale);
@@ -826,6 +849,7 @@ export class ScreenElement {
   private async withOverlay<T>(body?: () => Promise<T>): Promise<T | void> {
     try {
       await this.highlight();
+      if (body && this.observedScale !== this.live?.[scaleRevision]) throw new Error('Screen scale changed before input. Retry the operation.');
       if (body) return await body();
     } finally {
       await this.live?.hideOverlay();

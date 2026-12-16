@@ -217,23 +217,27 @@ export class TextElement {
     private unhover?: boolean,
     private actions?: ActionStrategies,
     private refreshMatches?: (deadline?: number) => Promise<TextMatch[]>,
+    private assertCurrentScale?: () => void,
   ) {
     this.originalText = match.text;
   }
 
   /** The bounding rect of the matched text in screenshot pixels. */
   bounds(): Rect {
+    this.assertCurrentScale?.();
     return this.match.location;
   }
 
   /** The raw OCR text that was matched. */
   text(): string {
+    this.assertCurrentScale?.();
     return this.match.text;
   }
 
   /** Click the matched text region using the configured ClickStrategy. */
   async click(options?: { strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`getByText(${formatQuery(this.query)}).click()`, async () => {
+      this.assertCurrentScale?.();
       if (!this.page) throw new Error('click() requires a live page');
       if (this.refreshMatches) {
         const current = (await this.refreshMatches()).find(match => match.confidence >= TEXT_VISIBLE_CONFIDENCE);
@@ -243,6 +247,7 @@ export class TextElement {
         this.match = current;
       }
       const deviceScale = this.match.deviceScale ?? await this.page.evaluate(() => window.devicePixelRatio);
+      this.assertCurrentScale?.();
       const rect = cssInputRect(this.match.location, deviceScale);
       const point = (options?.strategy ?? getClickStrategy(this.page, this.actions)).getPoint(rect);
       await this.page.mouse.click(point.x, point.y);
@@ -287,7 +292,9 @@ export class TextElement {
    */
   async toHaveText(expected: string | RegExp, options?: TextElementOptions): Promise<void> {
     return ocrStep(`getByText(${formatQuery(this.query)}).toHaveText(${formatQuery(expected)})`, async () => {
+      this.assertCurrentScale?.();
       const check = () => {
+        this.assertCurrentScale?.();
         const actual = this.match.text;
         const ok = expected instanceof RegExp ? testRegex(expected, actual) : normalise(actual) === normalise(expected);
         if (!ok) return `Expected text ${formatQuery(expected)}, got "${actual}"`;
@@ -304,6 +311,7 @@ export class TextElement {
             found = (await this.refreshMatches(timeout > 0 ? deadline : undefined))[0];
             cause = undefined;
           } catch (error) {
+            this.assertCurrentScale?.();
             if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
             cause = error;
           }
@@ -354,6 +362,7 @@ export class TextElement {
       throw new Error('pollUntil requires a live page');
     }
     const deadline = Date.now() + timeout;
+    this.assertCurrentScale?.();
     let lastConf = this.refreshMatches ? 0 : this.match.confidence;
     const already = (wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE);
     if (!this.refreshMatches && already) return;
@@ -368,9 +377,11 @@ export class TextElement {
         const found = await this.currentMatches(timeout > 0 ? deadline : undefined);
         lastConf = found[0]?.confidence ?? 0;
         if (found[0]) this.match = found[0];
+        this.assertCurrentScale?.();
         const met = wantVisible ? lastConf >= TEXT_VISIBLE_CONFIDENCE : lastConf < TEXT_VISIBLE_CONFIDENCE;
         if (met) return;
       } catch (error) {
+        this.assertCurrentScale?.();
         if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
         // navigation / partial screenshot
       }

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
 import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
 
@@ -41,7 +42,10 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
       await fs.promises.writeFile(file, 'frame-' + n);
     },
   };
-  const bind=()=>ScreenResult.bind(page as never,extractor,{name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})},root,{unhover:false});
+  const config = {name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})};
+  const bind=()=>ScreenResult.bind(page as never,extractor,config,root,{
+    unhover:false, atScale: scale => scaleScreen(config, bytes => bytes, scale),
+  });
   return {root,extractor,bind,clicks,interruptCapture:()=>{interrupted=true;},counts:()=>({captures,maxActive}),setHidden:()=>{hidden=true;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
 }
 
@@ -202,5 +206,42 @@ test('a successful observation may finish after the retry deadline', async () =>
     await f.bind().element('button').click({ timeout: 1 });
     expect(f.counts().captures).toBe(1);
     expect(f.clicks).toEqual([[60, 20]]);
+  } finally { f.close(); }
+});
+
+
+test.each(['refresh', 'click'])('changing scale during %s discards the old frame before use', async operation => {
+  const f = fixture([{ name: 'save' }]);
+  try {
+    const preview = f.bind();
+    const save = preview.element('save');
+    const original = f.extractor.extractElements!;
+    f.extractor.extractElements = async (...args) => {
+      const result = await original(...args);
+      preview.setScale(1.25);
+      return result;
+    };
+    const pending = operation === 'refresh' ? preview.refresh() : save.click();
+    await expect(pending).rejects.toThrow(/scale changed/);
+    expect(preview.count()).toBe(0);
+    expect(f.clicks).toEqual([]);
+    f.extractor.extractElements = original;
+    await save.click();
+    expect(f.clicks).toHaveLength(1);
+  } finally { f.close(); }
+});
+
+test('a retained part cannot read a stale value after changing scale', async () => {
+  const f = fixture([{ name: 'row', parts: [{ name: 'city', x: 0, y: 0, width: 12, height: 8 }] }]);
+  try {
+    const preview = f.bind();
+    await preview.refresh();
+    const city = preview.element('row').part('city');
+    expect(city.value()).toBe('frame-1');
+    expect(() => preview.setScale(0.001)).toThrow(/invalid value region/);
+    expect(city.value()).toBe('frame-1');
+    preview.setScale(1.25);
+    expect(() => city.value()).toThrow(/scale changed/);
+    await city.toHaveValue('frame-2', { timeout: 0 });
   } finally { f.close(); }
 });
