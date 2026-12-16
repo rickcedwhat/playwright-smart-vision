@@ -126,7 +126,7 @@ async function measure(page, extractor, method, offset) {
   const click = sleep(offset).then(async () => {
     triggerAt = now() - start;
     await page.mouse.click(200, 299);
-  });
+  }).then(() => ({ ok: true }), error => ({ ok: false, error }));
   let reason = 'initial';
   try {
     do {
@@ -149,7 +149,8 @@ async function measure(page, extractor, method, offset) {
       }
     } while (now() - start < budget);
   } finally {
-    await click;
+    const outcome = await click;
+    if (!outcome.ok) throw outcome.error;
   }
   const elapsedMs = now() - start;
   const usage = process.cpuUsage(cpu);
@@ -183,14 +184,18 @@ async function run(page, extractor, expected, mode, duration, offset, method) {
   }));
   const last = observations.at(-1);
   const accepted = last.confidence >= VISIBLE_CONFIDENCE;
+  if (mode === 'wrong' && accepted) {
+    await fs.writeFile(path.join(output, method + '-wrong.png'), frames.at(-1).bytes);
+  }
   return { mode, duration, offset, method, ...stats, paintedMs: hidden ? hidden.time - shown.time : null,
     accepted, caught: accepted && last.exact, frames: observations };
 }
 
-await ensureOcrRuntime();
-const extractor = new FieldExtractor(await getOCRUtil());
-const browser = await chromium.launch();
+let browser, extractor;
 try {
+  browser = await chromium.launch();
+  await ensureOcrRuntime();
+  extractor = new FieldExtractor(await getOCRUtil());
   for (const mode of ['normal', 'missing', 'wrong', 'duplicate', 'busy']) {
     const file = path.join(temp, mode + '.html');
     const ordinary = mode === 'normal' || mode === 'busy';
@@ -245,8 +250,9 @@ try {
     'A negative control contained the exact target');
   assert(summary.some(r => r.frameWakes > 0), 'No video frame callbacks observed');
 } finally {
-  await browser.close();
-  extractor.cleanup();
-  await cleanupOCR();
-  await fs.rm(temp, { recursive: true, force: true });
+  try {
+    extractor?.cleanup();
+  } finally {
+    await Promise.all([browser?.close(), cleanupOCR(), fs.rm(temp, { recursive: true, force: true })]);
+  }
 }
