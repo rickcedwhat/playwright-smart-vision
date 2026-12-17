@@ -2,6 +2,14 @@ import { expect, test } from '@playwright/test';
 import { bindOcrScreen, createOcrExtractor, ElementType, Strategies } from '../src/index.js';
 import { cleanupOCR } from '../src/utils/ocr.js';
 
+// Both cases author the same value region on an empty, focused field.
+// Read the input directly because page OCR can omit text inside its outline.
+const fieldClip = { x: 174, y: 284, width: 380, height: 72 };
+const liveValue = {
+  ocrRect: { x: 9, y: 26, width: 362, height: 33 },
+  ocrSource: 'live' as const,
+};
+
 test('two label crops follow one canvas input through focus, validation and disabled editing', async ({ page }, info) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.addInitScript(() => { Math.random = () => 0.5; });
@@ -27,6 +35,8 @@ test('two label crops follow one canvas input through focus, validation and disa
   await page.mouse.click(720, 433);
   await page.mouse.click(260, 325);
   await capture('focused');
+  const valueTemplate = info.outputPath('value-field.png');
+  await page.screenshot({ path: valueTemplate, clip: fieldClip });
   // Its center sits above the outline. Refilling must work from the label itself.
   const raised = await asset('raised-label', 187, 284, 103, 20);
   await page.keyboard.press('Tab');
@@ -44,6 +54,12 @@ test('two label crops follow one canvas input through focus, validation and disa
     }, extractor, info.outputDir, { overlay: false });
     const form = bind([idle, raised]);
     const name = form.element('displayName');
+    // Keep clicks and fills on the label crops. Only the value check uses the full field.
+    const value = bindOcrScreen(page, {
+      name: 'profileValue', blankScreenPath: info.outputPath('idle.png'),
+      elementConfigs: [{ name: 'displayName', type: ElementType.FIELD,
+        templatePath: valueTemplate, ...liveValue, valueMask: true }],
+    }, extractor, info.outputDir, { overlay: false }).element('displayName');
     const strategy = Strategies.Fill.clearAndType();
     const contents = form.below('heading').above('validate');
     await name.toHaveAppearance('inline-label.png', { timeout: 0 });
@@ -81,7 +97,8 @@ test('two label crops follow one canvas input through focus, validation and disa
     await contents.toContainText('Morgan', { timeout: 0 });
     await name.fill('Taylor', { strategy, timeout: 0 });
     await page.keyboard.press('Enter');
-    await contents.toContainText('Taylor', { timeout: 0 });
+    await value.toHaveValue('Taylor', { timeout: 0 });
+    await expect(value.toHaveValue('Morgan', { timeout: 0 })).rejects.toThrow(/Actual: "Taylor"/);
     await contents.toContainText('Name accepted', { timeout: 0 });
     await form.element('reset').click({ timeout: 0 });
     await name.toHaveAppearance('inline-label.png', { timeout: 0 });
@@ -99,7 +116,7 @@ test('full outlined field retains its identity while the value changes', async (
   await page.mouse.click(520, 370);
   const blankScreenPath = info.outputPath('empty.png');
   await page.screenshot({ path: blankScreenPath });
-  const clip = { x: 174, y: 284, width: 380, height: 72 };
+  const clip = fieldClip;
   const placeholder = info.outputPath('inline.png');
   const floating = info.outputPath('floating.png');
   await page.screenshot({ path: placeholder, clip });
@@ -108,8 +125,7 @@ test('full outlined field retains its identity while the value changes', async (
   await page.keyboard.press('Tab');
   const field = {
     name: 'displayName', type: ElementType.FIELD, templatePath: [placeholder, floating],
-    ocrRect: { x: 9, y: 26, width: 362, height: 33 },
-    ocrSource: 'live' as const, valueMask: { placeholder: 'inline.png' },
+    ...liveValue, valueMask: { placeholder: 'inline.png' },
   };
   const extractor = await createOcrExtractor();
   try {

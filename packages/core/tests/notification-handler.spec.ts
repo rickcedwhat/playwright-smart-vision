@@ -31,10 +31,10 @@ test('an unexpected canvas notification must clear before the covered target is 
       ctx.fillText('Project settings', 88, 103);
       ctx.font = '18px sans-serif';
       ctx.fillText('Notifications are enabled', 88, 146);
-      ctx.fillStyle = '#2855ac';
-      ctx.fillRect(376, 228, 168, 48);
-      ctx.fillStyle = '#fff';
-      ctx.fillText('Continue   →', 407, 258);
+      // Keep the covered action readable by full-page OCR on Linux as well as macOS.
+      // Tesseract can skip the entire filled button even after the notice clears.
+      ctx.fillStyle = '#24374b';
+      ctx.fillText('Continue', 407, 258);
       if (blocked) {
         ctx.fillStyle = '#273948';
         ctx.fillRect(88, 208, 464, 84);
