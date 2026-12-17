@@ -14,6 +14,21 @@ for (const [oldName, newName] of [['enabled', 'ready'], ['disabled', 'locked'], 
   fs.copyFileSync(path.join(crm, 'templates/save', oldName + '.png'), path.join(generated, 'templates/save', newName + '.png'));
 }
 generate(generated);
+const review = path.join(root, 'screens', 'review-form');
+const samples = path.resolve(here, '../../../benchmarks/results/crm-maintenance-002');
+fs.mkdirSync(path.join(review, 'templates/save'), { recursive: true });
+fs.copyFileSync(path.join(crm, 'blank.png'), path.join(review, 'blank.png'));
+for (const [file, source] of [
+  ['save/loading.classic', 'save-loading'], ['save/loading.copy', 'save-loading'],
+  ['save/loading.modern', 'save-loading-now'],
+  ['submit', 'save-loading'],
+]) {
+  fs.copyFileSync(path.join(samples, source + '.png'), path.join(review, 'templates', file + '.png'));
+}
+for (const name of ['ready.primary', 'ready.copy']) {
+  fs.copyFileSync(path.join(crm, 'templates/save/enabled.png'), path.join(review, 'templates/save', name + '.png'));
+}
+generate(review);
 // A runtime-valid but authoring-invalid legacy screen must remain inspectable.
 const invalidDir = path.join(root, 'screens', 'invalid-authoring');
 fs.cpSync(path.join(root, 'screens', 'customer-information'), invalidDir, { recursive: true });

@@ -10,6 +10,8 @@ import { digest } from './screen-evidence.js';
 export interface TemplateIssue {
   severity: 'error' | 'warning';
   unreadable?: true;
+  /** First pixel-identical template, relative to the screen directory. */
+  duplicateOf?: string;
   file: string;
   message: string;
 }
@@ -44,7 +46,7 @@ export async function validateScreenTemplates(
     issues.push({ file, message, severity });
   const relative = (file: string) => path.relative(base, file).split(path.sep).join('/');
   const used = new Set<string>();
-  const images = new Map<string, string>();
+  const images = new Map<string, { file: string; label: string }>();
   const names = new Set<string>();
 
   function check(file: string, label: string, template: boolean) {
@@ -66,7 +68,7 @@ export async function validateScreenTemplates(
   const visual = options.visual && blank ? await visualCheck(blank.bytes) : undefined;
   try {
     for (const element of screen.elementConfigs) {
-      const local = new Map<string, string>();
+      const local = new Map<string, { file: string; label: string }>();
       const name = element.name;
       if (names.has(name)) report(name, 'Duplicate element name. Rename one of the elements.');
       names.add(name);
@@ -87,10 +89,16 @@ export async function validateScreenTemplates(
           if (!image) continue;
           const key = relative(file);
           const prior = local.get(image.key) ?? images.get(image.key);
-          if (prior) report(key, `${label} duplicates ${prior}. Check the crop or remove the redundant reference.`,
-            local.has(image.key) ? 'error' : 'warning');
-          else images.set(image.key, `${key} (${label})`);
-          local.set(image.key, `${key} (${label})`);
+          if (prior) {
+            const sameElement = local.has(image.key);
+            issues.push({
+              file: key, duplicateOf: prior.file, severity: sameElement ? 'error' : 'warning',
+              message: sameElement
+                ? `${label} duplicates ${prior.file} (${prior.label}). Check the crop or remove the redundant reference.`
+                : `${label} duplicates ${prior.file} (${prior.label}) across controls. Check whether sharing is intentional.`,
+            });
+          } else images.set(image.key, { file: key, label });
+          if (!local.has(image.key)) local.set(image.key, { file: key, label });
           if (visual) {
             const probe = visual.probe(image.bytes);
             if (probe.status === 'ambiguous' || probe.errors.length) {

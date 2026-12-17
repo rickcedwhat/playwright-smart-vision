@@ -753,12 +753,31 @@ $('manageAppearances').onclick = async () => {
     try {
       const view = await api(endpoint);
       if (dialog.session !== session) return;
-      status.textContent = message || (view.issues.length ? 'Review the following files.' : 'Images and references checked.');
+      const matches = new Map();
+      let sets = 0;
       for (const issue of view.issues) {
-        const line = document.createElement('p');
-        line.className = issue.severity === 'error' ? 'error' : 'muted';
-        line.textContent = issue.file + ' — ' + issue.message;
-        groups.append(line);
+        // Cross-control sharing is advisory. Only mark repeats within a control.
+        if (!issue.duplicateOf || issue.severity !== 'error') continue;
+        if (!matches.has(issue.duplicateOf)) matches.set(issue.duplicateOf, ++sets);
+        matches.set(issue.file, matches.get(issue.duplicateOf));
+      }
+      const summary = sets === 1 ? matches.size + ' images are identical.'
+        : sets ? sets + ' groups of identical images (' + matches.size + ' files).'
+        : view.issues.length ? 'Review the file checks below.' : 'Images and references checked.';
+      status.textContent = [message, summary].filter(Boolean).join(' ');
+      if (view.issues.length) {
+        const checks = document.createElement('details');
+        const label = document.createElement('summary');
+        label.textContent = 'File checks (' + view.issues.length + ')';
+        checks.append(label);
+        for (const issue of view.issues) {
+          const line = document.createElement('p');
+          line.className = issue.severity === 'error' ? 'error' : 'muted';
+          line.textContent = issue.file + ' — ' + issue.message;
+          checks.append(line);
+          if (issue.severity === 'error' && !issue.duplicateOf) checks.open = true;
+        }
+        groups.append(checks);
       }
       for (const group of view.groups) {
         const heading = document.createElement('h3');
@@ -770,9 +789,21 @@ $('manageAppearances').onclick = async () => {
           const preview = document.createElement('img');
           preview.alt = file;
           preview.src = TM_BASE + '/file?path=' + encodeURIComponent('screens/' + screen + '/templates/' + file) + '&v=' + view.revision;
-          const caption = document.createElement('code');
-          caption.textContent = file;
-          row.append(preview, caption);
+          const info = document.createElement('details');
+          const caption = document.createElement('summary');
+          caption.textContent = file.split('/').pop();
+          const path = document.createElement('code');
+          const relative = 'templates/' + file;
+          path.textContent = relative;
+          info.append(caption, path);
+          row.append(preview, info);
+          const set = matches.get(relative);
+          if (set) {
+            row.classList.add('identical');
+            const badge = document.createElement('span');
+            badge.textContent = 'Identical · ' + set;
+            row.append(badge);
+          }
           for (const action of ['rename', 'remove']) {
             const button = document.createElement('button');
             button.textContent = action === 'rename' ? 'Rename' : 'Remove';
@@ -793,7 +824,7 @@ $('manageAppearances').onclick = async () => {
                 if (dialog.session === session) await refresh(error.message);
               } finally { groups.inert = false; }
             };
-            row.append(button);
+            info.append(button);
           }
           groups.append(row);
         }
