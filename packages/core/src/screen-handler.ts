@@ -117,6 +117,19 @@ export function removeScreenHandler(target: string): void {
   }
 }
 
+/** @internal Playwright runs one test at a time per worker. Preserve registrations
+ * made outside this test, including ones with the same target. */
+export async function withTestScreenHandlers(use: () => Promise<void>): Promise<void> {
+  const existing = new Set(handlers);
+  try {
+    await use();
+  } finally {
+    for (let i = handlers.length - 1; i >= 0; i--) {
+      if (!existing.has(handlers[i]!)) handlers.splice(i, 1);
+    }
+  }
+}
+
 /** Remove all registered handlers (called by release()). */
 export function clearScreenHandlers(): void {
   handlers.length = 0;
@@ -145,6 +158,8 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
     }
     if ((located.confidence ?? 0) < VISIBLE_CONFIDENCE) continue;
 
+    // A pending lookup may outlive removal or race another capture.
+    if (!handlers.includes(entry) || activeTargets.has(entry.target) || entry.fireCount >= entry.times) continue;
     activeTargets.add(entry.target);
     entry.fireCount++;
     fired = true;

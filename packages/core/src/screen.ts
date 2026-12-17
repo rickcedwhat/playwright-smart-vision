@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test as base, type Page, type TestType, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from '@playwright/test';
 import type { ScreenConfig } from './screen-config.js';
 import { loadScreen, clearConfigUnhoverPoint, configure } from './configure.js';
-import { clearScreenHandlers } from './screen-handler.js';
+import { clearScreenHandlers, withTestScreenHandlers } from './screen-handler.js';
 import type { OcrReader } from './ocr-reader.js';
 import { FieldExtractor } from './field-extractor.js';
 import { ScreenResult } from './screen-result.js';
@@ -325,7 +325,16 @@ interface ScreenWorkerFixtures {
  *     actionStrategies: { fill: Strategies.Fill.clearAndType() } });
  */
 export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions> {
-  return base.extend<ScreenFixtures, ScreenWorkerFixtures>({
+  return base.extend<ScreenFixtures & { _screenHandlerScope: void }, ScreenWorkerFixtures>({
+    // Start before beforeEach, even when the test never requests vision.
+    _screenHandlerScope: [
+      async ({ storageRoot }, use) => {
+        if (storageRoot) await configure({ storage: { root: storageRoot } });
+        await withTestScreenHandlers(use);
+      },
+      { auto: true },
+    ],
+
     _ocrReady: [
       async ({}, use) => {
         await ensureOcrRuntime();
@@ -342,22 +351,18 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
     actionStrategies: [{}, { option: true }],
 
     vision: async (
-      { page, _ocrReady, ocrOverlay, ocrReader, ocrLocator, storageRoot, actionStrategies }: {
+      { page, _ocrReady, ocrOverlay, ocrReader, ocrLocator, actionStrategies }: {
         page: Page;
         _ocrReady: void;
         ocrReader?: OcrReader;
         ocrLocator?: OcrLocator;
         ocrOverlay: boolean;
-        storageRoot?: string;
         actionStrategies: ActionStrategies;
       },
       use: (vision: VisionFixture) => Promise<void>,
       testInfo: { outputPath: (...pathSegments: string[]) => string },
     ) => {
       void _ocrReady;
-      if (storageRoot) {
-        await configure({ storage: { root: storageRoot } });
-      }
       try {
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       } catch {

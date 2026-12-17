@@ -156,15 +156,13 @@ test('an unexpected canvas notification must clear before the covered target is 
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   let handled = 0;
-  const wait = addScreenHandler('notice.message', async () => {
+  addScreenHandler('notice.message', async () => {
     handled++;
     await page.clock.resume();
   });
-  try {
-    await show('auto');
-    await page.screenshot({ path: info.outputPath('auto.png') });
-    await next.click({ timeout: 0 });
-    expect(handled).toBe(1);
-    expect(await page.title()).toBe('expired,continue');
-  } finally { wait(); }
+  await show('auto');
+  await page.screenshot({ path: info.outputPath('auto.png') });
+  await next.click({ timeout: 0 });
+  expect(handled).toBe(1);
+  expect(await page.title()).toBe('expired,continue');
 });
