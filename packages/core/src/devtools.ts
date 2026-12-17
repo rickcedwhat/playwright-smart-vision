@@ -530,8 +530,11 @@ const FAB_SCRIPT = `(function () {
           copyFrame();
           recordStream = surface.captureStream(30);
           const track = recordStream.getVideoTracks()[0];
-          paintRecordingFrame = () => {
-            copyFrame();
+          paintRecordingFrame = (frozen = false) => {
+            // Repaint only the private surface after Stop. A later app draw
+            // must never replace the frame captured in the stop event.
+            if (frozen) context.drawImage(surface, 0, 0);
+            else copyFrame();
             track.requestFrame?.();
           };
         } else {
@@ -576,8 +579,11 @@ const FAB_SCRIPT = `(function () {
         clearInterval(recordTimer);
         if (paintRecordingFrame) {
           paintRecordingFrame();
-          // Freeze the 2D surface at stop and let the final frame reach the stream.
-          await new Promise((resolve) => setTimeout(resolve, recordFrameMs * 2));
+          // A capture tick can coalesce with the previous frame. Publish the
+          // frozen pixels again midway through the existing two-frame drain.
+          await new Promise((resolve) => setTimeout(resolve, recordFrameMs));
+          paintRecordingFrame(true);
+          await new Promise((resolve) => setTimeout(resolve, recordFrameMs));
         }
         const blob = await stopMediaRecorder();
         if (!blob.size) throw new Error('Recording was empty');
