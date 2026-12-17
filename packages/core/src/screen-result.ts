@@ -541,9 +541,9 @@ export class ScreenResult {
     };
     const captured = await capture();
     const handled = this.host && await runHandlers(shot, this.host, this.page!);
-    if (!handled) return captured;
-    // Handlers can replace the on-disk frame.
-    return captureScale ? capture() : { image: fs.readFileSync(shot) };
+    // Handler actions and disappearance checks use their own screenshots.
+    // Reacquire both the image and the on-disk frame after the obstruction clears.
+    return handled ? capture() : captured;
   }
 
   /** All configured theme landmarks must match on one fresh screenshot. */

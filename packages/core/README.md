@@ -423,6 +423,60 @@ authored live OCR region. Detached or delayed menus may need a custom strategy.
 `visualMenu(region)` still accepts bounds relative to the live value.
 Omitting the strategy keeps the keyboard default.
 
+## Handle an unexpected notification
+
+Use `addScreenHandler` for a known interruption that may cover another
+control. Register it after configuring the stored screen library. For
+example, a stored `notice` screen has a distinctive `message` landmark
+as its ready element and a `dismiss` button.
+
+```ts
+import { addScreenHandler } from '@rickcedwhat/playwright-smart-vision';
+
+const remove = addScreenHandler('notice', async notice => {
+  await notice.element('dismiss').click();
+}, { times: 1 });
+
+try {
+  await settings.element('continue').click();
+} finally {
+  remove();
+}
+```
+
+If dismissing the notice always opens a confirmation, keep both actions
+in one callback. Verify the specific prompt before clicking a generic Yes.
+Each action locates its control again, even if Cancel now occupies the
+original Dismiss position.
+
+```ts
+const remove = addScreenHandler('notice', async notice => {
+  await notice.element('dismiss').click();
+  await notice.element('question').toHaveAppearance('question.png');
+  await notice.element('yes').click();
+});
+```
+
+For an auto-expiring notice with no button, target the specific message.
+The empty callback leaves the default disappearance check enabled.
+
+```ts
+const remove = addScreenHandler('notice.message', async () => {});
+```
+
+Handlers run during live PSV captures. They don't monitor the page in the
+background. After a callback, PSV polls for disappearance for up to 10 seconds
+unless you set `noWaitAfter: true`. It then takes a fresh screenshot for the
+original operation. The wait is best effort. It can end on a capture error
+or time out with the notice still present. Allow for that time in your test.
+
+Handlers share a registry, so remove them after the relevant operations.
+Use a distinctive trigger. A similar-looking error message can also pass
+template detection. Avoid automatically dismissing messages whose contents
+matter to the test. For a brief message, assert the text directly with
+`await settings.below('notificationArea').toContainText('Settings saved')`.
+A separate visibility check first could consume the only frame with the text.
+
 ## Match a field around a changing value
 
 For a floating label, capture the full outlined field twice at the same size.

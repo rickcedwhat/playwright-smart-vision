@@ -259,6 +259,30 @@ OCR. It records paint timing and whether each captured frame contains the
 toast. It also exposes the false-positive risk of visually similar templates
 and of identical text outside the notification area.
 
+### Does the toast say the right thing?
+
+With the current library built, run
+`node benchmarks/notifications/assertions.mjs /tmp/toast-assertions`
+using a new directory. The experiment uses the Notifications demo and
+its wrong-message control. It compares visibility, a two-state variant,
+a single saved appearance, scoped text, and visibility followed by scoped
+text. Only the variant check gets an example of the failure state.
+
+Each method sees both messages for 50, 100, 250 and 1,000 ms. It runs once
+immediately after the click, then in two separate retry scenarios. Each
+retry scenario starts with a confirmed blank miss, schedules the click 75 ms
+later and allows 700 ms for retries. The runner pauses 40 or 150 ms after
+each miss and calls the real assertion with `timeout: 0` for one attempt.
+This is an experiment with scheduling. There is no public interval option.
+An attempt can finish after the deadline.
+
+In `trials.jsonl`, each screenshot is labeled by comparing its toast crop to
+the independently captured blank, success and failure images. `seen` includes
+any screenshot. `checked` requires the message in a decision frame. For the
+two-step check only the second screenshot in an attempt counts. A miss
+cannot demonstrate that the assertion distinguished the messages.
+`summary.json` groups the 120 trials by method and message.
+
 ### Retry timing experiment (#287)
 
 After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-retries`
