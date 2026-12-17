@@ -340,6 +340,36 @@ The replacement happens after subscription. No observer follows new nodes.
 Only the screenshot supplies match evidence. See `runs.jsonl` for each
 screenshot's trigger, timing and independent exact-pixel check.
 
+### Cost of following canvas replacements (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-cost --cost`
+in a fresh output directory. Chromium runs 93 searches with the same 700 ms
+budget, immediate screenshot, 150 ms maximum pause after a miss and duplicate
+PNG skipping. The order rotates between three schedules.
+
+- `dedup150` uses the timer alone.
+- `all150` also wakes on frames from canvases present at startup.
+- `follow150` adds a child-list observer. A canvas tree change prompts a
+  screenshot, releases removed tracks and subscribes to new canvases.
+  A change event alone cannot pass the assertion.
+
+Idle and animated pages use one 1200 × 800 canvas and zero, three or eleven
+small canvas charts. Three trials per schedule and size search for an absent
+toast. In animated trials every chart updates every 40 ms. The twelve-canvas
+replacement cases swap the main canvas with the toast already drawn by the
+time the observer runs, with a toast drawn 60 ms later, or with no toast.
+The positive cases show it for 100 ms at five trigger offsets each.
+
+`runs.jsonl` includes stream counts, callback counts and the reason for each
+capture. Check `summary.json` for screenshot and matcher totals, setup and
+teardown time, and mean Node CPU during the search. Chromium renderer task
+time uses the page's `Performance.getMetrics` task duration delta including
+setup and teardown. It excludes other browser processes and GPU work.
+Setup measures registration without waiting for a first video frame.
+Total wall time includes setup and teardown outside the retry budget.
+Node RSS is noisy and excludes browser memory. These measurements describe
+a local Chromium run and small synchronized charts, not twelve video feeds.
+
 ### Recording exercise
 
 For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`

@@ -35,76 +35,125 @@ export async function installReplay({ before, saved, mode }) {
   paint(false);
   document.onclick = () => {
     if (mode === 'missing') return;
-    if (mode === 'replaced') {
+    if (['replaced', 'delayed', 'emptySwap'].includes(mode)) {
       const replacement = canvas();
       replacement.style.cssText = active.style.cssText;
       active.replaceWith(replacement);
       active = replacement;
+      if (mode !== 'replaced') {
+        paint(false);
+        if (mode === 'delayed') setTimeout(() => {
+          paint(true);
+          setTimeout(() => paint(false), window.duration);
+        }, 60);
+        return;
+      }
     }
     paint(true);
     setTimeout(() => paint(false), window.duration);
   };
 }
 
-// Subscribe once per search. Don't write to a canvas to start the stream:
+// By default subscribe once per search. Don't write to a canvas to start the stream:
 // an entirely idle canvas may stay silent until after the first screenshot.
-export function watchSurfaces(firstOnly) {
-  const sources = [];
+export function watchSurfaces({ firstOnly, follow }) {
+  const sources = new Map();
+  let observer, started = 0, stopped = 0, ended = true, changes = 0, callbacks = 0;
   const playbackErrors = [];
-  let pending = false, disposed = false, wake;
+  let deliveringSources = 0;
+  let pending, disposed = false, wake;
+  const signal = reason => {
+    pending ??= reason;
+    wake?.(pending);
+  };
   const stop = source => {
+    if (source.stopped) return;
+    source.stopped = true;
+    stopped++;
     if (source.callback !== undefined) source.video.cancelVideoFrameCallback(source.callback);
     source.stream.getTracks().forEach(track => track.stop());
+    ended &&= source.stream.getTracks().every(track => track.readyState === 'ended');
     source.video.srcObject = null;
   };
   window.disposeSignal = () => {
     disposed = true;
+    observer?.disconnect();
     wake?.('disposed');
     sources.forEach(stop);
     delete window.waitForFrame;
     delete window.disposeSignal;
     return {
-      ended: sources.every(s => s.stream.getTracks().every(t => t.readyState === 'ended')),
-      playbackErrors,
+      ended: ended && started === stopped, started, stopped, changes, callbacks,
+      playbackErrors, deliveringSources,
     };
   };
   window.waitForFrame = ms => new Promise(resolve => {
     const timer = setTimeout(() => wake('fallback'), ms);
     wake = reason => {
       clearTimeout(timer);
-      pending = false;
+      pending = undefined;
       wake = undefined;
       resolve(reason);
     };
-    if (pending) wake('frame');
+    if (pending) wake(pending);
   });
-  const canvases = Array.from(document.querySelectorAll('canvas'));
-  for (const canvas of firstOnly ? canvases.slice(0, 1) : canvases) {
+  function subscribe(canvas) {
     const video = document.createElement('video');
-    if (!video.requestVideoFrameCallback || !canvas.captureStream) continue;
+    if (!video.requestVideoFrameCallback || !canvas.captureStream) return;
     let stream;
     try {
       stream = canvas.captureStream();
     } catch (error) {
-      if (error.name === 'SecurityError' || error.name === 'NotSupportedError') continue;
+      if (error.name === 'SecurityError' || error.name === 'NotSupportedError') return;
       throw error;
     }
-    const source = { stream, video };
-    sources.push(source);
+    const source = { stream, video, replacement: changes > 0 };
+    sources.set(canvas, source);
+    started++;
     video.srcObject = stream;
     video.muted = true;
     const next = () => {
-      if (disposed) return;
-      pending = true;
-      wake?.('frame');
+      if (disposed || source.stopped) return;
+      callbacks++;
+      if (!source.delivered) {
+        source.delivered = true;
+        deliveringSources++;
+      }
+      signal(source.replacement ? 'replacement-frame' : 'frame');
       source.callback = video.requestVideoFrameCallback(next);
     };
     source.callback = video.requestVideoFrameCallback(next);
     video.play().catch(error => {
-      if (disposed) return; // Stopping an idle stream can abort pending playback.
+      // Detaching an idle canvas can abort playback before its first frame.
+      if (source.stopped && error.name === 'AbortError') return;
       playbackErrors.push(error.message);
       stop(source);
     });
   }
-  return sources.length;
+  function sync() {
+    const canvases = new Set(document.querySelectorAll('canvas'));
+    for (const [canvas, source] of sources) {
+      if (!canvases.has(canvas)) {
+        stop(source);
+        sources.delete(canvas);
+      }
+    }
+    for (const canvas of canvases) {
+      if (!sources.has(canvas)) subscribe(canvas);
+      if (firstOnly) break;
+    }
+  }
+  sync();
+  if (follow) {
+    const hasCanvas = node => node.nodeType === 1 && (node.matches('canvas') || node.querySelector('canvas'));
+    observer = new MutationObserver(records => {
+      if (!records.some(r => [...r.addedNodes, ...r.removedNodes].some(hasCanvas))) return;
+      changes++;
+      sync();
+      // The replacement may already be painted and never send another frame.
+      signal('canvas-change');
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  }
+  return sources.size;
 }
