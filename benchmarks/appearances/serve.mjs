@@ -17,6 +17,7 @@ export function deployments(original) {
   const noLoading = source => replaceOnce(source, "model.state === 'Loading' && model.defect !== 'No loading'", 'false');
   return {
     baseline: original, crm, alternate, lab,
+    stuckClassic: replaceOnce(original, "'Saving now…'", "'Saving…'"),
     missing: crmControl(original, 'missing').html,
     missingUpdated: crmControl(crm, 'missing').html,
     noLoading: noLoading(original), noLoadingUpdated: noLoading(lab),

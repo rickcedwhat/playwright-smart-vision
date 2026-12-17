@@ -7,11 +7,33 @@ Check the transition while it happens.
 
 | Requirement | Check | What can still go wrong? |
 | --- | --- | --- |
+| A recognizable Save control is present | `await save.toBeVisible()` | The button can still say *Save* when you expected *Saving…*. |
 | The control can be used according to its visual state | `await save.toBeEnabled()` | The application can still ignore the click. Check its effect. |
 | Progress appeared in either approved wording | `await save.toHaveVariant('loading')` | A grayscale match can miss the wrong color. |
-| The Modern design rendered correctly | `await save.toHaveAppearance('modern')` | An exact crop can be sensitive to fonts or changing text. |
+| The Modern design rendered correctly | `await save.toHaveAppearance('modern')` | A font change or a single pixel outside RGB tolerance can fail the check. |
+| The connection badge contains green | `await badge.toHaveColors(['#008b69'], { minPixels: 50 })` | Green anywhere in the matched crop counts. |
 | Both the heading and field switched together | `await preview.toHaveTheme('dark')` | Only declared landmarks are checked. |
 | The entered name is correct | `await firstName.toHaveValue('Ada')` | A label match alone tells you nothing about the value. |
+
+## Pick the smallest check that would catch the bug
+
+Suppose *Save* stays on screen after a click. Visibility passes. If progress
+matters, check `toHaveVariant('loading')` immediately. Now suppose progress
+appears, but switching to Modern leaves *Saving…* instead of *Saving now…*.
+The variant passes because both labels are approved. Only a design test
+needs to pin that spelling and rendering with `toHaveAppearance('modern')`.
+
+A red *Connected* badge can still match the shape of the green one.
+Inspect `await badge.getColors()` to see the live pixel counts. Choose a
+minimum from a known-good capture and try the wrong color as a control.
+The example requires 50 exact green pixels. The defaults are one pixel
+and zero tolerance. `tolerance` allows a difference per RGB channel.
+Use a tight template so green elsewhere cannot satisfy the assertion.
+
+Each awaited assertion can see a different frame. The Lab holds its state
+while you compare checks. For a fleeting message, go straight to the
+required assertion. A message that appears and disappears between
+screenshots can be missed.
 
 ## Before and after a wording change
 
@@ -82,11 +104,14 @@ test('Save shows progress in both designs', async ({ page, vision }) => {
   await page.goto('/')
   await vision.screen(desktop).element('appearanceLab').dblclick()
   const preview = vision.screen(lab)
-  await preview.element('connection').toHaveAppearance('green')
+  const badge = preview.element('connection')
+  await badge.toBeVisible()
+  await badge.toHaveColors(['#008b69'], { minPixels: 50 })
 
   const save = preview.element('save')
   await save.toBeEnabled()
   await preview.element('chooseLoading').click()
+  await save.toBeVisible()
   await save.toHaveVariant('loading')
   await save.toBeDisabled()
   await save.toHaveAppearance('classic')

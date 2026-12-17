@@ -218,19 +218,22 @@ await release();
 | `.waitFor()` | Wait for screen to appear (matches blank template) |
 | `.element(name)` | Get a specific element for interaction/assertion |
 | `.refresh()` | Force a new screenshot capture |
+| `.setScale(ratio)` | Tell a bound screen the new absolute size relative to the original templates |
+| `.toHaveTheme(name)` | Check all required theme landmarks on one frame |
 
 ### Element Assertions
 
 | Method | Description |
 |--------|-------------|
-| `.toHaveValue(text)` | Field contains exact text (after OCR) |
-| `.toHaveText(text)` | Element contains text (fuzzy match by default) |
+| `.toHaveValue(text)` | Field value matches the expected text using its configured reader |
+| `.toHaveText(text)` | Element text contains the given string by default |
 | `.toBeChecked()` | Checkbox is checked (via template match) |
 | `.toBeUnchecked()` | Checkbox is not checked |
 | `.toBeVisible()` | Element template found on screen |
 | `.toBeEmpty()` | Field contains no text |
 | `.toHaveVariant(nameOrList)` | Confirmed state matches one of the requested names |
 | `.toHaveAppearance(name)` | The selected image matches in RGB at the located element |
+| `.toHaveColors(colors, options)` | Each requested RGB color occurs in the matched crop |
 | `.toBeEnabled()` | Matched variant declares `enabled: true` |
 | `.toBeDisabled()` | Matched variant declares `enabled: false` |
 
@@ -243,6 +246,50 @@ to `toHaveText`, use the `i` flag.
 await form.element('stateLabel').toHaveText('state', { caseInsensitive: true });
 await form.element('state').toHaveValue('ca', { caseInsensitive: true });
 ```
+
+### Which assertion would catch the bug?
+
+If *Save* stays on screen after a click, `toBeVisible()` still passes.
+Use `await save.toHaveVariant('loading')` when either *Saving…* or
+*Saving now…* means progress. If switching designs must change the
+rendering, use `await save.toHaveAppearance('modern')`. For a status dot,
+`await badge.toHaveColors(['#008b69'], { minPixels: 50 })` checks for green
+anywhere in the crop. Pick a tight template and measure the expected count
+with `await badge.getColors()`.
+
+[Try the same test against four broken screens](docs/appearance-quickstart.md)
+to see which check fails first.
+
+### When the screen changes
+
+For a uniform resize to 125%, start with `vision.screen('preview', { scale: 1.25 })`.
+If the app zooms mid-test, call `preview.setScale(1.25)` after the zoom.
+This tells PSV how to resize the original templates. It does not zoom the app.
+Keep your named elements and repeat text lookups. Use `preview.setScale(1)`
+to return to the authored size. A layout change or redrawn font can still
+require different reference images.
+
+For an occasional interruption, register a handler before the affected
+action inside a test created with `createFixture()`. Here the saved
+`notice` screen uses the interruption itself as its detection target.
+
+```ts
+import { addScreenHandler } from '@rickcedwhat/playwright-smart-vision';
+
+// Inside the test, after opening Settings
+addScreenHandler('notice', async notice => {
+  await notice.element('dismiss').click();
+  await notice.element('question').toHaveAppearance('question.png');
+  await notice.element('yes').click();
+}, { times: 1 });
+
+await settings.element('continue').click();
+```
+
+PSV checks for the notice during live captures. After handling it, PSV
+gets a fresh view before continuing. The fixture removes even an unused
+handler at test end. If the notice is what you need to verify, assert it
+directly instead of registering a dismissal handler.
 
 ### Element Actions
 
@@ -483,6 +530,21 @@ and call `await release()` when finished. Pass `reader: rapid` directly to
   interrupt blocking synchronous work.
 - Selecting a field reader alone leaves all text locations on the built-in engine.
   Clipboard reads and visual checkbox checks keep their existing behavior.
+
+### Read a changing value beside a landmark
+
+In Inventory, the quantity appears in a details panel. Use the edges of
+matched templates to narrow the search when similar text appears elsewhere.
+
+```ts
+const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
+await quantity.toHaveText(/^24 units$/);
+```
+
+The lookup accepts any quantity, so a change to *0 units* reaches the
+assertion. Saving *24 units* as a template would tie the search to stale
+data. For an input, use its configured reader and `toHaveValue()`.
 
 ### Optional OCR text locator
 
