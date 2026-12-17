@@ -329,9 +329,8 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
     // Start before beforeEach, even when the test never requests vision.
     _screenHandlerScope: [
       async ({ storageRoot }, use) => {
-        if (!storageRoot) return withTestScreenHandlers(use);
         const previous = getGlobalConfig().storage;
-        await configure({ storage: { root: storageRoot } });
+        if (storageRoot) await configure({ storage: { root: storageRoot } });
         try {
           await withTestScreenHandlers(use);
         } finally {

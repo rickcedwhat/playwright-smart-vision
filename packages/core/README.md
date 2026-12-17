@@ -429,6 +429,8 @@ With `createFixture()`, register a handler at the start of your test or in
 `beforeEach`. Playwright removes the test's handlers during teardown, even
 when the notice never appears. The original PSV operation resumes after
 the callback and disappearance check. No cleanup block is needed.
+The fixture also restores the previous storage configuration after each
+test, including when the test set it manually with `configure()`.
 
 This example uses a stored `notice` screen with a distinctive `message`
 landmark as its ready element and a `dismiss` button.

@@ -1,9 +1,14 @@
 import { expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { configure } from '../src/configure.js';
+import { configure, getGlobalConfig } from '../src/configure.js';
 import { addScreenHandler, createFixture, ElementType } from '../src/index.js';
 
 const test = createFixture();
+
+// This fixture sets storage manually in the test instead of using storageRoot.
+let originalStorage: ReturnType<typeof getGlobalConfig>['storage'];
+test.beforeAll(() => { originalStorage = getGlobalConfig().storage; });
+test.afterAll(() => { expect(getGlobalConfig().storage).toBe(originalStorage); });
 
 test('an unexpected canvas notification must clear before the covered target is used', async ({ page, vision }, info) => {
   await page.setViewportSize({ width: 640, height: 360 });
