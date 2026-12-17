@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { getGlobalConfig } from '../src/configure.js';
 import { addScreenHandler, createFixture } from '../src/index.js';
 
 const message = readFileSync(new URL('./fixtures/crm-active-checkbox/checked.png', import.meta.url));
@@ -19,6 +20,10 @@ const test = createFixture().extend({
 // Intentionally share a worker. Only the registry and callbacks could carry
 // state between these pages. No test needs to unregister its own handlers.
 test.describe.configure({ mode: 'serial' });
+let previous: ReturnType<typeof getGlobalConfig>['storage'];
+test.beforeAll(() => { previous = getGlobalConfig().storage; });
+test.afterAll(() => { expect(getGlobalConfig().storage).toBe(previous); });
+
 const calls: string[] = [];
 const register = (name: string, times?: number) => addScreenHandler('notice.message', async () => {
   calls.push(name);

@@ -36,7 +36,17 @@ interface HandlerEntry {
 // ---------------------------------------------------------------------------
 
 const handlers: HandlerEntry[] = [];
-const activeTargets = new Set<string>();
+const activeTargets = new Map<string, HandlerEntry>();
+
+function releaseTarget(entry: HandlerEntry): void {
+  if (activeTargets.get(entry.target) === entry) activeTargets.delete(entry.target);
+}
+
+function unregister(entry: HandlerEntry): void {
+  const idx = handlers.indexOf(entry);
+  if (idx !== -1) handlers.splice(idx, 1);
+  releaseTarget(entry);
+}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -104,16 +114,13 @@ export function addScreenHandler(target: string, fn: (matched: any) => Promise<v
     fireCount: 0,
   };
   handlers.push(entry);
-  return () => {
-    const idx = handlers.indexOf(entry);
-    if (idx !== -1) handlers.splice(idx, 1);
-  };
+  return () => unregister(entry);
 }
 
 /** Remove all handlers registered for the given target (screen or element). */
 export function removeScreenHandler(target: string): void {
   for (let i = handlers.length - 1; i >= 0; i--) {
-    if (handlers[i]!.target === target) handlers.splice(i, 1);
+    if (handlers[i]!.target === target) unregister(handlers[i]!);
   }
 }
 
@@ -125,7 +132,7 @@ export async function withTestScreenHandlers(use: () => Promise<void>): Promise<
     await use();
   } finally {
     for (let i = handlers.length - 1; i >= 0; i--) {
-      if (!existing.has(handlers[i]!)) handlers.splice(i, 1);
+      if (!existing.has(handlers[i]!)) unregister(handlers[i]!);
     }
   }
 }
@@ -160,9 +167,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
 
     // A pending lookup may outlive removal or race another capture.
     if (!handlers.includes(entry) || activeTargets.has(entry.target) || entry.fireCount >= entry.times) continue;
-    activeTargets.add(entry.target);
-    entry.fireCount++;
-    fired = true;
+    activeTargets.set(entry.target, entry);
     try {
       const handlerHost: ScreenHost = {
         extractor: host.extractor,
@@ -181,18 +186,18 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
         arg = await ScreenResult.fromShot(shot, page, handlerHost);
       }
 
+      // Whole-screen OCR can finish after this test has already torn down.
+      if (!handlers.includes(entry)) continue;
+      entry.fireCount++;
+      fired = true;
       await entry.fn(arg);
 
-      if (!entry.noWaitAfter) {
+      if (!entry.noWaitAfter && handlers.includes(entry)) {
         await waitUntilGone(page, host.shotDir, entry.screenName, host.extractor, entry.detectionConfig);
       }
     } finally {
-      activeTargets.delete(entry.target);
-    }
-
-    if (entry.fireCount >= entry.times) {
-      const idx = handlers.indexOf(entry);
-      if (idx !== -1) handlers.splice(idx, 1);
+      releaseTarget(entry);
+      if (entry.fireCount >= entry.times) unregister(entry);
     }
   }
   return fired;

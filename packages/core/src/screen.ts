@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test as base, type Page, type TestType, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from '@playwright/test';
 import type { ScreenConfig } from './screen-config.js';
-import { loadScreen, clearConfigUnhoverPoint, configure } from './configure.js';
+import { loadScreen, clearConfigUnhoverPoint, configure, getGlobalConfig } from './configure.js';
 import { clearScreenHandlers, withTestScreenHandlers } from './screen-handler.js';
 import type { OcrReader } from './ocr-reader.js';
 import { FieldExtractor } from './field-extractor.js';
@@ -329,8 +329,15 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
     // Start before beforeEach, even when the test never requests vision.
     _screenHandlerScope: [
       async ({ storageRoot }, use) => {
-        if (storageRoot) await configure({ storage: { root: storageRoot } });
-        await withTestScreenHandlers(use);
+        if (!storageRoot) return withTestScreenHandlers(use);
+        const previous = getGlobalConfig().storage;
+        await configure({ storage: { root: storageRoot } });
+        try {
+          await withTestScreenHandlers(use);
+        } finally {
+          if (previous) getGlobalConfig().storage = previous;
+          else delete getGlobalConfig().storage;
+        }
       },
       { auto: true },
     ],
