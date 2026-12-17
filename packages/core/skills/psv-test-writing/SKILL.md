@@ -67,6 +67,13 @@ based on the actual indicator. A color anywhere in the crop counts.
 Reserve `toHaveAppearance('modern')` for a required rendering and `toHaveTheme('dark')` for declared landmarks on one frame.
 Use explicit `enabled` flags for availability. Negated variant assertions require a confirmed other state.
 Check transient feedback immediately after the action and verify that removing it breaks the test.
+For an unrelated interruption, register `addScreenHandler` inside a `createFixture()` test before the affected action. Use a saved screen with a distinctive trigger and dismiss only approved interruptions. The fixture unregisters unused handlers at test end. Never dismiss the feedback under test.
+
+For read-only text in a details panel, scope OCR to live landmarks, for example
+`inventory.below('detailsHeading').rightOf('detailsHeading').above('availability')`.
+Find the value with `await scope.getByText(/^\d+ units$/, { strict: true })` and assert
+`await quantity.toHaveText(/^24 units$/)`. Keep the expected number out of the
+lookup so a changed quantity can be reported. Use `toHaveValue` for a field.
 
 For stateful controls, assert the observed transition: disabled → enabled → loading → disabled is different from proving persistence. Prefer `check()`/`uncheck()` plus state assertions where the authored checkbox is readable. Use authored variants for legitimate appearances, not to accept an unconfirmed defect.
 

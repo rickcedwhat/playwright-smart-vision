@@ -15,6 +15,7 @@ test('each appearance control applies to the right generation of the demo', () =
   for (const id of ['red', 'partial', 'noLoading']) {
     assert.equal(apps[id + 'Updated'], apps[id].replace("'Saving now…'", "'Saving changes…'"));
   }
+  assert.match(apps.stuckClassic, /const title = loading .*'Saving…' : 'Saving…'/);
   assert.match(apps.partial, /const darkField = false;/);
   assert.match(apps.noLoading, /const loading = false;/);
   assert.match(apps.red, /true \? '#bb3333'/);
