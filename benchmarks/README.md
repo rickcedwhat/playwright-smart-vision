@@ -398,6 +398,22 @@ to see which screenshot contained the notification. The cost measurement
 caveats above apply here too. Compare CPU on equally long no-toast searches,
 since successful trials stop early.
 
+### Per-canvas wakeups (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-per-canvas --per-canvas`
+in a fresh output directory. Compare the timer, uncapped frame signals,
+the global 100 ms gap and `quiet100`. The latter accepts the first callback
+from each canvas and the first after at least 100 ms of silence on that
+canvas. Continuous callbacks reset the quiet period. The 150 ms fallback
+still runs. No method knows which canvas contains the message.
+
+Eleven charts redraw every 40 ms on separate canvases (`busy`) or directly
+on the application canvas (`shared`). Each layout has four no-toast trials
+and eight trigger offsets for each of two durations (50 and 100 ms) per
+method, for 160 searches. Compare `observer.suppressed` in `runs.jsonl`
+with screenshots and exact catches in `summary.json`. The shared layout
+models a single drawing surface, without simulating a remote connection.
+
 ### Recording exercise
 
 For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`

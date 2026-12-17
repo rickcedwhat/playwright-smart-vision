@@ -25,7 +25,8 @@ const config = { name: 'toast', type: 'label', templatePath: path.join(temp, 'to
 const shot = path.join(temp, 'frame.png');
 const clip = { x: 150, y: 432, width: 434, height: 60 };
 const presets = [1000, 250, 100, 50];
-const limits = process.argv[3] === '--limits';
+const perCanvas = process.argv[3] === '--per-canvas';
+const limits = perCanvas || process.argv[3] === '--limits';
 const cost = limits || process.argv[3] === '--cost';
 const surfaces = cost || process.argv[3] === '--surfaces';
 const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', 'signal'];
@@ -185,7 +186,8 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
   try {
     if (watch) {
       subscriptions = await page.evaluate(watchSurfaces, {
-        firstOnly: method === 'first350', follow: method === 'follow150' || !!metrics?.minGap,
+        firstOnly: method === 'first350', follow: method === 'follow150' || method === 'quiet100' || !!metrics?.minGap,
+        quietMs: method === 'quiet100' ? 100 : 0,
       });
       const supported = !['blocked', 'unsupported'].includes(mode);
       const multiple = mode === 'second' && method !== 'first350';
@@ -265,7 +267,7 @@ try {
     if (cost) {
       await page.close();
       const trial = (page, ...args) => run(page, extractor, expected, ...args);
-      summary.push(...await runCost(browser, output, trial, summarize, limits));
+      summary.push(...await runCost(browser, output, trial, summarize, limits, perCanvas));
       break;
     }
     if (mode === 'busy') await page.evaluate(() => {

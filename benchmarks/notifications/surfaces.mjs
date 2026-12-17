@@ -1,6 +1,6 @@
 // Replay the same two Chromium captures on different surfaces. The test
 // driver knows the layout. The frame observer below only knows about canvases.
-export async function installReplay({ before, saved, mode }) {
+export async function installReplay({ before, saved, mode, shared = false }) {
   const load = async src => {
     const image = new Image();
     image.src = src;
@@ -28,7 +28,11 @@ export async function installReplay({ before, saved, mode }) {
   window.duration = 100;
   function paint(show) {
     if (mode === 'overlay') active.hidden = !show;
-    else active.getContext('2d').drawImage(show ? visible : idle, 0, 0);
+    // Preserve the animated strip when the application and charts share a canvas.
+    else if (shared) {
+      const h = idle.height - 52;
+      active.getContext('2d').drawImage(show ? visible : idle, 0, 52, idle.width, h, 0, 52, idle.width, h);
+    } else active.getContext('2d').drawImage(show ? visible : idle, 0, 0);
     window.paints.push({ visible: show, time: performance.now() });
   }
   window.calibrate = paint;
@@ -56,11 +60,11 @@ export async function installReplay({ before, saved, mode }) {
 
 // By default subscribe once per search. Don't write to a canvas to start the stream:
 // an entirely idle canvas may stay silent until after the first screenshot.
-export function watchSurfaces({ firstOnly, follow }) {
+export function watchSurfaces({ firstOnly, follow, quietMs = 0 }) {
   const sources = new Map();
   let observer, started = 0, stopped = 0, ended = true, changes = 0, callbacks = 0;
   const playbackErrors = [];
-  let deliveringSources = 0;
+  let deliveringSources = 0, suppressed = 0;
   let pending, disposed = false, wake;
   const signal = reason => {
     pending ??= reason;
@@ -84,7 +88,7 @@ export function watchSurfaces({ firstOnly, follow }) {
     delete window.disposeSignal;
     return {
       ended: ended && started === stopped, started, stopped, changes, callbacks,
-      playbackErrors, deliveringSources,
+      playbackErrors, deliveringSources, suppressed,
     };
   };
   window.waitForFrame = ms => new Promise(resolve => {
@@ -107,7 +111,7 @@ export function watchSurfaces({ firstOnly, follow }) {
       if (error.name === 'SecurityError' || error.name === 'NotSupportedError') return;
       throw error;
     }
-    const source = { stream, video, replacement: changes > 0 };
+    const source = { stream, video, lastFrame: -Infinity, replacement: changes > 0 };
     sources.set(canvas, source);
     started++;
     video.srcObject = stream;
@@ -119,7 +123,12 @@ export function watchSurfaces({ firstOnly, follow }) {
         source.delivered = true;
         deliveringSources++;
       }
-      signal(source.replacement ? 'replacement-frame' : 'frame');
+      // Only the first frame after a quiet period can wake the screenshot
+      // loop. Every callback resets this source's clock, including ignored ones.
+      const time = performance.now();
+      if (quietMs && time - source.lastFrame < quietMs) suppressed++;
+      else signal(source.replacement ? 'replacement-frame' : 'frame');
+      source.lastFrame = time;
       source.callback = video.requestVideoFrameCallback(next);
     };
     source.callback = video.requestVideoFrameCallback(next);

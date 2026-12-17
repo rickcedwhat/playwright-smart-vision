@@ -198,3 +198,31 @@ Keep the current polling default. A fixed gap can hide the whole toast
 between screenshots. Next, test whether ignoring unrelated chart activity
 can save work while still reacting immediately to the first change on a
 quiet canvas. These timings depend on local capture and matching speed.
+
+## Does tracking each canvas separately help?
+
+[Reproduce the 160 searches](../../README.md#per-canvas-wakeups-287).
+The same eleven charts redraw every 40 ms, either on their own canvases
+or directly on the application canvas. Per-canvas means the first frame
+from each source can wake the search. Subsequent frames can wake it only
+after 100 ms of silence from that source. All schedules keep the 150 ms
+timer and skip matching duplicate PNGs.
+
+| Layout | Schedule | Shots per miss | Node CPU per miss | 50 ms | 100 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Separate | Timer | 4.5 | 231 ms | 3/8 | 5/8 |
+| Shared | Timer | 4.0 | 157 ms | 1/8 | 4/8 |
+| Separate | No limit | 14.8 | 626 ms | 8/8 | 8/8 |
+| Shared | No limit | 14.5 | 557 ms | 8/8 | 8/8 |
+| Separate | Global 100 ms | 7.0 | 356 ms | 3/8 | 8/8 |
+| Shared | Global 100 ms | 7.0 | 293 ms | 4/8 | 8/8 |
+| Separate | Per canvas | 5.0 | 255 ms | 8/8 | 8/8 |
+| Shared | Per canvas | 5.0 | 221 ms | 3/8 | 5/8 |
+
+One local Chromium run. Costs average four 700 ms misses per cell.
+All 32 no-toast controls stayed negative. On separate canvases the rule
+caught every toast while taking about a third as many screenshots as
+uncapped signals. When the chart and toast shared a canvas, the chart
+kept resetting the quiet period and the search missed short messages.
+Keep polling as the default and leave this rule in the benchmark. A
+single drawing surface models one aspect of remote desktops only.
