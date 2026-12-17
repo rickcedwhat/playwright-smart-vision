@@ -12,7 +12,7 @@ import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
-import { ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
+import { hasLocationOverride, ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { openedMenu } from './menu-region.js';
 import { AmbiguousTextError, findAllMatches, TextElement, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
@@ -242,6 +242,10 @@ export class ScreenResult {
     url.searchParams.set('screen', this.host.screen.name);
     url.searchParams.set('element', element);
     return url.href;
+  }
+
+  [hasLocationOverride](name: string): boolean {
+    return this.locationOverrides.has(name);
   }
 
   elementResult(name: string, partName?: string): ElementResult | undefined {

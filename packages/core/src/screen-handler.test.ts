@@ -348,8 +348,13 @@ describe('handler ownership and fresh evidence', () => {
     const gate = new Promise<void>(resolve => { release = resolve; });
     const entered = new Promise<void>(resolve => { started = resolve; });
     let dispatch!: Promise<boolean>;
+    const late = vi.fn();
     await withTestScreenHandlers(async () => {
-      addScreenHandler(target, async () => { started(); await gate; });
+      addScreenHandler(target, async () => {
+        started();
+        await gate;
+        addScreenHandler(target, late, { noWaitAfter: true });
+      });
       dispatch = runHandlers('/tmp/shot.png', host, page);
       await entered;
     });
@@ -362,6 +367,7 @@ describe('handler ownership and fresh evidence', () => {
       expect(page.screenshot).not.toHaveBeenCalled();
       await runHandlers('/tmp/shot.png', host, page);
       expect(next).toHaveBeenCalledOnce();
+      expect(late).not.toHaveBeenCalled();
     });
   });
 

@@ -19,6 +19,7 @@ import { ocrStep, expectTimeout, attachOcrImage } from './ocr-step.js';
 import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrategy } from './strategies.js';
 import { cssInputRect, getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
+export const hasLocationOverride = Symbol('hasLocationOverride');
 export const VISIBLE_CONFIDENCE = 0.7;
 
 export type MatchOptions = {
@@ -55,6 +56,7 @@ export type WaitForOptions = {
 
 export type LiveScreen = {
   readonly [scaleRevision]?: number;
+  [hasLocationOverride]?(name: string): boolean;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
   locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
@@ -212,19 +214,24 @@ export class ScreenElement {
   private observedScale: number | undefined;
   private awaitingScaleRead = false;
 
+  private get needsScaleRead(): boolean {
+    return this.awaitingScaleRead || this.observedScale !== this.live?.[scaleRevision];
+  }
+
   private get result(): ElementResult {
-    if (this.observedScale === this.live?.[scaleRevision]) {
-      if (this.awaitingScaleRead) {
-        const read = this.live?.elementResult(this.rootName, this.partName);
-        if (read) this.result = read;
-      }
-      return this.observation;
+    if (!this.needsScaleRead) return this.observation;
+    const latest = this.live?.elementResult(this.rootName, this.partName);
+    // Hidden observations update geometry only. Keep waiting for extraction.
+    if (latest && !this.live?.[hasLocationOverride]?.(this.rootName)) {
+      if (this.awaitingScaleRead) this.result = latest;
+      return latest;
     }
+    if (!latest && this.observedScale === this.live?.[scaleRevision]) return this.observation;
     const { name, type } = this.observation;
-    return this.live?.elementResult(this.parentName ?? name, this.parentName ? name : undefined) ?? {
-      name, type, value: '', valueState: 'unavailable', isEmpty: false,
+    return {
+      name, type, ...latest, value: '', valueState: 'unavailable', isEmpty: false,
       unavailableReason: 'Screen scale changed. Refresh the screen before reading its value.',
-      location: { x: 0, y: 0, width: 0, height: 0 },
+      location: latest?.location ?? { x: 0, y: 0, width: 0, height: 0 },
     };
   }
 
@@ -236,8 +243,8 @@ export class ScreenElement {
 
   private updateGeometry(located: ElementResult): void {
     const latest = this.live?.elementResult(this.rootName, this.partName);
-    const pending = !latest && (this.awaitingScaleRead || this.observedScale !== this.live?.[scaleRevision]);
-    this.result = retainRead(located, latest ?? this.result);
+    const pending = this.needsScaleRead && (!latest || !!this.live?.[hasLocationOverride]?.(this.rootName));
+    this.result = retainRead(located, pending ? this.result : latest ?? this.result);
     this.awaitingScaleRead = pending;
   }
 
@@ -863,6 +870,7 @@ export class ScreenElement {
   private syncResult(): void {
     if (!this.live) return;
     const latest = this.live.elementResult(this.rootName, this.partName);
+    if (this.needsScaleRead && this.live[hasLocationOverride]?.(this.rootName)) return;
     if (latest) this.result = latest;
   }
 

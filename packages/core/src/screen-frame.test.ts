@@ -47,7 +47,7 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   const bind=()=>ScreenResult.bind(page as never,extractor,config,root,{
     unhover:false, atScale: scale => scaleScreen(config, bytes => bytes, scale),
   });
-  return {root,extractor,bind,clicks,interruptCapture:()=>{interrupted=true;},counts:()=>({captures,maxActive}),setHidden:()=>{hidden=true;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
+  return {root,extractor,bind,clicks,interruptCapture:()=>{interrupted=true;},counts:()=>({captures,maxActive}),setHidden:(value=true)=>{hidden=value;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
 }
 
 test('overlapping bindings keep their own screenshot and load/extract transaction',async()=>{
@@ -286,6 +286,25 @@ test('a locate-only click after scaling leaves the retained handle ready for a n
     expect(() => field.value()).toThrow(/scale changed/);
     await screen.refresh();
     expect(field.value()).toBe('frame-3');
+  } finally { f.close(); }
+});
+
+test.each(['screen', 'element'])('hidden %s geometry cannot complete a pending scale read', async source => {
+  const f = fixture([{ name: 'field', ocrSource: 'live' }]);
+  try {
+    const screen = f.bind();
+    await screen.refresh();
+    const field = screen.element('field');
+    screen.setScale(1.25);
+    await field.click({ timeout: 0 });
+    f.setHidden();
+    if (source === 'screen') await screen.waitForElement('field', { visible: false, timeout: 200 });
+    else await field.toBeHidden({ timeout: 200 });
+    expect(field.confidence()).toBe(0);
+    expect(() => field.value()).toThrow(/scale changed/);
+    f.setHidden(false);
+    await screen.refresh();
+    expect(field.value()).toBe('frame-4');
   } finally { f.close(); }
 });
 

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Page } from '@playwright/test';
 import { ScreenHandlerError, type ElementConfig, type ElementResult } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
@@ -38,6 +39,8 @@ interface HandlerEntry {
 // ---------------------------------------------------------------------------
 
 let currentScope: HandlerEntry['scope'];
+// Playwright owns the fixture lifecycle, but its callbacks may outlive it.
+const callbackScope = new AsyncLocalStorage<HandlerEntry['scope']>();
 const handlers: HandlerEntry[] = [];
 const activeTargets = new Map<string, HandlerEntry>();
 
@@ -78,6 +81,8 @@ export function addScreenHandler(
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function addScreenHandler(target: string, fn: (matched: any) => Promise<void>, options: ScreenHandlerOptions = {}): () => void {
+  const scope = callbackScope.getStore() ?? currentScope;
+  if (scope?.expired) return () => {};
   const dot = target.indexOf('.');
   const screenName = dot === -1 ? target : target.slice(0, dot);
   const elementName = dot === -1 ? undefined : target.slice(dot + 1);
@@ -115,7 +120,7 @@ export function addScreenHandler(target: string, fn: (matched: any) => Promise<v
     times: options.times ?? Infinity,
     noWaitAfter: options.noWaitAfter ?? false,
     fireCount: 0,
-    scope: currentScope,
+    scope,
   };
   handlers.push(entry);
   return () => unregister(entry);
@@ -205,7 +210,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
       fired = true;
       entry.running = true;
       try {
-        await entry.fn(arg);
+        await callbackScope.run(entry.scope ?? currentScope, () => entry.fn(arg));
       } catch (cause) {
         throw new ScreenHandlerError(`Screen handler "${entry.target}" failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
       }
