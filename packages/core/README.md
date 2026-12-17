@@ -125,6 +125,12 @@ OCR regions and parts. Each binding caches its own resized images and checks
 for changed source bytes. The original files, browser zoom and live screenshot
 stay unchanged.
 
+The fixture's `vision.screen()` returns the binding immediately. With the
+standalone catalog helper `const screen = createScreen(screens)`, use
+`const preview = await screen('preview')` after `init()`. Only
+`screen('preview', { wait: false })` skips the initial wait and returns
+the binding synchronously.
+
 If the app zooms partway through the test, update the existing screen after
 the zoom finishes. `setScale()` takes an absolute ratio and returns immediately.
 
@@ -470,8 +476,12 @@ The empty callback leaves the default disappearance check enabled.
 addScreenHandler('notice.message', async () => {});
 ```
 
-Handlers run during live PSV captures. They don't monitor the page in the
-background. After a callback, PSV polls for disappearance for up to 10 seconds
+Handlers run during live PSV captures, including full-screen and
+landmark-scoped text searches. They don't monitor the page in the
+background. A cached result can be used without a new capture. Use
+`getByText('Continue', { strict: true })` to recheck before clicking.
+
+After a callback, PSV polls for disappearance for up to 10 seconds
 unless you set `noWaitAfter: true`. It then takes a fresh screenshot for the
 original operation. The wait is best effort. It can end on a capture error
 or time out with the notice still present. Allow for that time in your test.
@@ -523,8 +533,12 @@ await name.toHaveValue('Morgan');
 
 This opt-in setting is for a single live OCR field in `defineScreen` or
 `ElementConfig`. It does not apply to parts, clipboard reads, custom matchers
-or variant comparisons. It affects location only. An explicit
-`toHaveAppearance()` still compares the complete RGB crop, including the value.
+or variant comparisons. An explicit `toHaveAppearance()` still compares the
+complete RGB crop, including the value.
+
+`valueMask` only affects how PSV locates the field. Screenshots
+and failure attachments can still show the entire value, including when a
+color assertion fails. Review these images before sharing them.
 
 ## Check field data separately from appearance
 

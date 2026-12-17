@@ -157,6 +157,19 @@ test('an unexpected canvas notification must clear before the covered target is 
     expect(await page.title()).toBe('dismiss');
   } finally { cleanup(); }
 
+  await test.step('Full-screen OCR sees the cleared frame on lookup and on subsequent polls', async () => {
+    await show('dismiss');
+    dismiss();
+    const text = await settings.getByText(/Continue/i, { timeout: 0 });
+    expect(await page.title()).toBe('dismiss');
+
+    // A second notice must not turn a hidden assertion into a false pass.
+    await show('dismiss');
+    dismiss();
+    await expect(text.toBeHidden({ timeout: 0 })).rejects.toThrow(/not hidden/);
+    expect(await page.title()).toBe('dismiss');
+  });
+
   // Freeze the fixture during setup so even slow workers see the notice.
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));

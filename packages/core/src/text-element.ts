@@ -218,6 +218,9 @@ export class TextElement {
     private actions?: ActionStrategies,
     private refreshMatches?: (deadline?: number) => Promise<TextMatch[]>,
     private assertCurrentScale?: () => void,
+    // Preserve ordinary text handles' cached click behavior. Only route
+    // actual polling captures through the owning screen and its handlers.
+    private pollMatches?: () => Promise<TextMatch[]>,
   ) {
     this.originalText = match.text;
   }
@@ -354,6 +357,7 @@ export class TextElement {
 
   private async currentMatches(deadline?: number): Promise<TextMatch[]> {
     if (this.refreshMatches) return this.refreshMatches(deadline);
+    if (this.pollMatches) return this.pollMatches();
     return captureTextMatches(this.page!, this.shotDir!, this.screenName ?? 'screen', this.query, this.unhover);
   }
 
