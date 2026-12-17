@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { addScreenHandler, removeScreenHandler, clearScreenHandlers, runHandlers } from './screen-handler.js';
+import { addScreenHandler, removeScreenHandler, clearScreenHandlers, withTestScreenHandlers, runHandlers } from './screen-handler.js';
 import { ScreenResult } from './screen-result.js';
 import { ScreenElement } from './element.js';
 
@@ -69,6 +69,72 @@ vi.mock('./configure.js', () => ({
 describe('addScreenHandler / removeScreenHandler', () => {
   beforeEach(() => {
     clearScreenHandlers();
+  });
+
+  it('cleans up a failed test without forgetting existing handlers or restoring removed ones', async () => {
+    const shared = vi.fn();
+    const removed = vi.fn();
+    const local = vi.fn();
+    const target = 'license-warning.ok';
+    const stop = addScreenHandler(target, removed, { noWaitAfter: true });
+    addScreenHandler(target, shared, { noWaitAfter: true });
+    await expect(withTestScreenHandlers(async () => {
+      stop();
+      addScreenHandler(target, local, { noWaitAfter: true });
+      throw new Error('test failed');
+    })).rejects.toThrow('test failed');
+    await runHandlers('/tmp/shot.png', makeHost(), makePage());
+    expect(shared).toHaveBeenCalledOnce();
+    expect(removed).not.toHaveBeenCalled();
+    expect(local).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch a pending match after its test scope ends', async () => {
+    const fn = vi.fn();
+    const extractor = makeExtractor();
+    const located = extractor.locateOnScreenshot.getMockImplementation()!;
+    let finish!: () => void;
+    extractor.locateOnScreenshot.mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { finish = resolve; });
+      return located();
+    });
+    let pending!: Promise<boolean>;
+    await withTestScreenHandlers(async () => {
+      addScreenHandler('license-warning.ok', fn, { noWaitAfter: true });
+      pending = runHandlers('/tmp/shot.png', makeHost(extractor), makePage());
+    });
+    finish();
+    expect(await pending).toBe(false);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('drops late OCR without releasing the next test’s active handler for the same screen', async () => {
+    const old = vi.fn();
+    const capture = () => runHandlers('/tmp/shot.png', makeHost(), makePage());
+    let finish!: () => void;
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    const fromShot = vi.spyOn(ScreenResult, 'fromShot').mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { finish = resolve; started(); });
+      return {} as ScreenResult;
+    });
+    try {
+      let pending!: Promise<boolean>;
+      await withTestScreenHandlers(async () => {
+        addScreenHandler('license-warning', old, { noWaitAfter: true });
+        pending = capture();
+        await reading;
+      });
+      const current = vi.fn(async () => {
+        finish();
+        expect(await pending).toBe(false);
+        expect(await capture()).toBe(false);
+      });
+      addScreenHandler('license-warning', current, { noWaitAfter: true });
+      expect(await capture()).toBe(true);
+      expect(current).toHaveBeenCalledOnce();
+      expect(old).not.toHaveBeenCalled();
+    } finally { fromShot.mockRestore(); }
   });
 
   it('returns a cleanup function that removes the handler', async () => {

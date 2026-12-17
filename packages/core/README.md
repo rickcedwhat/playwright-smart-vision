@@ -425,32 +425,38 @@ Omitting the strategy keeps the keyboard default.
 
 ## Handle an unexpected notification
 
-Use `addScreenHandler` for a known interruption that may cover another
-control. Register it after configuring the stored screen library. For
-example, a stored `notice` screen has a distinctive `message` landmark
-as its ready element and a `dismiss` button.
+With `createFixture()`, register a handler at the start of your test or in
+`beforeEach`. Playwright removes the test's handlers during teardown, even
+when the notice never appears. The original PSV operation resumes after
+the callback and disappearance check. No cleanup block is needed.
+The fixture also restores the previous storage configuration after each
+test, including when the test set it manually with `configure()`.
+
+This example uses a stored `notice` screen with a distinctive `message`
+landmark as its ready element and a `dismiss` button.
 
 ```ts
-import { addScreenHandler } from '@rickcedwhat/playwright-smart-vision';
+import { addScreenHandler, createFixture } from '@rickcedwhat/playwright-smart-vision';
 
-const remove = addScreenHandler('notice', async notice => {
-  await notice.element('dismiss').click();
-}, { times: 1 });
+const test = createFixture();
+test.use({ storageRoot: './screens' });
 
-try {
+test('continue through settings', async ({ vision }) => {
+  addScreenHandler('notice', async notice => {
+    await notice.element('dismiss').click();
+  }, { times: 1 });
+
+  const settings = vision.screen('settings');
   await settings.element('continue').click();
-} finally {
-  remove();
-}
+});
 ```
 
-If dismissing the notice always opens a confirmation, keep both actions
-in one callback. Verify the specific prompt before clicking a generic Yes.
-Each action locates its control again, even if Cancel now occupies the
-original Dismiss position.
+`times: 1` limits the handler to one invocation. Omit it to handle repeated
+notices during this test. If dismissal always opens a confirmation, use one
+callback for both actions. Check the prompt before clicking a generic Yes.
 
 ```ts
-const remove = addScreenHandler('notice', async notice => {
+addScreenHandler('notice', async notice => {
   await notice.element('dismiss').click();
   await notice.element('question').toHaveAppearance('question.png');
   await notice.element('yes').click();
@@ -461,7 +467,7 @@ For an auto-expiring notice with no button, target the specific message.
 The empty callback leaves the default disappearance check enabled.
 
 ```ts
-const remove = addScreenHandler('notice.message', async () => {});
+addScreenHandler('notice.message', async () => {});
 ```
 
 Handlers run during live PSV captures. They don't monitor the page in the
@@ -470,7 +476,12 @@ unless you set `noWaitAfter: true`. It then takes a fresh screenshot for the
 original operation. The wait is best effort. It can end on a capture error
 or time out with the notice still present. Allow for that time in your test.
 
-Handlers share a registry, so remove them after the relevant operations.
+For a shorter lifetime, save the function returned by `addScreenHandler`
+and call it when that part of the test ends. Handlers share a registry in
+the worker. Registrations made before test setup (for example in `beforeAll`)
+remain shared until removed or exhausted. Standalone callers using `init()`
+can unregister individual handlers or clear the registry with `release()`.
+
 Use a distinctive trigger. A similar-looking error message can also pass
 template detection. Avoid automatically dismissing messages whose contents
 matter to the test. For a brief message, assert the text directly with
