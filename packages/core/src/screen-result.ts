@@ -14,7 +14,7 @@ import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './typ
 import type { ScreenConfig } from './screen-config.js';
 import { ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { openedMenu } from './menu-region.js';
-import { AmbiguousTextError, findAllMatches, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
+import { AmbiguousTextError, findAllMatches, TextElement, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { attachOcrImage, ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
@@ -513,7 +513,7 @@ export class ScreenResult {
     this.locationOverrides.set(located.name, { result: { ...located, variant: undefined, parts }, frame });
   }
 
-  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false): Promise<T> {
+  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false, kind?: 'text'): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
     const generation = this[scaleRevision];
@@ -527,7 +527,7 @@ export class ScreenResult {
       this.requireScale(generation);
       return result;
     } finally {
-      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
+      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}${kind ? '-text' : ''}-live.png`));
       fs.rmSync(shot, {force:true});
     }
   }
@@ -749,10 +749,11 @@ export class ScreenResult {
       return matches;
     };
     if (!scope) {
-      const generation = this[scaleRevision];
-      const matches = await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined, host.locator, deadline);
-      this.requireScale(generation);
-      return validate(matches);
+      return this.withLiveShot(async (_shot, { image, deviceScale }) => {
+        const matches = await matchPageText(image, query, matching, undefined,
+          options?.strict ? canRead : undefined, host.locator, deadline);
+        return validate(matches.map(match => ({ ...match, deviceScale })));
+      }, true, 'text');
     }
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
@@ -855,7 +856,7 @@ export class ScreenResult {
           }
         : undefined, () => {
           if (generation !== this[scaleRevision]) throw new Error('Screen scale changed. Repeat the text lookup.');
-        });
+        }, () => this.captureMatches(query, scope, options));
   }
 
   /**

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 
 vi.mock('./screen.js', () => ({
   screen: vi.fn(),
@@ -17,6 +17,15 @@ describe('createScreen', () => {
 
   beforeEach(() => {
     mockScreen.mockReset();
+  });
+
+  it('types the catalog binding according to wait while retaining element names', () => {
+    const screen = createScreen(catalog);
+    const immediate = screen('html-login', { wait: false });
+    expectTypeOf(screen('html-login')).toEqualTypeOf<Promise<typeof immediate>>();
+    expectTypeOf(screen('html-login', { wait: true })).toEqualTypeOf<Promise<typeof immediate>>();
+    expectTypeOf<typeof immediate.element>().parameter(0).toEqualTypeOf<'username' | 'password'>();
+    expectTypeOf<typeof immediate.setScale>().parameter(0).toEqualTypeOf<number>();
   });
 
   it('returns a callable function', () => {
