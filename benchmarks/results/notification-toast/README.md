@@ -169,3 +169,32 @@ increase the screenshot count. Keep the timer as the default. Before
 exposing an optional signal, test whether limiting screenshot frequency
 keeps the short-toast benefit. These small, synchronized charts do not
 establish a safe limit for real video or remote desktops.
+
+## Can we limit extra screenshots without losing short toasts?
+
+The 100 ms gap cut screenshots from 15.0 to 7.0 per busy miss. It caught 18/32 of the 50 ms toasts, compared with 32/32 without a limit. A 75 ms gap caught 30/32.
+
+[Reproduce the experiment](../../README.md#limit-extra-screenshots-during-animation-287).
+Two local Chromium runs of 256 searches each. All four schedules skip
+matching identical PNGs and keep the 150 ms timer. The last three also
+react to canvas frames and replacements. The gap is measured between
+screenshot starts.
+
+| Schedule | Shots per busy miss | Node CPU per busy miss | 50 ms | 100 ms | 250 ms | After swap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Timer | 4.1 | 220 ms | 11/32 | 17/32 | 32/32 | 8/16 |
+| No limit | 15.0 | 574 ms | 32/32 | 32/32 | 32/32 | 16/16 |
+| 75 ms | 10.0 | 449 ms | 30/32 | 32/32 | 32/32 | 16/16 |
+| 100 ms | 7.0 | 321 ms | 18/32 | 32/32 | 32/32 | 16/16 |
+
+Shots and CPU are means over eight 700 ms searches per schedule with
+eleven animated charts and no toast. CPU excludes the browser. Each
+duration combines 16 quiet and 16 animated searches. After swap counts
+a separate 100 ms toast painted 60 ms after replacing the main canvas.
+Every accepted screenshot contained the exact message crop. No false
+positives in 64 no-toast searches.
+
+Keep the current polling default. A fixed gap can hide the whole toast
+between screenshots. Next, test whether ignoring unrelated chart activity
+can save work while still reacting immediately to the first change on a
+quiet canvas. These timings depend on local capture and matching speed.

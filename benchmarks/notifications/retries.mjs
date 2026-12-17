@@ -25,7 +25,8 @@ const config = { name: 'toast', type: 'label', templatePath: path.join(temp, 'to
 const shot = path.join(temp, 'frame.png');
 const clip = { x: 150, y: 432, width: 434, height: 60 };
 const presets = [1000, 250, 100, 50];
-const cost = process.argv[3] === '--cost';
+const limits = process.argv[3] === '--limits';
+const cost = limits || process.argv[3] === '--cost';
 const surfaces = cost || process.argv[3] === '--surfaces';
 const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', 'signal'];
 const modes = surfaces ? ['normal', 'second', 'overlay', 'replaced', 'unsupported', 'blocked', 'missing']
@@ -122,7 +123,7 @@ async function arm() {
   });
 }
 
-async function measure(page, extractor, method, offset) {
+async function measure(page, extractor, method, offset, minGap = 0) {
   const frames = [];
   const signal = method === 'signal' || (surfaces && !['poll150', 'dedup150'].includes(method));
   const dedup = method === 'dedup150' || signal;
@@ -149,8 +150,14 @@ async function measure(page, extractor, method, offset) {
       const remaining = budget - (now() - start);
       if (remaining <= 0) break;
       if (signal) {
-        const fallback = method.endsWith('150') ? 150 : 350;
-        reason = await page.evaluate(ms => window.waitForFrame(ms), Math.min(remaining, fallback));
+        const fallback = method.endsWith('350') || method === 'signal' ? 350 : 150;
+        // The observer holds one pending wake. Count work already done toward
+        // the start-to-start gap and never add the gap to the fallback timer.
+        const deadline = Math.min(start + budget, end + fallback);
+        const earliest = Math.min(at + minGap, deadline);
+        while (now() < earliest) await sleep(Math.ceil(earliest - now()));
+        if (now() >= start + budget) break;
+        reason = await page.evaluate(ms => window.waitForFrame(ms), Math.max(0, deadline - now()));
       } else {
         reason = 'timer';
         await sleep(Math.min(remaining, method === 'poll40' ? 40 : 150));
@@ -178,7 +185,7 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
   try {
     if (watch) {
       subscriptions = await page.evaluate(watchSurfaces, {
-        firstOnly: method === 'first350', follow: method === 'follow150',
+        firstOnly: method === 'first350', follow: method === 'follow150' || !!metrics?.minGap,
       });
       const supported = !['blocked', 'unsupported'].includes(mode);
       const multiple = mode === 'second' && method !== 'first350';
@@ -186,7 +193,7 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
     }
     if (method === 'signal') await page.evaluate(arm);
     setupMs = now() - start;
-    result = await measure(page, extractor, method, offset);
+    result = await measure(page, extractor, method, offset, metrics?.minGap);
   } finally {
     const closing = now();
     if (watch || method === 'signal') {
@@ -200,7 +207,7 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
     teardownMs = now() - closing;
   }
   const measurement = metrics && {
-    count: metrics.count, observer, setupMs, teardownMs, totalMs: now() - start,
+    count: metrics.count, minGap: metrics.minGap, observer, setupMs, teardownMs, totalMs: now() - start,
     rendererTaskMs: await metrics.read() - rendererStart,
   };
   const visible = !['missing', 'duplicate', 'emptySwap'].includes(mode);
@@ -220,7 +227,8 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
   const last = observations.at(-1);
   const accepted = last.confidence >= VISIBLE_CONFIDENCE;
   if (method === 'follow150' && accepted && last.exact) {
-    await fs.writeFile(path.join(output, mode + '-caught.png'), frames.at(-1).bytes);
+    const name = limits ? metrics.mode + '-' + duration : mode;
+    await fs.writeFile(path.join(output, name + '-caught.png'), frames.at(-1).bytes);
   }
   if (mode === 'wrong' && accepted) {
     await fs.writeFile(path.join(output, method + '-wrong.png'), frames.at(-1).bytes);
@@ -257,7 +265,7 @@ try {
     if (cost) {
       await page.close();
       const trial = (page, ...args) => run(page, extractor, expected, ...args);
-      summary.push(...await runCost(browser, output, trial, summarize));
+      summary.push(...await runCost(browser, output, trial, summarize, limits));
       break;
     }
     if (mode === 'busy') await page.evaluate(() => {
