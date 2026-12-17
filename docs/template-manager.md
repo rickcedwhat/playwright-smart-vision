@@ -134,6 +134,17 @@ appearances** and check which filename is marked as new. Verify that
 unreferenced copy outside `templates/` and reopen the dialog before
 making another edit. If the old name is still referenced, retry the edit.
 
+### Review repeated images
+
+On a generated screen, open **Manage appearances**. Previews with the
+same **Identical** number have the same dimensions and pixels within
+one control. Check the state names before editing. Different states may
+need more distinctive crops. Images shared across controls appear under
+**File checks**. Expand a filename with Enter to inspect its full path,
+rename it or remove it. Opening a row leaves the files unchanged.
+
+![Two identical Saving crops and two identical Save crops are outlined in separate groups. Saving now and the shared submit image are unmarked.](appearance-review.png)
+
 Removing an appearance from a generated screen leaves a hidden recovery
 file beside the original, named `.removed-<id>-<filename>`. Consider
 ignoring `**/.removed-*` and your library's `.trash/` in version control.

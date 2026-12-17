@@ -15,23 +15,56 @@ test('preview, rename, archive and reopen a generated variant', async ({ page, r
   await page.locator('#screenList [data-screen="generated-form"]').click();
   await page.getByRole('button', { name: 'Manage appearances…' }).click();
   const dialog = page.locator('#appearancesDialog');
-  await expect(dialog).toContainText('duplicates');
+  await expect(dialog).toContainText('2 images are identical.');
   await expect(dialog.getByRole('heading', { name: 'save / loading' })).toBeVisible();
   const image = dialog.getByAltText('save/loading.copy.png');
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   page.once('dialog', prompt => prompt.accept('alternate'));
+  await dialog.locator('summary').filter({ hasText: 'loading.copy.png' }).click();
   await dialog.locator('.appearance-row').filter({ hasText: 'loading.copy.png' }).getByText('Rename').click();
   await expect(dialog).toContainText('Renamed to save/loading.alternate.png');
   const stale = await request.post(endpoint, { data: { revision: original.revision, action: 'remove', file: 'save/loading.classic.png' } });
   expect(stale.ok()).toBe(false);
   page.once('dialog', confirm => confirm.accept());
+  await dialog.locator('summary').filter({ hasText: 'loading.alternate.png' }).click();
   await dialog.locator('.appearance-row').filter({ hasText: 'loading.alternate.png' }).getByText('Remove').click();
   await expect(dialog).toContainText('Archived as');
   await dialog.getByText('Close').click();
   await page.getByRole('button', { name: 'Manage appearances…' }).click();
   await expect(dialog).toContainText('Images and references checked');
   await expect(dialog.getByRole('img')).toHaveCount(3);
+  await dialog.locator('summary').filter({ hasText: 'loading.classic.png' }).click();
   await expect(dialog.locator('.appearance-row').filter({ hasText: 'loading.classic.png' }).getByText('Remove')).toBeDisabled();
+});
+
+test('review groups matching pixels without marking alternate wording or shared controls', async ({ page, request }) => {
+  const endpoint = '/template-manager/api/appearances?name=review-form';
+  const original = await (await request.get(endpoint)).json();
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="review-form"]').click();
+  await page.getByRole('button', { name: 'Manage appearances…' }).click();
+  const dialog = page.locator('#appearancesDialog');
+  await expect(dialog.getByRole('status')).toHaveText('2 groups of identical images (4 files).');
+  const row = (name: string) => dialog.locator('.appearance-row').filter({ has: page.getByAltText(name, { exact: true }) });
+  for (const [file, set] of [['loading.classic', 1], ['loading.copy', 1], ['ready.primary', 2], ['ready.copy', 2]] as const) {
+    const match = row('save/' + file + '.png');
+    await expect(match.getByText('Identical · ' + set)).toBeVisible();
+    await expect(match.getByRole('img')).toHaveCSS('outline-style', 'solid');
+  }
+  for (const file of ['save/loading.modern.png', 'submit.png']) {
+    await expect(row(file)).toBeVisible();
+    await expect(row(file).locator('span')).toHaveCount(0);
+  }
+  const modern = row('save/loading.modern.png');
+  await expect(modern.getByText('Remove')).toBeHidden();
+  await modern.locator('summary').press('Enter');
+  await expect(modern.getByText('templates/save/loading.modern.png')).toBeVisible();
+  await expect(modern.getByText('Remove')).toBeVisible();
+  await dialog.getByText('File checks', { exact: false }).press('Space');
+  await expect(dialog.getByText(/sharing is intentional/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(await (await request.get(endpoint)).json()).toEqual(original);
 });
 
 test('preserves authored settings, rejects collisions and protects generated assets from Apply', async () => {
