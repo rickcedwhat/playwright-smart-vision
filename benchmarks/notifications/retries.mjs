@@ -12,6 +12,7 @@ import { ensureOcrRuntime } from '../../packages/core/dist/screen.js';
 import { cleanupOCR, getOCRUtil } from '../../packages/core/dist/utils/ocr.js';
 import { notificationControl } from './fixture.mjs';
 import { installReplay, watchSurfaces } from './surfaces.mjs';
+import { runCost } from './cost.mjs';
 
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
@@ -24,7 +25,8 @@ const config = { name: 'toast', type: 'label', templatePath: path.join(temp, 'to
 const shot = path.join(temp, 'frame.png');
 const clip = { x: 150, y: 432, width: 434, height: 60 };
 const presets = [1000, 250, 100, 50];
-const surfaces = process.argv[3] === '--surfaces';
+const cost = process.argv[3] === '--cost';
+const surfaces = cost || process.argv[3] === '--surfaces';
 const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', 'signal'];
 const modes = surfaces ? ['normal', 'second', 'overlay', 'replaced', 'unsupported', 'blocked', 'missing']
   : ['normal', 'missing', 'wrong', 'duplicate', 'busy'];
@@ -122,7 +124,7 @@ async function arm() {
 
 async function measure(page, extractor, method, offset) {
   const frames = [];
-  const signal = method === 'signal' || (surfaces && method !== 'poll150');
+  const signal = method === 'signal' || (surfaces && !['poll150', 'dedup150'].includes(method));
   const dedup = method === 'dedup150' || signal;
   const store = process.memoryUsage().rss;
   const cpu = process.cpuUsage();
@@ -147,7 +149,7 @@ async function measure(page, extractor, method, offset) {
       const remaining = budget - (now() - start);
       if (remaining <= 0) break;
       if (signal) {
-        const fallback = method === 'all150' ? 150 : 350;
+        const fallback = method.endsWith('150') ? 150 : 350;
         reason = await page.evaluate(ms => window.waitForFrame(ms), Math.min(remaining, fallback));
       } else {
         reason = 'timer';
@@ -164,31 +166,44 @@ async function measure(page, extractor, method, offset) {
     rssDelta: process.memoryUsage().rss - store };
 }
 
-async function run(page, extractor, expected, mode, duration, offset, method) {
+async function run(page, extractor, expected, mode, duration, offset, method, metrics) {
   if (surfaces) await page.evaluate(ms => { window.duration = ms; }, duration);
   else await page.mouse.click(170 + presets.indexOf(duration) * 110, 234);
   await page.evaluate(() => { window.paints = []; });
-  let result, subscriptions;
-  const watch = surfaces && method !== 'poll150';
+  let result, subscriptions, observer;
+  const watch = surfaces && !['poll150', 'dedup150'].includes(method);
+  const rendererStart = await metrics?.read();
+  const start = now();
+  let setupMs, teardownMs;
   try {
     if (watch) {
-      subscriptions = await page.evaluate(watchSurfaces, method === 'first350');
+      subscriptions = await page.evaluate(watchSurfaces, {
+        firstOnly: method === 'first350', follow: method === 'follow150',
+      });
       const supported = !['blocked', 'unsupported'].includes(mode);
       const multiple = mode === 'second' && method !== 'first350';
-      assert.equal(subscriptions, supported ? (multiple ? 2 : 1) : 0);
+      assert.equal(subscriptions, metrics?.count ?? (supported ? (multiple ? 2 : 1) : 0));
     }
     if (method === 'signal') await page.evaluate(arm);
+    setupMs = now() - start;
     result = await measure(page, extractor, method, offset);
   } finally {
+    const closing = now();
     if (watch || method === 'signal') {
       const cleanup = await page.evaluate(() => window.disposeSignal?.());
       if (watch) {
+        observer = cleanup;
         assert(cleanup.ended, 'Stream tracks must stop after every search');
         assert.deepEqual(cleanup.playbackErrors, []);
       }
     }
+    teardownMs = now() - closing;
   }
-  const visible = mode !== 'missing' && mode !== 'duplicate';
+  const measurement = metrics && {
+    count: metrics.count, observer, setupMs, teardownMs, totalMs: now() - start,
+    rendererTaskMs: await metrics.read() - rendererStart,
+  };
+  const visible = !['missing', 'duplicate', 'emptySwap'].includes(mode);
   if (visible) await page.waitForFunction(() => {
     return window.paints.some(p => p.visible) && !window.paints.at(-1).visible;
   }, undefined, { timeout: 2500 });
@@ -207,7 +222,7 @@ async function run(page, extractor, expected, mode, duration, offset, method) {
   if (mode === 'wrong' && accepted) {
     await fs.writeFile(path.join(output, method + '-wrong.png'), frames.at(-1).bytes);
   }
-  return { mode, duration, offset, method, subscriptions, ...stats, paintedMs: hidden ? hidden.time - shown.time : null,
+  return { mode, duration, offset, method, subscriptions, ...measurement, ...stats, paintedMs: hidden ? hidden.time - shown.time : null,
     accepted, caught: accepted && last.exact, frames: observations };
 }
 
@@ -236,6 +251,12 @@ try {
       assert(check.confidence >= VISIBLE_CONFIDENCE && check.location.x === clip.x && check.location.y === clip.y);
     }
     const expected = PNG.sync.read(await fs.readFile(config.templatePath)).data;
+    if (cost) {
+      await page.close();
+      const trial = (page, ...args) => run(page, extractor, expected, ...args);
+      summary.push(...await runCost(browser, output, trial, summarize));
+      break;
+    }
     if (mode === 'busy') await page.evaluate(() => {
       const ctx = document.querySelector('canvas').getContext('2d');
       let n = 0;
@@ -279,11 +300,11 @@ try {
   await fs.writeFile(path.join(output, 'summary.json'), JSON.stringify({
     chromium: browser.version(), threshold: VISIBLE_CONFIDENCE, budget, summary,
   }, null, 2) + '\n');
-  assert(summary.some(r => r.mode === 'normal' && r.caught), 'No positive control matched');
+  if (!cost) assert(summary.some(r => r.mode === 'normal' && r.caught), 'No positive control matched');
   assert(summary.every(r => !['missing', 'wrong', 'duplicate'].includes(r.mode) || !r.trialsWithExactFrame),
     'A negative control contained the exact target');
   assert(summary.some(r => r.frameWakes > 0), 'No video frame callbacks observed');
-  if (surfaces) {
+  if (surfaces && !cost) {
     for (const r of summary) {
       if (['blocked', 'unsupported'].includes(r.mode)) assert.equal(r.frameWakes, 0);
       const observesTarget = r.mode === 'normal' && r.method !== 'poll150'
