@@ -1,3 +1,4 @@
+import type { ScaledAssets } from '../screen-scale.js';
 import fs from 'node:fs/promises';
 import { PNG } from 'pngjs';
 import { probeTarget } from '../author/probe.js';
@@ -21,7 +22,7 @@ export interface TableLandmarks {
   bottomBoundary?: string;
 }
 
-async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, readonly string[]>): Promise<Map<string, TableRect>> {
+async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, readonly string[]>, references?: ScaledAssets): Promise<Map<string, TableRect>> {
   await ensureCvReady();
   const vision = new VisionUtil();
   const color = vision.loadImage(image);
@@ -30,7 +31,10 @@ async function locateLandmarks(image: Buffer, templates: ReadonlyMap<string, rea
     frame = vision.toGrayscale(color);
     const locations = new Map<string, TableRect>();
     for (const [name, files] of templates) {
-      const images = await Promise.all(files.map(async file => ({ image: await fs.readFile(file) })));
+      const images = await Promise.all(files.map(async file => {
+        const bytes = await fs.readFile(file);
+        return { image: references?.image(file, bytes) ?? bytes };
+      }));
       const result = probeTarget(vision, frame, { templates: images, errors: [] }, { skipOversized: images.length > 1 });
       if (result.status !== 'likely match') {
         const scores = result.candidates.map(candidate => candidate.confidence.toFixed(3)).join(', ');
@@ -108,9 +112,9 @@ function assembleRows(words: WordBox[], columns: readonly TableColumn[], bounds:
 
 /** Resolve geometry and OCR from the same screenshot. Bounds are screenshot pixels. */
 export async function readVisualTable(
-  image: Buffer, landmarks: TableLandmarks, templates: ReadonlyMap<string, readonly string[]>,
+  image: Buffer, landmarks: TableLandmarks, templates: ReadonlyMap<string, readonly string[]>, references?: ScaledAssets,
 ): Promise<TableSnapshot> {
-  const locations = await locateLandmarks(image, templates);
+  const locations = await locateLandmarks(image, templates, references);
   const frame = PNG.sync.read(image);
   const { columns, bounds } = tableGeometry(landmarks, locations, frame);
   const crop = new PNG({ width: bounds.width, height: bounds.height });

@@ -58,10 +58,22 @@ Selected/default values need an authored `ocrSource: "live"` and bounded `ocrRec
 Assert field data with `toHaveValue()`. If OCR reads IL as m, inspect the crop with `validateRead()` before changing the test. A saved appearance alone cannot establish a business value. Challenge any fallback with a plausible wrong value (IN for IL) and an empty field. For a field with an OCR rectangle, variant matching requires one unique matching value crop inside the template. Check `info().variantRejection` if the label is visible but no appearance matches.
 
 [Choose a state, appearance or theme check](references/appearances.md) when the design varies.
+For a known uniform resize, use `vision.screen(name, { scale: 1.25 })` with the original templates. Measure live screenshot pixels divided by authored pixels. After a mid-test zoom, call `preview.setScale(ratio)` between actions on the same screen. Use the absolute ratio, keep named elements and repeat any OCR text lookup. Check another landmark and reject a wrong state. Do not guess a scale to hide a layout change or save duplicate enlarged crops.
+
 Keep alternate labels under one variant and use `toHaveVariant('loading')` for progress.
+For a status color, inspect `await badge.getColors()` on a tight template.
+Use `await badge.toHaveColors(['#008b69'], { minPixels: 50 })` with a threshold
+based on the actual indicator. A color anywhere in the crop counts.
 Reserve `toHaveAppearance('modern')` for a required rendering and `toHaveTheme('dark')` for declared landmarks on one frame.
 Use explicit `enabled` flags for availability. Negated variant assertions require a confirmed other state.
 Check transient feedback immediately after the action and verify that removing it breaks the test.
+For an unrelated interruption, register `addScreenHandler` inside a `createFixture()` test before the affected action. Use a saved screen with a distinctive trigger and dismiss only approved interruptions. The fixture unregisters unused handlers at test end. Never dismiss the feedback under test.
+
+For read-only text in a details panel, scope OCR to live landmarks, for example
+`inventory.below('detailsHeading').rightOf('detailsHeading').above('availability')`.
+Find the value with `await scope.getByText(/^\d+ units$/, { strict: true })` and assert
+`await quantity.toHaveText(/^24 units$/)`. Keep the expected number out of the
+lookup so a changed quantity can be reported. Use `toHaveValue` for a field.
 
 For stateful controls, assert the observed transition: disabled → enabled → loading → disabled is different from proving persistence. Prefer `check()`/`uncheck()` plus state assertions where the authored checkbox is readable. Use authored variants for legitimate appearances, not to accept an unconfirmed defect.
 
@@ -102,7 +114,8 @@ Use `notifications.below('notificationHeading').above('activityLog')` when
 the same message can appear in both a notification area and the activity log.
 
 Author stable named templates for the landmarks. `below()` uses the bottom
-edge, `above()` uses the top edge, and `leftOf()` uses the left edge. The scope
+edge, `above()` uses the top edge, `leftOf()` uses the left edge and
+`rightOf()` uses the right edge. The scope
 intersects those edges and includes only whole OCR words. Each attempt matches all required landmarks
 on one capture. A missing landmark is an error, including for
 `getAllByText()`. Polling lookups share one timeout across the chain.
@@ -110,3 +123,24 @@ Use `strict: true` when a click requires one OCR result. It checks uniqueness
 at lookup and again before dispatch. The default selects the first match.
 If duplicates remain, narrow the scope or use a stable row identifier.
 Use `getAllByText()` when multiple results are intentional.
+
+For a read-only quantity, scope to the visible labels around it. Locate the
+format first so an incorrect number still appears in the assertion failure.
+
+```ts
+import type { ScreenResult } from '@rickcedwhat/playwright-smart-vision';
+
+export async function checkStock(inventory: ScreenResult) {
+  const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+  const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
+  await quantity.toHaveText('24 units');
+}
+```
+
+For floating labels, save matching full-field crops for the empty and raised
+states. In `defineScreen`, use `valueMask: { placeholder: 'inline.png' }`
+with those two templates, `ocrSource: 'live'` and one shared authored
+`ocrRect` inside the outline. Keep the raised label outside it. Verify
+`toHaveValue('')`, replace the value, then verify `toHaveValue()` on the
+same field. For a canvas that listens only for key presses, use the
+`clearAndType()` fill strategy shown above.

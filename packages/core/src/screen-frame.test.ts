@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
 import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
 
@@ -28,6 +29,7 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   const page = {
     evaluate: async () => 1,
     isClosed: () => false,
+    context: () => ({ grantPermissions: async () => {} }),
     mouse: {
       click: async (x: number, y: number) => { clicks.push([x, y]); },
       move: async () => {},
@@ -41,8 +43,11 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
       await fs.promises.writeFile(file, 'frame-' + n);
     },
   };
-  const bind=()=>ScreenResult.bind(page as never,extractor,{name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})},root,{unhover:false});
-  return {root,extractor,bind,clicks,interruptCapture:()=>{interrupted=true;},counts:()=>({captures,maxActive}),setHidden:()=>{hidden=true;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
+  const config = {name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})};
+  const bind=()=>ScreenResult.bind(page as never,extractor,config,root,{
+    unhover:false, atScale: scale => scaleScreen(config, bytes => bytes, scale),
+  });
+  return {root,extractor,bind,clicks,interruptCapture:()=>{interrupted=true;},counts:()=>({captures,maxActive}),setHidden:(value=true)=>{hidden=value;},fail:()=>{fail=true;},close:()=>fs.rmSync(root,{recursive:true,force:true})};
 }
 
 test('overlapping bindings keep their own screenshot and load/extract transaction',async()=>{
@@ -202,5 +207,118 @@ test('a successful observation may finish after the retry deadline', async () =>
     await f.bind().element('button').click({ timeout: 1 });
     expect(f.counts().captures).toBe(1);
     expect(f.clicks).toEqual([[60, 20]]);
+  } finally { f.close(); }
+});
+
+
+test.each(['refresh', 'click'])('changing scale during %s discards the old frame before use', async operation => {
+  const f = fixture([{ name: 'save' }]);
+  try {
+    const preview = f.bind();
+    const save = preview.element('save');
+    const original = f.extractor.extractElements!;
+    f.extractor.extractElements = async (...args) => {
+      const result = await original(...args);
+      preview.setScale(1.25);
+      return result;
+    };
+    const pending = operation === 'refresh' ? preview.refresh() : save.click();
+    await expect(pending).rejects.toThrow(/scale changed/);
+    expect(preview.count()).toBe(0);
+    expect(f.clicks).toEqual([]);
+    f.extractor.extractElements = original;
+    await save.click();
+    expect(f.clicks).toHaveLength(1);
+  } finally { f.close(); }
+});
+
+test('a retained part cannot read a stale value after changing scale', async () => {
+  const f = fixture([{ name: 'row', parts: [{ name: 'city', x: 0, y: 0, width: 12, height: 8 }] }]);
+  try {
+    const preview = f.bind();
+    await preview.refresh();
+    const city = preview.element('row').part('city');
+    expect(city.value()).toBe('frame-1');
+    expect(() => preview.setScale(0.001)).toThrow(/invalid value region/);
+    expect(city.value()).toBe('frame-1');
+    preview.setScale(1.25);
+    expect(() => city.value()).toThrow(/scale changed/);
+    await city.toHaveValue('frame-2', { timeout: 0 });
+  } finally { f.close(); }
+});
+
+test.each(['click', 'clipboard'])('a scale change during the overlay cancels %s even if the handle is refreshed', async operation => {
+  const f = fixture([{ name: 'save' }]);
+  try {
+    const preview = f.bind();
+    const save = preview.element('save');
+    preview.paintOverlay = async () => {
+      preview.paintOverlay = async () => {};
+      preview.setScale(1.25);
+      await save.toBeVisible();
+    };
+    const pending = operation === 'click' ? save.click() : save.toHaveValue('Atlas', { read: 'clipboard', timeout: 0 });
+    await expect(pending).rejects.toThrow(/scale changed before input/);
+    expect(f.clicks).toEqual([]);
+  } finally { f.close(); }
+});
+
+test('opening a menu cannot compare frames at different scales', async () => {
+  const f = fixture([{ name: 'state' }]);
+  try {
+    const preview = f.bind();
+    const rect = { x: 10, y: 10, width: 100, height: 20 };
+    await expect(preview.openMenu(rect, 'Illinois', async () => {
+      preview.setScale(1.25);
+    })).rejects.toThrow(/scale changed/);
+    expect(f.counts().captures).toBe(1);
+  } finally { f.close(); }
+});
+
+test('a locate-only click after scaling leaves the retained handle ready for a new read', async () => {
+  const f = fixture([{ name: 'field', ocrSource: 'live' }]);
+  try {
+    const screen = f.bind();
+    await screen.refresh();
+    const field = screen.element('field');
+    screen.setScale(1.25);
+    await field.click({ timeout: 0 });
+    expect(() => field.value()).toThrow(/scale changed/);
+    await screen.refresh();
+    expect(field.value()).toBe('frame-3');
+  } finally { f.close(); }
+});
+
+test.each(['screen', 'element'])('hidden %s geometry cannot complete a pending scale read', async source => {
+  const f = fixture([{ name: 'field', ocrSource: 'live' }]);
+  try {
+    const screen = f.bind();
+    await screen.refresh();
+    const field = screen.element('field');
+    screen.setScale(1.25);
+    await field.click({ timeout: 0 });
+    f.setHidden();
+    if (source === 'screen') await screen.waitForElement('field', { visible: false, timeout: 200 });
+    else await field.toBeHidden({ timeout: 200 });
+    expect(field.confidence()).toBe(0);
+    expect(() => field.value()).toThrow(/scale changed/);
+    f.setHidden(false);
+    await screen.refresh();
+    expect(field.value()).toBe('frame-4');
+  } finally { f.close(); }
+});
+
+test('visibility exposes the final capture failure but clears it after a normal miss', async () => {
+  const f = fixture([{ name: 'toast' }]);
+  try {
+    const screen = f.bind();
+    f.interruptCapture();
+    await expect(screen.waitForElement('toast', { timeout: 0 })).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: 'Navigation interrupted screenshot' }),
+    });
+    f.setHidden();
+    f.interruptCapture();
+    await expect(screen.waitForElement('toast', { timeout: 320 })).rejects.toMatchObject({ cause: undefined });
+    expect(f.counts().captures).toBeGreaterThanOrEqual(3);
   } finally { f.close(); }
 });

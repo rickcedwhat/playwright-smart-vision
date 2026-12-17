@@ -3,7 +3,7 @@ import { mkdir, stat } from 'node:fs/promises';
 import { FieldExtractor } from '../src/field-extractor.js';
 import { defineScreen } from '../src/screen-config.js';
 import { ScreenResult } from '../src/screen-result.js';
-import { ElementType } from '../src/types.js';
+import { ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from '../src/types.js';
 import { ensureCvReady } from '../src/utils/vision.js';
 import { OCRUtil } from '../src/utils/ocr.js';
 
@@ -181,16 +181,27 @@ test('resized controls ignore inherited field reads and compare only configured 
     for (const initRead of ['ocr', 'clipboard'] as const) {
       const screen = ScreenResult.bind(page, extractor, {
         name: 'form', blankScreenPath,
-        elementConfigs: [ElementType.BUTTON, ElementType.ICON].map(type => ({ name: type, type, templatePath })),
+        elementConfigs: [ElementType.BUTTON, ElementType.ICON, ElementType.LABEL].map(type => ({ name: type, type, templatePath })),
       }, info.outputDir, { initRead });
       await screen.refresh();
+      expect(screen.element(ElementType.LABEL).info().valueState).toBe('unavailable');
       for (const name of [ElementType.BUTTON, ElementType.ICON]) {
         expect(screen.element(name).info().location.width).toBe(164);
       }
     }
     await extractor.loadForms(blankScreenPath, live);
+    const heading = { name: 'heading', type: ElementType.LABEL, templatePath };
+    await expect(extractor.extractElement(heading)).rejects.toThrow(LiveValueUnavailableError);
+    const comparison = await extractor.extractElements([heading]);
+    expect(comparison).toMatchObject({ totalElements: 1, emptyElements: 0, filledElements: 0 });
+    expect(comparison.elements[0]).toMatchObject({
+      valueState: 'unavailable', location: { width: 164 }, blankLocation: { width: 104 },
+      appearance: { matched: { file: large } },
+    });
+    await expect(extractor.extractElement({ ...heading, read: 'ocr' })).rejects.toThrow(LiveValueUnavailableError);
+    await expect(extractor.extractElement({ ...heading, ocrSource: 'changes' })).rejects.toThrow(ValueReadConfigurationError);
     const field = { name: 'customer', type: ElementType.FIELD, templatePath };
-    await expect(extractor.extractElement(field)).rejects.toThrow(/shared value region/);
+    await expect(extractor.extractElement(field)).rejects.toThrow(ValueReadConfigurationError);
     const result = await extractor.extractElement({ ...field, parts: [
       { name: 'name', x: 2, y: 2, width: 60, height: 25, ocrSource: 'live' },
       { name: 'unchanged', x: 65, y: 2, width: 25, height: 25 },

@@ -1,3 +1,4 @@
+import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { appearanceSummary } from './template-evidence.js';
 import { templateFiles } from './template-files.js';
 import { randomUUID } from 'node:crypto';
@@ -29,9 +30,10 @@ function cropRegion(source: PNG, bounds: Rect) {
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const url = (png: Buffer) => 'data:image/png;base64,' + png.toString('base64');
 
-async function preview(label: string, file: string) {
-  // Validate the image but preserve the exact saved PNG in the attachment.
+async function preview(label: string, file: string, references?: ScaledAssets) {
+  // Show the pixels used for matching, retaining the authored file path in JSON.
   const png = await readFile(file).then(bytes => {
+    if (references) return references.image(file, bytes);
     PNG.sync.read(bytes);
     return bytes;
   }).catch(() => undefined);
@@ -146,12 +148,15 @@ export async function lookupFeedback(
       ...(config.sectionTemplatePath ? [{ label: 'Section', file: config.sectionTemplatePath }] : []),
     ];
     const expected = visible ? 'visible' : 'hidden';
-    const status = `Expected ${expected} · ${part ? 'Parent template' : 'Match'} score ${candidate?.confidence?.toFixed(3) ?? 'unavailable'} · Threshold ${threshold}`;
+    const references = scaledAssets(config);
+    const scaleNote = references ? `Template scale ${references.scale}× · ` : '';
+    const status = scaleNote + `Expected ${expected} · ${part ? 'Parent template' : 'Match'} score ${candidate?.confidence?.toFixed(3) ?? 'unavailable'} · Threshold ${threshold}`;
     const base = info.outputPath('lookup-' + randomUUID());
     const screenshot = base + '.png';
     const details = base + '.json';
     const root = getGlobalConfig().storage?.root;
-    const allowSave = visible && !part && !config.customMatcher;
+    // A live crop at a different scale cannot be saved as an authored-size alternative.
+    const allowSave = !references && visible && !part && !config.customMatcher;
     const suggestions = root && allowSave && crop
       ? await import('./template-suggestions.js').then(({ findTemplateSuggestions }) =>
           findTemplateSuggestions(root, source, crop.bounds, { screen, element: config.name, files: templates.map(t => t.file) })
@@ -186,7 +191,7 @@ export async function lookupFeedback(
       'Preserve thresholds and assertions. Rerun the affected test and inspect its trace.',
     ].join('\n');
     const json = JSON.stringify({
-      schemaVersion: 1, screen, element: config.name, part, expected, threshold, templates,
+      schemaVersion: 1, screen, scale: references?.scale, element: config.name, part, expected, threshold, templates,
       test: { file: info.file, title: info.title }, screenshot, libraryRoot: root,
       index: root && path.join(root, screen, 'index.json'), ocrRect: config.ocrRect,
       candidate: crop && { bounds: crop.bounds, confidence: candidate?.confidence, variant: candidate?.variant, enabled: candidate?.enabled,
@@ -198,7 +203,7 @@ export async function lookupFeedback(
       info.attach(title + ' — ' + name, { body, contentType });
     await attach('lookup details', json, 'application/json');
     await attach('repair prompt', repairPrompt, 'text/plain');
-    const targets = await Promise.all(templates.map(t => preview(t.label, t.file)));
+    const targets = await Promise.all(templates.map(t => preview(t.label, t.file, references)));
     const review = region
       ? '<section><h2>' + interpretation + '</h2><p>' + escape(evidence) + '</p><img alt="Review region" src="' + url(region.png) + '"></section>'
       : '';

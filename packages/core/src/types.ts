@@ -5,6 +5,9 @@ export class LiveValueUnavailableError extends Error {
   constructor(message: string, public readonly result?: ElementResult) { super(message); }
 }
 
+// Handler failures must escape capture retry loops, including text assertions.
+export class ScreenHandlerError extends Error {}
+
 /** Permanent read configuration errors must not be hidden by visibility retries. */
 export class ValueReadConfigurationError extends Error {}
 
@@ -145,6 +148,9 @@ export interface ElementConfig {
 
   /** Value box inside the match crop (label stays in the template, OCR reads this). */
   ocrRect?: Rect | undefined;
+
+  /** Match the full field except ocrRect. A placeholder image keeps its inline label and represents an empty value. */
+  valueMask?: true | { placeholder: string } | undefined;
 
   /** Character whitelist preset: auto, text, digits, alnum, email, vin. */
   charset?: string | undefined;

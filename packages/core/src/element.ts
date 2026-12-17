@@ -1,3 +1,6 @@
+import { scaleRevision } from './screen-scale.js';
+import { PNG } from 'pngjs';
+import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
 import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
 import { LiveValueUnavailableError } from './types.js';
@@ -16,6 +19,7 @@ import { ocrStep, expectTimeout, attachOcrImage } from './ocr-step.js';
 import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrategy } from './strategies.js';
 import { cssInputRect, getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
+export const hasLocationOverride = Symbol('hasLocationOverride');
 export const VISIBLE_CONFIDENCE = 0.7;
 
 export type MatchOptions = {
@@ -51,6 +55,8 @@ export type WaitForOptions = {
 };
 
 export type LiveScreen = {
+  readonly [scaleRevision]?: number;
+  [hasLocationOverride]?(name: string): boolean;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
   locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
@@ -197,22 +203,61 @@ export async function retryAttempts(
  */
 export class ScreenElement {
   constructor(
-    private result: ElementResult,
+    private observation: ElementResult,
     private page?: Page,
     private live?: LiveScreen,
     private readonly parentName?: string,
-  ) {}
+  ) {
+    this.observedScale = live?.[scaleRevision];
+  }
+
+  private observedScale: number | undefined;
+  private awaitingScaleRead = false;
+
+  private get needsScaleRead(): boolean {
+    return this.awaitingScaleRead || this.observedScale !== this.live?.[scaleRevision];
+  }
+
+  private get result(): ElementResult {
+    if (!this.needsScaleRead) return this.observation;
+    const latest = this.live?.elementResult(this.rootName, this.partName);
+    // Hidden observations update geometry only. Keep waiting for extraction.
+    if (latest && !this.live?.[hasLocationOverride]?.(this.rootName)) {
+      if (this.awaitingScaleRead) this.result = latest;
+      return latest;
+    }
+    if (!latest && this.observedScale === this.live?.[scaleRevision]) return this.observation;
+    const { name, type } = this.observation;
+    return {
+      name, type, ...latest, value: '', valueState: 'unavailable', isEmpty: false,
+      unavailableReason: 'Screen scale changed. Refresh the screen before reading its value.',
+      location: latest?.location ?? { x: 0, y: 0, width: 0, height: 0 },
+    };
+  }
+
+  private set result(value: ElementResult) {
+    this.awaitingScaleRead = false;
+    this.observation = value;
+    this.observedScale = this.live?.[scaleRevision];
+  }
+
+  private updateGeometry(located: ElementResult): void {
+    const latest = this.live?.elementResult(this.rootName, this.partName);
+    const pending = this.needsScaleRead && (!latest || !!this.live?.[hasLocationOverride]?.(this.rootName));
+    this.result = retainRead(located, pending ? this.result : latest ?? this.result);
+    this.awaitingScaleRead = pending;
+  }
 
   private get label(): string {
     return this.parentName ? `${this.parentName}.${this.result.name}` : this.result.name;
   }
 
   private get rootName(): string {
-    return this.parentName ?? this.result.name;
+    return this.parentName ?? this.observation.name;
   }
 
   private get partName(): string | undefined {
-    return this.parentName ? this.result.name : undefined;
+    return this.parentName ? this.observation.name : undefined;
   }
 
   /**
@@ -563,6 +608,47 @@ export class ScreenElement {
     });
   }
 
+  /** Exact RGB counts for the live matched crop, most common first. */
+  async getColors(options?: { timeout?: number }): Promise<ElementColor[]> {
+    return ocrStep(`element('${this.label}').getColors()`, async () => rankColors(await this.observeColors(options?.timeout)));
+  }
+
+  /** Require every requested color on one fresh observation of this element. */
+  async toHaveColors(expected: readonly string[], options: HaveColorsOptions = {}): Promise<void> {
+    const check = colorCheck(expected, options);
+    return this.assertionStep(`element('${this.label}').toHaveColors(${JSON.stringify(expected)})`, async () => {
+      await this.observeColors(options.timeout, check);
+    });
+  }
+
+  private async observeColors(timeout?: number, check?: ReturnType<typeof colorCheck>) {
+    const live = this.live;
+    if (this.parentName || !live?.[appearanceFrame]) throw new Error('Color checks require a live, template-backed element.');
+    let histogram = new Map<number, number>();
+    let crop: PNG | undefined;
+    try {
+      await retryAttempts(live, async () => {
+        crop = undefined;
+        const frame = await live[appearanceFrame]!(this.rootName);
+        this.updateGeometry(frame.result);
+        const observation = readColors(frame);
+        if (!observation.histogram) return `Element "${this.label}": ${observation.error}`;
+        histogram = observation.histogram;
+        crop = observation.crop;
+        const error = check?.(histogram);
+        return error && `Element "${this.label}": ${error}`;
+      }, expectTimeout(timeout), 'fresh');
+      return histogram;
+    } catch (error) {
+      if (crop && error instanceof Error) {
+        const top = rankColors(histogram, 5).map(({ hex, pixels }) => `${hex} (${pixels})`);
+        error.message += ` Most common colors: ${top.join(', ')}.`;
+        await attachOcrImage(`${this.label} actual colors`, PNG.sync.write(crop));
+      }
+      throw error;
+    }
+  }
+
   /** Check a named appearance, or use its PNG filename to disambiguate. */
   async toHaveAppearance(name: string, options?: { timeout?: number }): Promise<void> {
     assertAppearanceName(name);
@@ -574,7 +660,7 @@ export class ScreenElement {
         await retryAttempts(live, async () => {
           last = undefined;
           const frame = await live[appearanceFrame]!(this.rootName);
-          this.result = retainRead(frame.result, this.result);
+          this.updateGeometry(frame.result);
           last = checkAppearance(frame, name);
           return last.error;
         }, expectTimeout(options?.timeout), 'fresh');
@@ -618,9 +704,9 @@ export class ScreenElement {
    */
   async click(options?: { timeout?: number; strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').click()`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        await this.clickRect(rect, options?.strategy);
+        await this.clickRect(currentRect(), options?.strategy);
         this.live?.markDirty();
       });
     });
@@ -633,9 +719,9 @@ export class ScreenElement {
    */
   async fill(text: string, options?: { timeout?: number; strategy?: FillStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').fill(${JSON.stringify(text)})`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
-        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, rect, text);
+        await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, currentRect(), text);
         this.live?.markDirty();
       });
     });
@@ -650,10 +736,10 @@ export class ScreenElement {
   }
 
   private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
-    const rect = await this.actionRect(timeout, true);
+    const currentRect = await this.actionRect(timeout, true);
     try {
       if (this.value() === state) return;
-      await this.withOverlay(() => this.clickRect(rect));
+      await this.withOverlay(() => this.clickRect(currentRect()));
     } finally {
       // Even a no-op may have observed an external change since the last comparison.
       this.live?.markDirty();
@@ -665,7 +751,7 @@ export class ScreenElement {
       if (!this.page) throw new Error('Page not provided. Cannot select option.');
       const page = this.page;
       const strategy = options?.strategy ?? getSelectOptionStrategy(page, this.live?.actionStrategies?.());
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       if (strategy) {
         const match = this.resolvedMatch();
         if (match.ocrSource !== 'live' || match.read === 'clipboard' || !this.result.ocrLocation) {
@@ -674,7 +760,7 @@ export class ScreenElement {
       }
       try {
         const valueRect = this.result.ocrLocation ?? this.result.location;
-        const open = () => this.withOverlay(() => this.clickRect(rect));
+        const open = () => this.withOverlay(() => this.clickRect(currentRect()));
         await (strategy ?? Strategies.SelectOption.keyboard()).select({
           page,
           rect: valueRect,
@@ -698,8 +784,9 @@ export class ScreenElement {
 
   async dblclick(options?: { timeout?: number }): Promise<void> {
     return ocrStep(`element('${this.label}').dblclick()`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
       await this.withOverlay(async () => {
+        const rect = currentRect();
         if (!this.page) throw new Error('Page not provided. Cannot double-click element.');
         const strategy = getDblClickStrategy(this.page, this.live?.actionStrategies?.());
         if (strategy) {
@@ -715,7 +802,8 @@ export class ScreenElement {
 
   async hover(options?: { timeout?: number }): Promise<void> {
     return ocrStep(`element('${this.label}').hover()`, async () => {
-      const rect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options?.timeout);
+      const rect = currentRect();
       if (!this.page) throw new Error('Page not provided. Cannot hover element.');
       const strategy = getHoverStrategy(this.page, this.live?.actionStrategies?.());
       if (strategy) {
@@ -726,18 +814,27 @@ export class ScreenElement {
     });
   }
 
-  private async actionRect(timeout?: number, readValue = false): Promise<Rect> {
+  // Check the scale again at dispatch. An overlay or a delayed menu strategy
+  // can yield after the lookup, even while another action reuses this handle.
+  private async actionRect(timeout?: number, readValue = false): Promise<() => Rect> {
     if (!this.live?.locateForAction) {
       if (this.live && this.isLocated()) await this.live.ensureFresh();
       await this.ensureLocated(timeout);
-      return this.result.ocrLocation ?? this.result.location;
+      return () => this.result.ocrLocation ?? this.result.location;
     }
+    const generation = this.live[scaleRevision];
     const { result, deviceScale, locateOnly } = await this.live.locateForAction(
       this.rootName, this.partName, timeout, readValue,
     );
-    const latest = this.live.elementResult(this.rootName, this.partName) ?? this.result;
-    this.result = locateOnly ? retainRead(result, latest) : result;
-    return cssInputRect(result.ocrLocation ?? result.location, deviceScale);
+    const rect = cssInputRect(result.ocrLocation ?? result.location, deviceScale);
+    const currentRect = () => {
+      if (generation !== this.live?.[scaleRevision]) throw new Error('Screen scale changed before input. Retry the operation.');
+      return rect;
+    };
+    currentRect();
+    if (locateOnly) this.updateGeometry(result);
+    else this.result = result;
+    return currentRect;
   }
 
   private async clickRect(rect: Rect, strategy?: ClickStrategy): Promise<void> {
@@ -773,6 +870,7 @@ export class ScreenElement {
   private syncResult(): void {
     if (!this.live) return;
     const latest = this.live.elementResult(this.rootName, this.partName);
+    if (this.needsScaleRead && this.live[hasLocationOverride]?.(this.rootName)) return;
     if (latest) this.result = latest;
   }
 
@@ -845,9 +943,9 @@ export class ScreenElement {
       throw new Error(`element('${this.label}') clipboard read requires a page`);
     }
     await this.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    const rect = await this.actionRect(timeout);
+    const currentRect = await this.actionRect(timeout);
     await this.highlight();
-    await this.clickRect(rect);
+    await this.clickRect(currentRect());
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('ControlOrMeta+C');
     return this.page.evaluate(() => navigator.clipboard.readText());

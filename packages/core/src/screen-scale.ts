@@ -1,0 +1,74 @@
+import type { ScreenConfig } from './screen-config.js';
+import type { Rect } from './types.js';
+
+export const scaleRevision = Symbol('scale revision');
+
+type Resize = (original: Buffer, scale: number, file: string) => Buffer;
+
+// Enumerable so extraction's shallow copies retain the binding. Neither the
+// user's config nor the extractor shared between screens owns this cache.
+const assets = Symbol('scaled reference images');
+const authoredMask = Symbol('original value region');
+
+export function scaledAssets(config: object) {
+  return (config as { [assets]?: ScaledAssets })[assets];
+}
+
+export class ScaledAssets {
+  private readonly cache = new Map<string, { original: Buffer; resized: Buffer }>();
+
+  constructor(readonly scale: number, private readonly resize: Resize) {}
+
+  // INTER_LINEAR samples source (dst + 0.5) * srcSize / dstSize - 0.5.
+  // Exclude every destination pixel with either neighbor inside the value.
+  // Use actual PNG sizes because rounding can change each axis differently.
+  matchingMask(config: object, file: string, width: number, height: number): Rect {
+    const box = (config as { [authoredMask]?: Rect })[authoredMask];
+    const original = this.cache.get(file)?.original;
+    if (!box || !original) throw new Error('Missing authored mask or reference for ' + file);
+    function span(start: number, length: number, source: number, target: number) {
+      const left = Math.max(0, Math.floor((start - 0.5) * target / source + 0.5));
+      const right = Math.min(target, Math.ceil((start + length + 0.5) * target / source - 0.5));
+      return [left, right - left] as const;
+    }
+    const [x, w] = span(box.x, box.width, original.readUInt32BE(16), width);
+    const [y, h] = span(box.y, box.height, original.readUInt32BE(20), height);
+    return { x, y, width: w, height: h };
+  }
+
+  image(file: string, original: Buffer): Buffer {
+    const previous = this.cache.get(file);
+    if (previous?.original.equals(original)) return previous.resized;
+    const resized = this.resize(original, this.scale, file);
+    this.cache.set(file, { original, resized });
+    return resized;
+  }
+}
+
+export function scaleScreen(screen: ScreenConfig, resize: Resize, scale = 1): ScreenConfig {
+  if (scale === 1) return screen;
+  if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('Screen scale must be a positive finite number.');
+  const references = new ScaledAssets(scale, resize);
+  const edge = (value: number) => Math.round(value * scale);
+  function region<T extends Rect>(box: T, masked = false): T {
+    if (masked && (![box.x, box.y, box.width, box.height].every(Number.isInteger) || box.x < 0 || box.y < 0)) {
+      throw new RangeError('valueMask requires a non-negative integer ocrRect before scaling.');
+    }
+    const x = edge(box.x), y = edge(box.y);
+    const width = edge(box.x + box.width) - x, height = edge(box.y + box.height) - y;
+    if (![x, y, width, height].every(Number.isSafeInteger) || width <= 0 || height <= 0) {
+      throw new RangeError(`Screen "${screen.name}" has an invalid value region at scale ${scale}.`);
+    }
+    return { ...box, x, y, width, height };
+  }
+  const scaled = {
+    ...screen, [assets]: references,
+    elementConfigs: screen.elementConfigs.map(config => ({
+      ...config, [assets]: references,
+      ...(config.valueMask && config.ocrRect && { [authoredMask]: config.ocrRect }),
+      ...(config.ocrRect && { ocrRect: region(config.ocrRect, !!config.valueMask) }),
+      ...(config.parts && { parts: config.parts.map(part => region(part)) }),
+    })),
+  };
+  return scaled;
+}

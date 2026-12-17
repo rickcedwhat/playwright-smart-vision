@@ -1,8 +1,8 @@
 # Try a visual state, a specific design and a theme
 
 In Appearance Lab, the *Save* button has two approved progress labels.
-Run the same test against a working demo and a demo where one field
-ignores dark mode. See [the packaged guide](../packages/core/skills/psv-test-writing/references/appearances.md)
+Run the same test against a working demo, then introduce one defect at a time.
+See [the packaged guide](../packages/core/skills/psv-test-writing/references/appearances.md)
 for the complete test and migration examples.
 
 Use a checkout containing this guide, Node.js 22 and pnpm. The commands
@@ -41,13 +41,29 @@ Expect one pass. Open `tests/appearance-lab.spec.ts`. The same
 `toHaveAppearance` checks catch a design switch that did nothing. The final
 `toHaveTheme('dark')` checks the heading and field on one frame.
 
-## Make one field fail
+## See what still passes when the UI breaks
 
-Stop the first server with Ctrl+C. In that terminal, run
-`node benchmarks/appearances/serve.mjs partial 4361`. Repeat the last test
-command in the consumer. The heading turns dark, but `projectName` stays
-light. Look for `Theme "dark" failed` and `projectName` in the error.
-An earlier failure opening the Lab would not demonstrate the theme check.
+Stop the baseline server with Ctrl+C. Choose one row and restart the
+server from the repository root, replacing `red` with the deployment
+you want. Keep the same consumer and saved images throughout.
 
-Stop the server when finished. Only the temporary project contains the
-extracted test. Keep these demo assets separate from your own library.
+```sh
+node benchmarks/appearances/serve.mjs red 4361
+```
+
+In the consumer terminal, rerun the unchanged test.
+
+```sh
+DEMO_URL=http://127.0.0.1:4361 pnpm exec playwright test
+```
+
+| Deployment | What changed | Still passes | First expected failure |
+| --- | --- | --- | --- |
+| `red` | The green connection dot turns red | Badge visibility | `toHaveColors` finds fewer than 50 green pixels |
+| `noLoading` | Save never displays progress | Button visibility | `toHaveVariant('loading')` |
+| `stuckClassic` | Modern keeps showing *Saving…* | `toHaveVariant('loading')` | `toHaveAppearance('modern')` |
+| `partial` | The heading turns dark but the field stays light | Both loading designs | `toHaveTheme('dark')` names `projectName` |
+
+A failure opening the Lab proves none of these things. Check the failing
+line before editing any template. Stop the server when finished. Only
+the temporary project contains the extracted test.

@@ -1,3 +1,4 @@
+import { scaleRevision, scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
@@ -6,14 +7,14 @@ import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
 import { cssInputRect, type ActionStrategies } from './strategies.js';
-import { ValueReadConfigurationError } from './types.js';
+import { ScreenHandlerError, ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
-import { ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
+import { hasLocationOverride, ScreenElement, retryAttempts, VISIBLE_CONFIDENCE, type MatchOptions, type WaitForOptions } from './element.js';
 import { openedMenu } from './menu-region.js';
-import { AmbiguousTextError, findAllMatches, TextElement, captureTextMatches, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
+import { AmbiguousTextError, findAllMatches, TextElement, captureScaledScreenshot, matchPageText, type TextQuery, type TextElementOptions, type TextLookupOptions, type TextMatch } from './text-element.js';
 import type { Page } from '@playwright/test';
 import { attachOcrImage, ocrStep, expectTimeout } from './ocr-step.js';
 import { hideOcrOverlay, overlayBoxesFromResult, showOcrOverlay } from './ocr-overlay.js';
@@ -26,7 +27,7 @@ import { createTable, type Table } from './table/index.js';
 import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
-  loadForms(blankFormPath: string, filledFormPath: string): Promise<void>;
+  loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void>;
   locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
@@ -44,11 +45,11 @@ export type ScreenExtractor = {
 
 type TextMatchOptions = { preservePunctuation?: boolean };
 type CaptureOptions = TextMatchOptions & { strict?: boolean };
-type TextBoundary = { direction: 'below' | 'above' | 'leftOf'; anchor: ElementConfig };
+type TextBoundary = { direction: 'below' | 'above' | 'leftOf' | 'rightOf'; anchor: string };
 type TextScope = readonly TextBoundary[];
 
 function textScopeLabel(scope?: TextScope): string {
-  return 'screen' + (scope?.map(({ direction, anchor }) => `.${direction}(${JSON.stringify(anchor.name)})`).join('') ?? '');
+  return 'screen' + (scope?.map(({ direction, anchor }) => `.${direction}(${JSON.stringify(anchor)})`).join('') ?? '');
 }
 
 export interface ScopedTextLookup {
@@ -61,6 +62,7 @@ export interface LandmarkTextLookup extends ScopedTextLookup {
   below(name: string): LandmarkTextLookup;
   above(name: string): LandmarkTextLookup;
   leftOf(name: string): LandmarkTextLookup;
+  rightOf(name: string): LandmarkTextLookup;
 }
 
 type CapturedFrame = { image: Buffer; sequence: number; revision: number; deviceScale?: number | undefined };
@@ -70,6 +72,7 @@ export type ScreenHost = {
   extractor: ScreenExtractor;
   screen: ScreenConfig;
   shotDir: string;
+  atScale?: (scale: number) => ScreenConfig;
   overlay?: boolean;
   /** Override global unhoverBeforeCapture for this bind. */
   unhover?: boolean;
@@ -130,6 +133,29 @@ function extractionConfigs(host: ScreenHost): ElementConfig[] {
  * Provides chainable access to elements with assertions
  */
 export class ScreenResult {
+  [scaleRevision] = 0;
+
+  /** Set the absolute live-to-authored pixel ratio. The next lookup observes a fresh frame. */
+  setScale(scale: number): void {
+    if (!this.host?.atScale) throw new Error('setScale requires a live vision.screen() or bindOcrScreen() binding.');
+    if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('Screen scale must be a positive finite number.');
+    if ((scaledAssets(this.host.screen)?.scale ?? 1) === scale) return;
+    // Rebuild from the original definition before discarding any valid observations.
+    this.host.screen = this.host.atScale(scale);
+    this[scaleRevision]++;
+    this.completedFrame = ++this.nextFrame;
+    this.locationOverrides.clear();
+    this.comparison = { elements: [], totalElements: 0, filledElements: 0, emptyElements: 0 };
+    this.refreshing = undefined;
+    this.markDirty();
+  }
+
+  private requireScale(revision: number) {
+    if (revision !== this[scaleRevision]) {
+      throw new ValueReadConfigurationError('Screen scale changed during lookup. Retry the operation at the new scale.');
+    }
+  }
+
   private dirty = false;
   private revision = 0;
   private nextFrame = 0;
@@ -150,7 +176,7 @@ export class ScreenResult {
    */
   static async fromShot(shot: string, page: Page, host: ScreenHost): Promise<ScreenResult> {
     const comparison = await withExtractorFrame(host.extractor, async () => {
-      await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+      await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
       return extractComparison(host, shot, extractionConfigs(host));
     });
     return new ScreenResult(comparison, page, host);
@@ -164,7 +190,7 @@ export class ScreenResult {
     extractor: ScreenExtractor,
     screen: ScreenConfig,
     shotDir: string,
-    options: { locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
+    options: { atScale?: (scale: number) => ScreenConfig; locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
   ): ScreenResult {
     return new ScreenResult({
       elements: [],
@@ -173,6 +199,7 @@ export class ScreenResult {
       emptyElements: 0,
     }, page, {
       extractor,
+      ...(options.atScale && { atScale: options.atScale }),
       ...(options.locator && { locator: options.locator }),
       screen,
       shotDir,
@@ -215,6 +242,10 @@ export class ScreenResult {
     url.searchParams.set('screen', this.host.screen.name);
     url.searchParams.set('element', element);
     return url.href;
+  }
+
+  [hasLocationOverride](name: string): boolean {
+    return this.locationOverrides.has(name);
   }
 
   elementResult(name: string, partName?: string): ElementResult | undefined {
@@ -307,6 +338,7 @@ export class ScreenResult {
     }
     const visible = options.visible !== false;
     const timeout = options.timeout ?? 15_000;
+    const generation = this[scaleRevision];
     const entries = names
       .map((name) => ({ name, config: this.host!.screen.elementConfigs.find((c) => c.name === name) }))
       .filter((e): e is { name: string; config: ElementConfig } => !!e.config);
@@ -325,6 +357,7 @@ export class ScreenResult {
     while (Date.now() < deadline) {
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
+          this.requireScale(generation);
           lastMiss = undefined;
           for (const { name, config } of entries) {
             const located = await this.host!.extractor.locateOnScreenshot(shot, config);
@@ -343,7 +376,7 @@ export class ScreenResult {
         });
         if (matched) return matched;
       } catch (error) {
-        if (error instanceof ValueReadConfigurationError) throw error;
+        if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError) throw error;
         // navigation / partial screenshot / recoverable anchor misses
       }
       await new Promise((r) => setTimeout(r, 150));
@@ -362,6 +395,7 @@ export class ScreenResult {
   async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false) {
     const host = this.host;
     if (!host) throw new Error('Live input requires a bound screen.');
+    const generation = this[scaleRevision];
     const config = extractionConfigs(host).find(item => item.name === name);
     if (!config) throw new Error(`Unknown element "${name}" in screen "${host.screen.name}"`);
     const deadline = Date.now() + timeout;
@@ -373,8 +407,9 @@ export class ScreenResult {
       miss = undefined;
       try {
         const observation = await this.withLiveShot(async (shot, frame) => {
+          this.requireScale(generation);
           const comparison = await withExtractorFrame(host.extractor, async () => {
-            await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+            await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
             return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
           });
           const root = comparison.elements.find(item => item.name === name);
@@ -392,7 +427,7 @@ export class ScreenResult {
         // The deadline gates new attempts. A completed match is still usable.
         if (observation) return observation;
       } catch (error) {
-        if (error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
+        if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
         lastError = error;
         // Navigation or a partial frame can interrupt an observation. Input runs outside this loop.
       }
@@ -415,6 +450,7 @@ export class ScreenResult {
     }
     const visible = options.visible !== false;
     const timeout = options.timeout ?? 15_000;
+    const generation = this[scaleRevision];
     const config = this.host.screen.elementConfigs.find(c => c.name === name);
     if (!config) {
       throw new Error(`Element "${name}" is not in screen "${this.host.screen.name}"`);
@@ -422,12 +458,14 @@ export class ScreenResult {
 
     const deadline = Date.now() + timeout;
     let last = 0;
+    let lastError: unknown;
     let miss: LookupMiss | undefined;
 
     do {
       miss = undefined;
       try {
         const matched = await this.withLiveShot(async (shot, frame) => {
+          this.requireScale(generation);
           const located = await this.host!.extractor.locateOnScreenshot(shot, config);
           last = located.confidence ?? 0;
           if ((last >= VISIBLE_CONFIDENCE) !== visible) {
@@ -439,8 +477,10 @@ export class ScreenResult {
           return true;
         });
         if (matched) return;
+        lastError = undefined;
       } catch (error) {
-        if (error instanceof ValueReadConfigurationError) throw error;
+        lastError = error;
+        if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError) throw error;
         // Navigation, partial screenshots and recoverable anchor misses retry.
       }
       if (timeout <= 0) break;
@@ -450,6 +490,7 @@ export class ScreenResult {
     const feedback = await lookupFeedback(this.page, this.host.screen.name, config, miss, VISIBLE_CONFIDENCE, visible);
     throw new Error(
       `Element "${name}" not ${visible ? 'visible' : 'hidden'} within ${timeout}ms (confidence: ${last.toFixed(3)})` + feedback,
+      { cause: lastError },
     );
   }
 
@@ -480,17 +521,21 @@ export class ScreenResult {
     this.locationOverrides.set(located.name, { result: { ...located, variant: undefined, parts }, frame });
   }
 
-  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false): Promise<T> {
+  private async withLiveShot<T>(read: (shot: string, frame: CapturedFrame) => Promise<T>, captureScale = false, kind?: 'text'): Promise<T> {
     const host = this.host!;
     fs.mkdirSync(host.shotDir, {recursive:true});
+    const generation = this[scaleRevision];
     const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
     try {
       const capture = await this.captureLive(shot, captureScale);
-      return await read(shot, { ...frame, ...capture });
+      this.requireScale(generation);
+      const result = await read(shot, { ...frame, ...capture });
+      this.requireScale(generation);
+      return result;
     } finally {
-      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}-live.png`));
+      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}${kind ? '-text' : ''}-live.png`));
       fs.rmSync(shot, {force:true});
     }
   }
@@ -504,15 +549,16 @@ export class ScreenResult {
     };
     const captured = await capture();
     const handled = this.host && await runHandlers(shot, this.host, this.page!);
-    if (!handled) return captured;
-    // Handlers can replace the on-disk frame.
-    return captureScale ? capture() : { image: fs.readFileSync(shot) };
+    // Handler actions and disappearance checks use their own screenshots.
+    // Reacquire both the image and the on-disk frame after the obstruction clears.
+    return handled ? capture() : captured;
   }
 
   /** All configured theme landmarks must match on one fresh screenshot. */
   async toHaveTheme(theme: string, options?: { timeout?: number }): Promise<void> {
     const host = this.host;
     if (!host || !this.page) throw new Error('toHaveTheme requires a live screen.');
+    const generation = this[scaleRevision];
     const targets = themeTargets(host.screen, theme);
     await ocrStep(`screen('${host.screen.name}').toHaveTheme(${JSON.stringify(theme)})`, async () => {
       let failure: AppearanceCheck | undefined;
@@ -521,11 +567,12 @@ export class ScreenResult {
         await retryAttempts(this, async () => {
           failure = undefined;
           return this.withLiveShot(async (shot, frame) => {
+            this.requireScale(generation);
             const decoded = PNG.sync.read(frame.image);
             for (const { config, appearance } of targets) {
               const result = await withExtractorFrame(host.extractor, () =>
                 host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
-              const check = checkAppearance({ result, image: frame.image }, appearance, decoded);
+              const check = checkAppearance({ result, image: frame.image, references: scaledAssets(config) }, appearance, decoded);
               if (check.error) {
                 failure = check;
                 label = `${theme} / ${config.name}`;
@@ -547,10 +594,10 @@ export class ScreenResult {
   async [appearanceFrame](name: string): Promise<AppearanceFrame> {
     const host = this.host;
     const config = host?.screen.elementConfigs.find(item => item.name === name);
-    if (!host || !config || config.customMatcher) throw new Error('toHaveAppearance requires a live template-backed element.');
+    if (!host || !config || config.customMatcher) throw new Error('Visual checks require a live template-backed element.');
     return this.withLiveShot(async (shot, frame) => {
       const result = await withExtractorFrame(host.extractor, () => host.extractor.locateOnScreenshot(shot, config, { strictAppearance: true }));
-      return { result, image: frame.image };
+      return { result, image: frame.image, references: scaledAssets(config) };
     });
   }
 
@@ -564,7 +611,7 @@ export class ScreenResult {
       ? all.filter(config => config.name === visibleTarget)
       : all;
     const comparison = await withExtractorFrame(host.extractor, async () => {
-      await host.extractor.loadForms(host.screen.blankScreenPath, shot);
+      await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
       return extractComparison(host, shot, configs);
     });
     if (frame.sequence >= this.completedFrame) {
@@ -610,7 +657,7 @@ export class ScreenResult {
     return createTable({
       snapshot: () => ocrStep(`table().snapshot() on "${host.screen.name}"`, async () => {
         const { readVisualTable } = await import('./table/vision.js');
-        return this.withLiveShot(async shot => readVisualTable(await fs.promises.readFile(shot), landmarks, templates), true);
+        return this.withLiveShot(async shot => readVisualTable(await fs.promises.readFile(shot), landmarks, templates, scaledAssets(host.screen)), true);
       }),
     });
   }
@@ -634,15 +681,21 @@ export class ScreenResult {
     return this.scopeText([], 'leftOf', name);
   }
 
+  /** Search to the right of the right edge of a named visual landmark. */
+  rightOf(name: string): LandmarkTextLookup {
+    return this.scopeText([], 'rightOf', name);
+  }
+
   private scopeText(existing: TextScope, direction: TextBoundary['direction'], name: string): LandmarkTextLookup {
     if (!this.host || !this.page) throw new Error(`${direction} requires ScreenResult.bind(page, ...)`);
     const anchor = this.host.screen.elementConfigs.find(config => config.name === name);
     if (!anchor) throw new Error(`Unknown text scope anchor "${name}".`);
     if (!anchor.templatePath) throw new Error(`Text scope anchor "${name}" requires a base template.`);
-    const scope = [...existing, { direction, anchor }];
+    const scope = [...existing, { direction, anchor: name }];
     return {
       below: next => this.scopeText(scope, 'below', next),
       above: next => this.scopeText(scope, 'above', next),
+      rightOf: next => this.scopeText(scope, 'rightOf', next),
       leftOf: next => this.scopeText(scope, 'leftOf', next),
       getByText: (query, options) => this.findText(query, options, scope),
       getAllByText: (query, options) => this.findAllText(query, options, scope),
@@ -652,12 +705,16 @@ export class ScreenResult {
 
   /** @internal Keep panel detection and option OCR on the same post-open frame. */
   async openMenu(rect: Rect, value: string, open: () => Promise<void>): Promise<TextElement[]> {
+    const generation = this[scaleRevision];
     const before = await this.withLiveShot(async (_, frame) => frame, true);
+    this.requireScale(generation);
     await open();
+    this.requireScale(generation);
     const locator = this.host?.locator;
     const options = { preservePunctuation: true, distinct: true, wholeLine: true };
     let original: Rect | undefined;
     const readMenu = (deadline?: number) => this.withLiveShot(async (_, { image, deviceScale }) => {
+      this.requireScale(generation);
       if (deviceScale !== before.deviceScale) throw new Error('Device scale changed while opening the menu.');
       const panel = openedMenu(before.image, image, rect);
       if (!panel) return [];
@@ -674,6 +731,7 @@ export class ScreenResult {
       return matches.map(match => ({ ...match, deviceScale }));
     }, true);
     const matches = await readMenu();
+    this.requireScale(generation);
     return matches.map(match => this.textElement(match, value, undefined, options, 0, locator ? readMenu : undefined));
   }
 
@@ -699,7 +757,11 @@ export class ScreenResult {
       return matches;
     };
     if (!scope) {
-      return validate(await captureTextMatches(this.page, host.shotDir, host.screen.name, query, host.unhover, matching, options?.strict ? canRead : undefined, host.locator, deadline));
+      return this.withLiveShot(async (_shot, { image, deviceScale }) => {
+        const matches = await matchPageText(image, query, matching, undefined,
+          options?.strict ? canRead : undefined, host.locator, deadline);
+        return validate(matches.map(match => ({ ...match, deviceScale })));
+      }, true, 'text');
     }
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
@@ -708,8 +770,10 @@ export class ScreenResult {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
       let bottom = Infinity;
+      let left = 0;
       let right = Infinity;
-      for (const { direction, anchor } of scope) {
+      for (const { direction, anchor: name } of scope) {
+        const anchor = host.screen.elementConfigs.find(config => config.name === name)!;
         let location = locations.get(anchor);
         if (!location) {
           checkBudget();
@@ -724,18 +788,21 @@ export class ScreenResult {
         }
         if (direction === 'below') top = Math.max(top, location.y + location.height);
         else if (direction === 'above') bottom = Math.min(bottom, location.y);
+        else if (direction === 'rightOf') left = Math.max(left, location.x + location.width);
         else right = Math.min(right, location.x);
       }
       checkBudget();
-      // Playwright writes PNG screenshots. IHDR stores the device-pixel height
-      // as a big-endian uint32 at byte 20, without decoding the pixel buffer.
+      // PNG IHDR dimensions are in screenshot pixels, just like landmark and word boxes.
+      const width = image.readUInt32BE(16);
+      right = Math.min(right, width);
       const imageHeight = image.readUInt32BE(20);
       bottom = Math.min(bottom, imageHeight);
-      if (right <= 0 || top >= bottom) {
-        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, right ${right}).`);
+      if (left >= right || top >= bottom) {
+        throw new Error(`Empty text scope ${textScopeLabel(scope)} (top ${top}, bottom ${bottom}, left ${left}, right ${right}).`);
       }
       checkBudget();
-      const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom && word.x + word.width <= right;
+      const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom &&
+        word.x >= left && word.x + word.width <= right;
       let matches = await matchPageText(image, query, matching, inside, canRead, host.locator, deadline);
       // Small glyphs can merge at native resolution. Retry only scoped string
       // misses or a single unreadable hit. Never collapse duplicate matches.
@@ -743,7 +810,6 @@ export class ScreenResult {
       if ((!matches.length || weak) && !host.locator && typeof query === 'string' && canRead()) {
         // Preserve line context and never turn a clipped word into a match.
         // Cap the extra pass at four times the pixels of a 1080p screenshot.
-        const width = image.readUInt32BE(16);
         if (width * imageHeight <= 1920 * 1080) {
           const { scaledWords } = await import('./utils/scaled-ocr.js');
           const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), canRead);
@@ -767,6 +833,7 @@ export class ScreenResult {
     match: TextMatch, query: TextQuery, scope?: TextScope, options?: CaptureOptions, index = 0,
     refreshMenu?: (deadline?: number) => Promise<TextMatch[]>,
   ): TextElement {
+    const generation = this[scaleRevision];
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope || options?.strict || this.host?.locator
@@ -795,7 +862,9 @@ export class ScreenResult {
             }
             return candidates;
           }
-        : undefined);
+        : undefined, () => {
+          if (generation !== this[scaleRevision]) throw new Error('Screen scale changed. Repeat the text lookup.');
+        }, () => this.captureMatches(query, scope, options));
   }
 
   /**
@@ -829,7 +898,7 @@ export class ScreenResult {
             return this.textElement(matches[0], query, scope, selection);
           }
         } catch (error) {
-          if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
+          if (error instanceof ScreenHandlerError || error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;
@@ -877,7 +946,7 @@ export class ScreenResult {
           if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
           lastError = undefined;
         } catch (error) {
-          if (error instanceof LocatorError) throw error;
+          if (error instanceof ScreenHandlerError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;

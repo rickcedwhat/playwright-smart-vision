@@ -20,6 +20,7 @@ export type TypedResult<
   ScreenResult,
   | 'waitFor'
   | 'refresh'
+  | 'setScale'
   | 'waitForElement'
   | 'allElements'
   | 'filledElements'
@@ -46,14 +47,19 @@ export type TypedResult<
  *   const screen = createScreen(screens);
  *
  *   // In a test (after await init(...)):
- *   const customerInfo = screen('customer-info');
+ *   const customerInfo = await screen('customer-info');
  *   await customerInfo.element('customerNumber').toHaveValue('SEA314535');
  *   // TypeScript error: customerInfo.element('typo') ← won't compile
  */
 export function createScreen<
   const T extends Record<string, { name: string; elements: Record<string, string> }>,
->(_catalog: T): <S extends T[keyof T]['name']>(name: S, options?: BindOcrScreenOptions) => TypedResult<T, S> {
-  return function screen(name, options) {
-    return rawScreen(name as string, options) as unknown as TypedResult<T, typeof name>;
-  };
+>(_catalog: T) {
+  type Name = T[keyof T]['name'];
+  function screen<S extends Name>(name: S, options: BindOcrScreenOptions & { wait: false }): TypedResult<T, S>;
+  function screen<S extends Name>(name: S, options?: BindOcrScreenOptions & { wait?: true }): Promise<TypedResult<T, S>>;
+  function screen<S extends Name>(name: S, options: BindOcrScreenOptions | undefined): TypedResult<T, S> | Promise<TypedResult<T, S>>;
+  function screen<S extends Name>(name: S, options?: BindOcrScreenOptions): TypedResult<T, S> | Promise<TypedResult<T, S>> {
+    return rawScreen(name, options);
+  }
+  return screen;
 }

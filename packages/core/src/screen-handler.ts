@@ -1,5 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Page } from '@playwright/test';
-import type { ElementConfig, ElementResult } from './types.js';
+import { ScreenHandlerError, type ElementConfig, type ElementResult } from './types.js';
 import type { ScreenConfig } from './screen-config.js';
 import type { ScreenHost, ScreenExtractor } from './screen-result.js';
 import { ScreenResult } from './screen-result.js';
@@ -29,14 +30,29 @@ interface HandlerEntry {
   times: number;
   noWaitAfter: boolean;
   fireCount: number;
+  scope: { expired: boolean } | undefined;
+  running?: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
 
+let currentScope: HandlerEntry['scope'];
+// Playwright owns the fixture lifecycle, but its callbacks may outlive it.
+const callbackScope = new AsyncLocalStorage<HandlerEntry['scope']>();
 const handlers: HandlerEntry[] = [];
-const activeTargets = new Set<string>();
+const activeTargets = new Map<string, HandlerEntry>();
+
+function releaseTarget(entry: HandlerEntry): void {
+  if (activeTargets.get(entry.target) === entry) activeTargets.delete(entry.target);
+}
+
+function unregister(entry: HandlerEntry): void {
+  const idx = handlers.indexOf(entry);
+  if (idx !== -1) handlers.splice(idx, 1);
+  if (!entry.running) releaseTarget(entry);
+}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -65,6 +81,8 @@ export function addScreenHandler(
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function addScreenHandler(target: string, fn: (matched: any) => Promise<void>, options: ScreenHandlerOptions = {}): () => void {
+  const scope = callbackScope.getStore() ?? currentScope;
+  if (scope?.expired) return () => {};
   const dot = target.indexOf('.');
   const screenName = dot === -1 ? target : target.slice(0, dot);
   const elementName = dot === -1 ? undefined : target.slice(dot + 1);
@@ -102,25 +120,39 @@ export function addScreenHandler(target: string, fn: (matched: any) => Promise<v
     times: options.times ?? Infinity,
     noWaitAfter: options.noWaitAfter ?? false,
     fireCount: 0,
+    scope,
   };
   handlers.push(entry);
-  return () => {
-    const idx = handlers.indexOf(entry);
-    if (idx !== -1) handlers.splice(idx, 1);
-  };
+  return () => unregister(entry);
 }
 
 /** Remove all handlers registered for the given target (screen or element). */
 export function removeScreenHandler(target: string): void {
   for (let i = handlers.length - 1; i >= 0; i--) {
-    if (handlers[i]!.target === target) handlers.splice(i, 1);
+    if (handlers[i]!.target === target) unregister(handlers[i]!);
+  }
+}
+
+/** @internal Playwright runs one test at a time per worker. Preserve registrations
+ * made outside this test, including ones with the same target. */
+export async function withTestScreenHandlers(use: () => Promise<void>): Promise<void> {
+  const previous = currentScope;
+  const scope = { expired: false };
+  currentScope = scope;
+  try {
+    await use();
+  } finally {
+    scope.expired = true;
+    currentScope = previous;
+    for (let i = handlers.length - 1; i >= 0; i--) {
+      if (handlers[i]!.scope === scope) unregister(handlers[i]!);
+    }
   }
 }
 
 /** Remove all registered handlers (called by release()). */
 export function clearScreenHandlers(): void {
-  handlers.length = 0;
-  activeTargets.clear();
+  for (const entry of [...handlers]) unregister(entry);
 }
 
 // ---------------------------------------------------------------------------
@@ -133,10 +165,16 @@ export function clearScreenHandlers(): void {
  */
 export async function runHandlers(shot: string, host: ScreenHost, page: Page): Promise<boolean> {
   let fired = false;
+  let stale = false;
   for (const entry of [...handlers]) {
-    if (activeTargets.has(entry.target)) continue;
+    if (!handlers.includes(entry) || activeTargets.has(entry.target)) continue;
     if (entry.fireCount >= entry.times) continue;
 
+    // A previous callback may have dismissed the trigger or replaced the page.
+    if (stale) {
+      await page.screenshot({ path: shot, timeout: 2_000 });
+      stale = false;
+    }
     let located: ElementResult;
     try {
       located = await host.extractor.locateOnScreenshot(shot, entry.detectionConfig);
@@ -145,9 +183,9 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
     }
     if ((located.confidence ?? 0) < VISIBLE_CONFIDENCE) continue;
 
-    activeTargets.add(entry.target);
-    entry.fireCount++;
-    fired = true;
+    // A pending lookup may outlive removal or race another capture.
+    if (!handlers.includes(entry) || activeTargets.has(entry.target) || entry.fireCount >= entry.times) continue;
+    activeTargets.set(entry.target, entry);
     try {
       const handlerHost: ScreenHost = {
         extractor: host.extractor,
@@ -166,18 +204,25 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
         arg = await ScreenResult.fromShot(shot, page, handlerHost);
       }
 
-      await entry.fn(arg);
+      // Whole-screen OCR can finish after this test has already torn down.
+      if (!handlers.includes(entry)) continue;
+      entry.fireCount++;
+      fired = true;
+      entry.running = true;
+      try {
+        await callbackScope.run(entry.scope ?? currentScope, () => entry.fn(arg));
+      } catch (cause) {
+        throw new ScreenHandlerError(`Screen handler "${entry.target}" failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+      }
+      stale = true;
 
-      if (!entry.noWaitAfter) {
-        await waitUntilGone(page, host.shotDir, entry.screenName, host.extractor, entry.detectionConfig);
+      if (!entry.noWaitAfter && !entry.scope?.expired) {
+        await waitUntilGone(page, host.shotDir, entry.screenName, host.extractor, entry.detectionConfig, entry.scope);
       }
     } finally {
-      activeTargets.delete(entry.target);
-    }
-
-    if (entry.fireCount >= entry.times) {
-      const idx = handlers.indexOf(entry);
-      if (idx !== -1) handlers.splice(idx, 1);
+      entry.running = false;
+      releaseTarget(entry);
+      if (entry.fireCount >= entry.times) unregister(entry);
     }
   }
   return fired;
@@ -189,11 +234,13 @@ async function waitUntilGone(
   screenName: string,
   extractor: ScreenExtractor,
   detectionConfig: ElementConfig,
+  scope: HandlerEntry['scope'],
 ): Promise<void> {
   const pollShot = path.join(shotDir, `${screenName}-handler-gone.png`);
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     await new Promise<void>((r) => setTimeout(r, 150));
+    if (scope?.expired) return;
     try {
       await page.screenshot({ path: pollShot, timeout: 2_000 });
       const located = await extractor.locateOnScreenshot(pollShot, detectionConfig);

@@ -246,11 +246,13 @@ See the [paired-trial comparison](results/crm-transition-agents/README.md).
 
 ## Brief canvas notifications (#182)
 
-Open **UI Strats → Notifications**, or run the measured live checks with
-the built library:
+Open **UI Strats → Notifications** to explore the demo. Before running any
+of the six notification benchmarks below, build the library and install
+the workspace version of Chromium on the host.
 
 ```sh
 pnpm build
+pnpm --filter @rickcedwhat/playwright-smart-vision exec playwright install chromium
 node benchmarks/notifications/runtime.mjs /tmp/toast-runtime
 ```
 
@@ -258,6 +260,163 @@ The runtime benchmark compares a whole-toast template and landmark-scoped
 OCR. It records paint timing and whether each captured frame contains the
 toast. It also exposes the false-positive risk of visually similar templates
 and of identical text outside the notification area.
+
+### Does the toast say the right thing?
+
+With the current library built, run
+`node benchmarks/notifications/assertions.mjs /tmp/toast-assertions`
+using a new directory. The experiment uses the Notifications demo and
+its wrong-message control. It compares visibility, a two-state variant,
+a single saved appearance, scoped text, and visibility followed by scoped
+text. Only the variant check gets an example of the failure state.
+
+Each method sees both messages for 50, 100, 250 and 1,000 ms. It runs once
+immediately after the click, then in two separate retry scenarios. Each
+retry scenario starts with a confirmed blank miss, schedules the click 75 ms
+later and allows 700 ms for retries. The runner pauses 40 or 150 ms after
+each miss and calls the real assertion with `timeout: 0` for one attempt.
+This is an experiment with scheduling. There is no public interval option.
+An attempt can finish after the deadline.
+
+In `trials.jsonl`, each screenshot is labeled by comparing its toast crop to
+the independently captured blank, success and failure images. `seen` includes
+any screenshot. `checked` requires the message in a decision frame. For the
+two-step check only the second screenshot in an attempt counts. A miss
+cannot demonstrate that the assertion distinguished the messages.
+`summary.json` groups the 120 trials by method and message.
+
+### Retry timing experiment (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-retries`
+with a new output directory. This Chromium experiment uses the built template
+matcher on fresh screenshots. It simulates retry schedules outside the public
+assertion API. It doesn't change the library's retry behavior.
+
+- `poll150` and `poll40` pause 150 or 40 ms after a miss.
+- `dedup150` skips matching a byte-identical repeat of the previous miss.
+- `signal` adds a canvas video frame wakeup with a 350 ms fallback to
+  duplicate skipping. Only the original screenshot matcher can accept a frame.
+
+Each search starts immediately. After 700 ms no new attempt starts. An in-flight
+attempt can finish later. Order rotates across five click offsets (25–225 ms).
+The busy case animates unrelated pixels on the same canvas. Missing, wrong
+message and duplicate text outside the toast area are separate controls.
+
+Compare `before.png` and `saved.png`. In `summary.json`, `caught` counts accepted
+frames whose entire toast region equals the saved reference. `falseAccepts`
+counts other accepted frames. Decoding for this check happens after timing.
+Inspect `runs.jsonl` for each trial's click request, frame intervals and scores.
+Paint times measure canvas draw calls, not monitor presentation. CPU and RSS
+deltas cover the Node process during search, excluding browser and stream
+setup. Retaining PNGs for later checks and garbage collection affect RSS.
+Repeat runs before drawing conclusions. This single-canvas experiment doesn't
+establish support for other browsers, video streams or off-canvas changes.
+
+### Same pixels on different surfaces (#287)
+
+Run `node benchmarks/notifications/retries.mjs /tmp/toast-surfaces --surfaces`
+after building. The experiment captures the real Notifications screen before
+and during a toast, then replays the images on a blank page. Calibration checks
+the toast crop in both frames before timing. The observer never reads fixture
+state. It only requests a fresh screenshot when a canvas produces a video frame
+or a timer expires. The replay never draws a starter pixel to wake the stream.
+
+| Schedule | Canvas subscriptions at search start | Pause after a miss if silent |
+| --- | --- | --- |
+| `poll150` | None | 150 ms |
+| `first350` | First canvas | 350 ms |
+| `all350` | All available canvases | 350 ms |
+| `all150` | All available canvases | 150 ms |
+
+The three signal schedules skip matching consecutive identical PNGs. Compare
+`first350` and `all350` to isolate coverage, then `all350` and `all150` to
+isolate the fallback. The total search budget stays at 700 ms. Each search
+checks that its capture tracks stop. Stream setup and disposal are outside
+the timed loop.
+
+The six positive cases draw on the first canvas, a second canvas, an image
+overlay, a replacement canvas, or a canvas with capture missing or throwing
+a simulated `SecurityError`. Each has five offsets for a 100 ms toast and one
+500 ms control per method. A no-toast control brings the total to 148 trials.
+The replacement happens after subscription. No observer follows new nodes.
+Only the screenshot supplies match evidence. See `runs.jsonl` for each
+screenshot's trigger, timing and independent exact-pixel check.
+
+### Cost of following canvas replacements (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-cost --cost`
+in a fresh output directory. Chromium runs 93 searches with the same 700 ms
+budget, immediate screenshot, 150 ms maximum pause after a miss and duplicate
+PNG skipping. The order rotates between three schedules.
+
+- `dedup150` uses the timer alone.
+- `all150` also wakes on frames from canvases present at startup.
+- `follow150` adds a child-list observer. A canvas tree change prompts a
+  screenshot, releases removed tracks and subscribes to new canvases.
+  A change event alone cannot pass the assertion.
+
+Idle and animated pages use one 1200 × 800 canvas and zero, three or eleven
+small canvas charts. Three trials per schedule and size search for an absent
+toast. In animated trials every chart updates every 40 ms. The twelve-canvas
+replacement cases swap the main canvas with the toast already drawn by the
+time the observer runs, with a toast drawn 60 ms later, or with no toast.
+The positive cases show it for 100 ms at five trigger offsets each.
+
+`runs.jsonl` includes stream counts, callback counts and the reason for each
+capture. Check `summary.json` for screenshot and matcher totals, setup and
+teardown time, and mean Node CPU during the search. Chromium renderer task
+time uses the page's `Performance.getMetrics` task duration delta including
+setup and teardown. It excludes other browser processes and GPU work.
+Setup measures registration without waiting for a first video frame.
+Total wall time includes setup and teardown outside the retry budget.
+Node RSS is noisy and excludes browser memory. These measurements describe
+a local Chromium run and small synchronized charts, not twelve video feeds.
+
+### Limit extra screenshots during animation (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-limits --limits`
+with a fresh output directory. This Chromium benchmark reuses the cost
+experiment's matcher, independent crop check, 700 ms search window and
+150 ms fallback. The public API is unchanged.
+
+- `dedup150` polls after a miss and skips matching byte-identical screenshots.
+- `follow150` also wakes on a canvas frame or replacement.
+- `cap75` and `cap100` add a minimum of 75 or 100 ms between screenshot
+  **starts**. Capture and matching already count toward that interval.
+  Signals received in the meantime coalesce into one pending wake. The first
+  screenshot is immediate. A quiet page keeps the same fallback deadline.
+
+The page contains one application canvas and eleven small charts. On busy
+pages the charts redraw every 40 ms. Four no-toast searches per method on
+each page measure idle and busy work. The positive trials replay the same
+50, 100 and 250 ms notification on both pages. A final case swaps the
+main canvas and shows the 100 ms toast 60 ms later. The original preset
+text is part of the captured image. The replay sets the duration.
+
+Eight trigger offsets (20 to 223 ms in 29 ms steps) rotate all four
+methods twice. The full run writes 256 searches to `runs.jsonl` and group
+metrics to `summary.json`. Inspect each frame's `at`, `reason` and `exact`
+to see which screenshot contained the notification. The cost measurement
+caveats above apply here too. Compare CPU on equally long no-toast searches,
+since successful trials stop early.
+
+### Per-canvas wakeups (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-per-canvas --per-canvas`
+in a fresh output directory. Compare the timer, uncapped frame signals,
+the global 100 ms gap and `quiet100`. The latter accepts the first callback
+from each canvas and the first after at least 100 ms of silence on that
+canvas. Continuous callbacks reset the quiet period. The 150 ms fallback
+still runs. No method knows which canvas contains the message.
+
+Eleven charts redraw every 40 ms on separate canvases (`busy`) or directly
+on the application canvas (`shared`). Each layout has four no-toast trials
+and eight trigger offsets for each of two durations (50 and 100 ms) per
+method, for 160 searches. Compare `observer.suppressed` in `runs.jsonl`
+with screenshots and exact catches in `summary.json`. The shared layout
+models a single drawing surface, without simulating a remote connection.
+
+### Recording exercise
 
 For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`
 into a fresh directory (or recreate it with `notifications/record.mjs`).

@@ -108,6 +108,61 @@ and Disabled in `variants`. A custom matcher still takes one template.
 Apply-managed indexes still use one base filename. Template Manager also
 supports generated screens with multiple appearances.
 
+## Match a uniformly scaled screen
+
+If a remote desktop displays a 180-pixel button at 225 screenshot pixels,
+reuse the original PNGs. Set the ratio once on the screen you bind.
+
+```ts
+const preview = vision.screen('preview', { scale: 1.25 });
+await preview.element('save').toHaveVariant('loading');
+await preview.below('title').getByText('Connected');
+```
+
+`scale` defaults to 1. Use a positive finite ratio of live to authored
+screenshot pixels. PSV resizes reference images in memory and scales relative
+OCR regions and parts. Each binding caches its own resized images and checks
+for changed source bytes. The original files, browser zoom and live screenshot
+stay unchanged.
+
+The fixture's `vision.screen()` returns the binding immediately. With the
+standalone catalog helper `const screen = createScreen(screens)`, use
+`const preview = await screen('preview')` after `init()`. Only
+`screen('preview', { wait: false })` skips the initial wait and returns
+the binding synchronously.
+
+If the app zooms partway through the test, update the existing screen after
+the zoom finishes. `setScale()` takes an absolute ratio and returns immediately.
+
+```ts
+const save = preview.element('save');
+await save.toHaveVariant('loading');
+
+// The application returns from 125% to its original size.
+preview.setScale(1);
+await save.toHaveVariant('ready');
+```
+
+Named elements, parts and scopes such as `preview.below('title')` follow the
+new scale. Repeat `getByText()` for a fresh OCR result before clicking it.
+Changing scale clears cached observations. The next action or assertion
+captures a new frame. Call `await preview.refresh()` before reading cached
+values synchronously. Finish actions before changing scale. A lookup interrupted
+by a scale change can fail and already dispatched input cannot be undone.
+
+Use this for a known uniform resize. Device pixel ratio is already handled
+when translating a matched point to a mouse click. Don't multiply it in again
+if you measured screenshot pixels. A resized reference is limited to
+16,777,216 pixels. A layout change, a font redrawn at another size or an
+unscaled overlay may need separate appearances. Check strict RGB assertions
+carefully because interpolation can change colors. On our 125% replay,
+`toHaveVariant('loading')` passed while `toHaveAppearance('save.png')`
+flagged 598 pixels on the unchanged button. For pixel-level checks, prefer
+a reference captured at the actual size with the same renderer and `scale: 1`.
+Scaled lookup failures
+show the resized reference and skip library suggestions and crop downloads
+to avoid mixing pixel sizes.
+
 ## Give a state more than one image
 
 [Compare state, appearance and theme checks](skills/psv-test-writing/references/appearances.md)
@@ -216,6 +271,7 @@ const settings = defineScreen({
     { name: 'heading', template: ['heading.light.png', 'heading.dark.png'] },
     { name: 'project', template: ['project.light.png', 'project.dark.png'] },
     { name: 'brand', template: 'brand.png' },
+    { name: 'status', template: 'green.png' },
   ],
   themes: {
     dark: { heading: 'dark', project: 'dark' },
@@ -244,6 +300,7 @@ definitions fail. Run `validateScreenTemplates(settings)` after renames.
 | Is this control present? | `toBeVisible()` / `toBeHidden()` | Template confidence. A visible button can have an unknown state. |
 | Which state is it in? | `toHaveVariant('loading')` | Confirmed state across approved images. A field can require matching value pixels. |
 | Is this control available? | `toBeEnabled()` / `toBeDisabled()` | The matched variant's declared flag. |
+| Does the status indicator contain green? | `toHaveColors(['#008b69'], { minPixels: 50 })` | RGB counts in the live matched crop. |
 | Is this exact rendering correct? | `toHaveAppearance('modern')` | Located crop and RGB comparison. |
 | Did the required regions change together? | `toHaveTheme('dark')` | All listed appearances on one frame. |
 | What does it say? | `toHaveText()`, `toContainText()`, `toHaveValue()` | Read content, typically OCR or a configured clipboard read. |
@@ -255,9 +312,39 @@ or a screen refresh can extract other fields on that screen. Retrying
 state, availability, checkbox and confidence assertions can also trigger
 this work. The decision itself can still use image evidence. A visual menu
 strategy can read options with OCR, as can text locators and table readers.
-The built-in appearance and theme checks target only their configured
+The built-in color, appearance and theme checks target only their configured
 templates and skip field reads. `value()`, `variant()` and `info()` inspect
 the last observation without starting a new read.
+
+### Check a status color
+
+The Appearance Lab badge reads *Connected* even when its dot turns red.
+Inspect the palette once to choose an assertion for the indicator.
+
+```ts
+const badge = vision.screen(settings).element('status');
+const palette = await badge.getColors();
+// First entries on the green badge in Chromium
+// [{ hex: '#ffffff', pixels: 3060 }, { hex: '#008b69', pixels: 124 }, ...]
+await badge.toHaveColors(['#008b69'], { minPixels: 50 });
+```
+
+`getColors()` returns all exact RGB colors in decreasing pixel count, then
+ascending hex order for ties. It includes backgrounds and antialiasing.
+Both methods require a live template-backed element. Each attempt locates
+the element and inspects its matched rectangle on the same screenshot.
+An OCR value region outside the template is excluded.
+
+`toHaveColors()` requires every supplied `#RRGGBB` color on one frame.
+The defaults are one pixel per color and exact RGB equality. Set
+`minPixels` to reject stray pixels or `tolerance` (0–255) to allow that
+much difference per channel. Colors are tested independently, so overlapping
+tolerances can count the same pixel. Both methods accept `timeout` in ms.
+A color mismatch includes the most common colors and attaches the actual
+crop in Playwright Test.
+
+Use a tight template. A green check elsewhere inside the crop could satisfy
+the same assertion. Use `toHaveAppearance()` when placement matters.
 
 ## Debug a failed lookup
 
@@ -343,6 +430,117 @@ authored live OCR region. Detached or delayed menus may need a custom strategy.
 `visualMenu(region)` still accepts bounds relative to the live value.
 Omitting the strategy keeps the keyboard default.
 
+## Handle an unexpected notification
+
+With `createFixture()`, register a handler at the start of your test or in
+`beforeEach`. Playwright removes the test's handlers during teardown, even
+when the notice never appears. The original PSV operation resumes after
+the callback and disappearance check. No cleanup block is needed.
+The fixture also restores the previous storage configuration after each
+test, including when the test set it manually with `configure()`.
+
+This example uses a stored `notice` screen with a distinctive `message`
+landmark as its ready element and a `dismiss` button.
+
+```ts
+import { addScreenHandler, createFixture } from '@rickcedwhat/playwright-smart-vision';
+
+const test = createFixture();
+test.use({ storageRoot: './screens' });
+
+test('continue through settings', async ({ vision }) => {
+  addScreenHandler('notice', async notice => {
+    await notice.element('dismiss').click();
+  }, { times: 1 });
+
+  const settings = vision.screen('settings');
+  await settings.element('continue').click();
+});
+```
+
+`times: 1` limits the handler to one invocation. Omit it to handle repeated
+notices during this test. If dismissal always opens a confirmation, use one
+callback for both actions. Check the prompt before clicking a generic Yes.
+
+```ts
+addScreenHandler('notice', async notice => {
+  await notice.element('dismiss').click();
+  await notice.element('question').toHaveAppearance('question.png');
+  await notice.element('yes').click();
+});
+```
+
+For an auto-expiring notice with no button, target the specific message.
+The empty callback leaves the default disappearance check enabled.
+
+```ts
+addScreenHandler('notice.message', async () => {});
+```
+
+Handlers run during live PSV captures, including full-screen and
+landmark-scoped text searches. They don't monitor the page in the
+background. A cached result can be used without a new capture. Use
+`getByText('Continue', { strict: true })` to recheck before clicking.
+
+After a callback, PSV polls for disappearance for up to 10 seconds
+unless you set `noWaitAfter: true`. It then takes a fresh screenshot for the
+original operation. The wait is best effort. It can end on a capture error
+or time out with the notice still present. Allow for that time in your test.
+
+For a shorter lifetime, save the function returned by `addScreenHandler`
+and call it when that part of the test ends. Handlers share a registry in
+the worker. Registrations made before test setup (for example in `beforeAll`)
+remain shared until removed or exhausted. Standalone callers using `init()`
+can unregister individual handlers or clear the registry with `release()`.
+
+Use a distinctive trigger. A similar-looking error message can also pass
+template detection. Avoid automatically dismissing messages whose contents
+matter to the test. For a brief message, assert the text directly with
+`await settings.below('notificationArea').toContainText('Settings saved')`.
+A separate visibility check first could consume the only frame with the text.
+
+## Match a field around a changing value
+
+For a floating label, capture the full outlined field twice at the same size.
+Save the empty inline label and a focused field with the label on the border.
+The existing `ocrRect` from the screen definition or Template Manager must fit
+inside both crops and exclude the raised label, border and validation message.
+
+```ts
+// Inside defineScreen({ ... }). The index supplies this field's ocrRect.
+const displayName = {
+  name: 'displayName',
+  type: ElementType.FIELD,
+  template: ['inline.png', 'floating.png'],
+  valueMask: { placeholder: 'inline.png' },
+  ocrSource: 'live' as const,
+};
+```
+
+The placeholder image keeps the inline label for matching. PSV checks its
+value pixels against that reference before treating it as empty. Other
+templates use corners and strokes outside the value region to locate the field.
+The same region is the fill target and the live OCR read area. Use
+`valueMask: true` if every template has a stable label outside the value area
+and no inline placeholder. Include distinctive detail outside the mask. Identical
+outlines alone cannot distinguish neighboring fields.
+
+```ts
+// For a keydown-only canvas set actions.fill to Strategies.Fill.clearAndType().
+const name = form.element('displayName');
+await name.fill('Morgan');
+await name.toHaveValue('Morgan');
+```
+
+This opt-in setting is for a single live OCR field in `defineScreen` or
+`ElementConfig`. It does not apply to parts, clipboard reads, custom matchers
+or variant comparisons. An explicit `toHaveAppearance()` still compares the
+complete RGB crop, including the value.
+
+`valueMask` only affects how PSV locates the field. Screenshots
+and failure attachments can still show the entire value, including when a
+color assertion fails. Review these images before sharing them.
+
 ## Check field data separately from appearance
 
 Use `await form.element('state').toHaveValue('IL')` for a state code. Check
@@ -388,6 +586,21 @@ const rows = inventory.below('skuHeader').leftOf('detailsHeading');
 const item = await rows.getByText('LT240', { strict: true, timeout: 3000 });
 await item.click();
 ```
+
+For a read-only value in the details panel, use the surrounding labels.
+In Inventory the quantity sits below and to the right of *Item details* and
+above *Availability*. The SKU is on the same line but outside the right-hand scope.
+
+```ts
+const stock = inventory.below('detailsHeading').rightOf('detailsHeading').above('availability');
+const quantity = await stock.getByText(/^\d+ units$/, { strict: true });
+await quantity.toHaveText('24 units');
+```
+
+`rightOf()` includes only words starting at or beyond the matched landmark's
+right edge. Reusing a landmark costs one match per capture. The format query
+lets the assertion report *0 units* when the number is wrong. If the layout
+changes or OCR misses the pattern, the lookup itself can fail.
 
 For scoped strings, built-in OCR tries a 2× grayscale frame on a miss or
 a single low-confidence result, within the lookup budget. This adds OCR work

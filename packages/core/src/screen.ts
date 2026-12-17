@@ -1,17 +1,18 @@
+import { scaleScreen } from './screen-scale.js';
 import { LocatorScope, type OcrLocator } from './ocr-locator.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test as base, type Page, type TestType, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from '@playwright/test';
 import type { ScreenConfig } from './screen-config.js';
-import { loadScreen, clearConfigUnhoverPoint, configure } from './configure.js';
-import { clearScreenHandlers } from './screen-handler.js';
+import { loadScreen, clearConfigUnhoverPoint, configure, getGlobalConfig } from './configure.js';
+import { clearScreenHandlers, withTestScreenHandlers } from './screen-handler.js';
 import type { OcrReader } from './ocr-reader.js';
 import { FieldExtractor } from './field-extractor.js';
 import { ScreenResult } from './screen-result.js';
 import { cleanupOCR, getOCRUtil, setOcrStrategy, getOcrStrategy, type Charset, type FieldRead } from './utils/ocr.js';
 import { setUnhoverPoint } from './unhover.js';
-import { ensureCvReady } from './utils/vision.js';
+import { ensureCvReady, resizeReference } from './utils/vision.js';
 import {
   Strategies,
   mergeActionStrategies,
@@ -31,6 +32,8 @@ import {
 } from './strategies.js';
 
 export interface BindOcrScreenOptions {
+  /** Known ratio of live screenshot pixels to authored pixels. Does not change browser zoom. */
+  scale?: number;
   shotDir?: string;
   /** Per-screen action overrides; unspecified actions inherit fixture/page defaults. */
   actions?: ActionStrategies;
@@ -75,7 +78,9 @@ export function bindOcrScreen(
   options: BindOcrScreenOptions = {},
   locator?: LocatorScope,
 ): ScreenResult {
-  return ScreenResult.bind(page, extractor, config, shotDir, {
+  const atScale = (scale: number) => scaleScreen(config, resizeReference, scale);
+  return ScreenResult.bind(page, extractor, atScale(options.scale === undefined ? 1 : options.scale), shotDir, {
+    atScale,
     ...(locator && { locator }),
     ...(options.overlay !== undefined && { overlay: options.overlay }),
     ...(options.unhover !== undefined && { unhover: options.unhover }),
@@ -320,7 +325,22 @@ interface ScreenWorkerFixtures {
  *     actionStrategies: { fill: Strategies.Fill.clearAndType() } });
  */
 export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & PlaywrightTestOptions, ScreenWorkerFixtures & PlaywrightWorkerArgs & PlaywrightWorkerOptions> {
-  return base.extend<ScreenFixtures, ScreenWorkerFixtures>({
+  return base.extend<ScreenFixtures & { _screenHandlerScope: void }, ScreenWorkerFixtures>({
+    // Start before beforeEach, even when the test never requests vision.
+    _screenHandlerScope: [
+      async ({ storageRoot }, use) => {
+        const previous = getGlobalConfig().storage;
+        if (storageRoot) await configure({ storage: { root: storageRoot } });
+        try {
+          await withTestScreenHandlers(use);
+        } finally {
+          if (previous) getGlobalConfig().storage = previous;
+          else delete getGlobalConfig().storage;
+        }
+      },
+      { auto: true },
+    ],
+
     _ocrReady: [
       async ({}, use) => {
         await ensureOcrRuntime();
@@ -337,22 +357,18 @@ export function createFixture(): TestType<ScreenFixtures & PlaywrightTestArgs & 
     actionStrategies: [{}, { option: true }],
 
     vision: async (
-      { page, _ocrReady, ocrOverlay, ocrReader, ocrLocator, storageRoot, actionStrategies }: {
+      { page, _ocrReady, ocrOverlay, ocrReader, ocrLocator, actionStrategies }: {
         page: Page;
         _ocrReady: void;
         ocrReader?: OcrReader;
         ocrLocator?: OcrLocator;
         ocrOverlay: boolean;
-        storageRoot?: string;
         actionStrategies: ActionStrategies;
       },
       use: (vision: VisionFixture) => Promise<void>,
       testInfo: { outputPath: (...pathSegments: string[]) => string },
     ) => {
       void _ocrReady;
-      if (storageRoot) {
-        await configure({ storage: { root: storageRoot } });
-      }
       try {
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       } catch {
