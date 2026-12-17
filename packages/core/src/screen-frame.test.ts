@@ -274,3 +274,32 @@ test('opening a menu cannot compare frames at different scales', async () => {
     expect(f.counts().captures).toBe(1);
   } finally { f.close(); }
 });
+
+test('a locate-only click after scaling leaves the retained handle ready for a new read', async () => {
+  const f = fixture([{ name: 'field', ocrSource: 'live' }]);
+  try {
+    const screen = f.bind();
+    await screen.refresh();
+    const field = screen.element('field');
+    screen.setScale(1.25);
+    await field.click({ timeout: 0 });
+    expect(() => field.value()).toThrow(/scale changed/);
+    await screen.refresh();
+    expect(field.value()).toBe('frame-3');
+  } finally { f.close(); }
+});
+
+test('visibility exposes the final capture failure but clears it after a normal miss', async () => {
+  const f = fixture([{ name: 'toast' }]);
+  try {
+    const screen = f.bind();
+    f.interruptCapture();
+    await expect(screen.waitForElement('toast', { timeout: 0 })).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: 'Navigation interrupted screenshot' }),
+    });
+    f.setHidden();
+    f.interruptCapture();
+    await expect(screen.waitForElement('toast', { timeout: 320 })).rejects.toMatchObject({ cause: undefined });
+    expect(f.counts().captures).toBeGreaterThanOrEqual(3);
+  } finally { f.close(); }
+});

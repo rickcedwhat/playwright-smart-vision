@@ -170,6 +170,17 @@ test('an unexpected canvas notification must clear before the covered target is 
     expect(await page.title()).toBe('dismiss');
   });
 
+  await test.step('A failed dismissal assertion cannot be retried as a missing notice', async () => {
+    await show('dismiss');
+    const noticeText = await settings.getByText(/Sync/i);
+    addScreenHandler('notice', async notice => {
+      await notice.element('dismiss').click();
+      throw new Error('post-dismiss check failed');
+    }, { times: 1 });
+    await expect(noticeText.toBeHidden({ timeout: 3_000 })).rejects.toThrow(/post-dismiss check failed/);
+    expect(await page.title()).toBe('dismiss');
+  });
+
   // Freeze the fixture during setup so even slow workers see the notice.
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));

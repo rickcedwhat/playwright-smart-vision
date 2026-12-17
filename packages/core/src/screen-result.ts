@@ -7,7 +7,7 @@ import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
 import { cssInputRect, type ActionStrategies } from './strategies.js';
-import { ValueReadConfigurationError } from './types.js';
+import { ScreenHandlerError, ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
@@ -372,7 +372,7 @@ export class ScreenResult {
         });
         if (matched) return matched;
       } catch (error) {
-        if (error instanceof ValueReadConfigurationError) throw error;
+        if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError) throw error;
         // navigation / partial screenshot / recoverable anchor misses
       }
       await new Promise((r) => setTimeout(r, 150));
@@ -423,7 +423,7 @@ export class ScreenResult {
         // The deadline gates new attempts. A completed match is still usable.
         if (observation) return observation;
       } catch (error) {
-        if (error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
+        if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
         lastError = error;
         // Navigation or a partial frame can interrupt an observation. Input runs outside this loop.
       }
@@ -454,6 +454,7 @@ export class ScreenResult {
 
     const deadline = Date.now() + timeout;
     let last = 0;
+    let lastError: unknown;
     let miss: LookupMiss | undefined;
 
     do {
@@ -472,8 +473,10 @@ export class ScreenResult {
           return true;
         });
         if (matched) return;
+        lastError = undefined;
       } catch (error) {
-        if (error instanceof ValueReadConfigurationError) throw error;
+        lastError = error;
+        if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError) throw error;
         // Navigation, partial screenshots and recoverable anchor misses retry.
       }
       if (timeout <= 0) break;
@@ -483,6 +486,7 @@ export class ScreenResult {
     const feedback = await lookupFeedback(this.page, this.host.screen.name, config, miss, VISIBLE_CONFIDENCE, visible);
     throw new Error(
       `Element "${name}" not ${visible ? 'visible' : 'hidden'} within ${timeout}ms (confidence: ${last.toFixed(3)})` + feedback,
+      { cause: lastError },
     );
   }
 
@@ -890,7 +894,7 @@ export class ScreenResult {
             return this.textElement(matches[0], query, scope, selection);
           }
         } catch (error) {
-          if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
+          if (error instanceof ScreenHandlerError || error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;
@@ -938,7 +942,7 @@ export class ScreenResult {
           if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
           lastError = undefined;
         } catch (error) {
-          if (error instanceof LocatorError) throw error;
+          if (error instanceof ScreenHandlerError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;

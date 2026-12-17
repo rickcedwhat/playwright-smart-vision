@@ -210,9 +210,16 @@ export class ScreenElement {
   }
 
   private observedScale: number | undefined;
+  private awaitingScaleRead = false;
 
   private get result(): ElementResult {
-    if (this.observedScale === this.live?.[scaleRevision]) return this.observation;
+    if (this.observedScale === this.live?.[scaleRevision]) {
+      if (this.awaitingScaleRead) {
+        const read = this.live?.elementResult(this.rootName, this.partName);
+        if (read) this.result = read;
+      }
+      return this.observation;
+    }
     const { name, type } = this.observation;
     return this.live?.elementResult(this.parentName ?? name, this.parentName ? name : undefined) ?? {
       name, type, value: '', valueState: 'unavailable', isEmpty: false,
@@ -222,8 +229,16 @@ export class ScreenElement {
   }
 
   private set result(value: ElementResult) {
+    this.awaitingScaleRead = false;
     this.observation = value;
     this.observedScale = this.live?.[scaleRevision];
+  }
+
+  private updateGeometry(located: ElementResult): void {
+    const latest = this.live?.elementResult(this.rootName, this.partName);
+    const pending = !latest && (this.awaitingScaleRead || this.observedScale !== this.live?.[scaleRevision]);
+    this.result = retainRead(located, latest ?? this.result);
+    this.awaitingScaleRead = pending;
   }
 
   private get label(): string {
@@ -231,11 +246,11 @@ export class ScreenElement {
   }
 
   private get rootName(): string {
-    return this.parentName ?? this.result.name;
+    return this.parentName ?? this.observation.name;
   }
 
   private get partName(): string | undefined {
-    return this.parentName ? this.result.name : undefined;
+    return this.parentName ? this.observation.name : undefined;
   }
 
   /**
@@ -608,7 +623,7 @@ export class ScreenElement {
       await retryAttempts(live, async () => {
         crop = undefined;
         const frame = await live[appearanceFrame]!(this.rootName);
-        this.result = retainRead(frame.result, this.result);
+        this.updateGeometry(frame.result);
         const observation = readColors(frame);
         if (!observation.histogram) return `Element "${this.label}": ${observation.error}`;
         histogram = observation.histogram;
@@ -638,7 +653,7 @@ export class ScreenElement {
         await retryAttempts(live, async () => {
           last = undefined;
           const frame = await live[appearanceFrame]!(this.rootName);
-          this.result = retainRead(frame.result, this.result);
+          this.updateGeometry(frame.result);
           last = checkAppearance(frame, name);
           return last.error;
         }, expectTimeout(options?.timeout), 'fresh');
@@ -810,8 +825,8 @@ export class ScreenElement {
       return rect;
     };
     currentRect();
-    const latest = this.live.elementResult(this.rootName, this.partName) ?? this.result;
-    this.result = locateOnly ? retainRead(result, latest) : result;
+    if (locateOnly) this.updateGeometry(result);
+    else this.result = result;
     return currentRect;
   }
 

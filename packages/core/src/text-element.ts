@@ -1,6 +1,6 @@
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import type { Page } from '@playwright/test';
-import type { Rect } from './types.js';
+import { ScreenHandlerError, type Rect } from './types.js';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { getOCRUtil } from './utils/ocr.js';
 import { unhoverBeforeCapture } from './unhover.js';
@@ -315,7 +315,7 @@ export class TextElement {
             cause = undefined;
           } catch (error) {
             this.assertCurrentScale?.();
-            if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
+            if (error instanceof ScreenHandlerError || error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
             cause = error;
           }
           if (found) {
@@ -386,7 +386,7 @@ export class TextElement {
         if (met) return;
       } catch (error) {
         this.assertCurrentScale?.();
-        if (error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
+        if (error instanceof ScreenHandlerError || error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
         // navigation / partial screenshot
       }
     }

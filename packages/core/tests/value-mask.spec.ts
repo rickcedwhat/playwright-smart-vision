@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { ensureCvReady, getCv, VisionUtil } from '../src/utils/vision.js';
+import { writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
+import { createOcrExtractor, ElementType } from '../src/index.js';
+import { cleanupOCR } from '../src/utils/ocr.js';
+import { scaleScreen } from '../src/screen-scale.js';
+import { ensureCvReady, getCv, resizeReference, VisionUtil } from '../src/utils/vision.js';
 
 test.beforeAll(async () => { await ensureCvReady(); });
 
@@ -33,4 +38,69 @@ test('ignores the entire value including its boundary, and follows the remaining
     image.delete();
     needle.delete();
   }
+});
+
+const value = { x: 10, y: 6, width: 14, height: 12 };
+function sample(ink: number, landmark = true) {
+  const png = new PNG({ width: 32, height: 24 });
+  png.data.fill(255);
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const i = 4 * (y * png.width + x);
+      if (landmark && ((x === 2 && y >= 2 && y <= 7) || (y === 7 && x >= 2 && x <= 6))) {
+        png.data.fill(128, i, i + 3);
+      }
+      if (x >= value.x && x < value.x + value.width && y >= value.y && y < value.y + value.height && y % 2 === 0) {
+        png.data.fill(ink, i, i + 3);
+      }
+    }
+  }
+  return PNG.sync.write(png);
+}
+
+test('an accepted hint outranks an exact masked match in either order', async ({}, info) => {
+  const hint = info.outputPath('hint.png');
+  const plain = info.outputPath('plain.png');
+  const screenshot = info.outputPath('screen.png');
+  writeFileSync(hint, sample(0));
+  writeFileSync(plain, sample(255));
+  writeFileSync(screenshot, sample(30));
+  const extractor = await createOcrExtractor();
+  try {
+    await extractor.loadForms(plain, screenshot);
+    for (const templatePath of [[plain, hint], [hint, plain]]) {
+      const result = await extractor.extractElements([{
+        name: 'name', type: ElementType.FIELD, templatePath, ocrSource: 'live',
+        ocrRect: value, valueMask: { placeholder: 'hint.png' },
+      }]);
+      const field = result.elements[0]!;
+      expect(field.appearance?.matched?.file).toBe(hint);
+      expect(field.appearance?.matched?.confidence).toBeLessThan(1);
+      expect(field.isEmpty).toBe(true);
+      expect(field.value).toBe('');
+    }
+  } finally { extractor.cleanup(); await cleanupOCR(); }
+});
+
+test('interpolated value edges never contribute to the scaled landmark', async ({}, info) => {
+  const templatePath = info.outputPath('field.png');
+  writeFileSync(templatePath, sample(0));
+  const extractor = await createOcrExtractor();
+  try {
+    for (const scale of [0.75, 1, 1.25, 1.6, 2.5]) {
+      const config = scaleScreen({
+        name: 'profile', blankScreenPath: templatePath, elementConfigs: [{
+          name: 'name', type: ElementType.FIELD, templatePath,
+          ocrSource: 'live', ocrRect: value, valueMask: true,
+        }],
+      }, resizeReference, scale).elementConfigs[0]!;
+      const shot = info.outputPath('clear-' + scale + '.png');
+      writeFileSync(shot, resizeReference(sample(255), scale, shot));
+      const match = await extractor.locateOnScreenshot(shot, config);
+      expect(match.confidence, String(scale)).toBeCloseTo(1, 4);
+      expect(match.ocrLocation).toEqual(config.ocrRect);
+      writeFileSync(shot, resizeReference(sample(0, false), scale, shot));
+      expect((await extractor.locateOnScreenshot(shot, config)).confidence).toBeLessThan(0.7);
+    }
+  } finally { extractor.cleanup(); await cleanupOCR(); }
 });

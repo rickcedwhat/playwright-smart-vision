@@ -164,10 +164,13 @@ async function measure(page, extractor, method, offset, minGap = 0) {
         await sleep(Math.min(remaining, method === 'poll40' ? 40 : 150));
       }
     } while (now() - start < budget);
-  } finally {
-    const outcome = await click;
-    if (!outcome.ok) throw outcome.error;
+  } catch (error) {
+    // The click resolves to an outcome even on failure. Drain it before teardown.
+    await click;
+    throw error;
   }
+  const outcome = await click;
+  if (!outcome.ok) throw outcome.error;
   const elapsedMs = now() - start;
   const usage = process.cpuUsage(cpu);
   return { frames, elapsedMs, triggerAt, cpuMs: (usage.user + usage.system) / 1000,

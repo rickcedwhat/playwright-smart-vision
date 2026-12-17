@@ -271,6 +271,7 @@ const settings = defineScreen({
     { name: 'heading', template: ['heading.light.png', 'heading.dark.png'] },
     { name: 'project', template: ['project.light.png', 'project.dark.png'] },
     { name: 'brand', template: 'brand.png' },
+    { name: 'status', template: 'green.png' },
   ],
   themes: {
     dark: { heading: 'dark', project: 'dark' },
@@ -321,7 +322,7 @@ The Appearance Lab badge reads *Connected* even when its dot turns red.
 Inspect the palette once to choose an assertion for the indicator.
 
 ```ts
-const badge = settings.element('status');
+const badge = vision.screen(settings).element('status');
 const palette = await badge.getColors();
 // First entries on the green badge in Chromium
 // [{ hex: '#ffffff', pixels: 3060 }, { hex: '#008b69', pixels: 124 }, ...]

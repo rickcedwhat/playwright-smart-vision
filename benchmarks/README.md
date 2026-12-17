@@ -246,11 +246,13 @@ See the [paired-trial comparison](results/crm-transition-agents/README.md).
 
 ## Brief canvas notifications (#182)
 
-Open **UI Strats → Notifications**, or run the measured live checks with
-the built library:
+Open **UI Strats → Notifications** to explore the demo. Before running any
+of the six notification benchmarks below, build the library and install
+the workspace version of Chromium on the host.
 
 ```sh
 pnpm build
+pnpm --filter @rickcedwhat/playwright-smart-vision exec playwright install chromium
 node benchmarks/notifications/runtime.mjs /tmp/toast-runtime
 ```
 

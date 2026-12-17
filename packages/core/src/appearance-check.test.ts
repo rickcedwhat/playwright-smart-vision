@@ -47,7 +47,7 @@ it('rejects ambiguous targets, duplicate basenames and out-of-frame bounds', () 
 
 it('takes a new observation per attempt and stops at the first confirmed crop', async () => {
   const capture = vi.fn().mockResolvedValueOnce(frame(10)).mockResolvedValue(frame(0));
-  const live = { [appearanceFrame]: capture, markDirty() {}, async hideOverlay() {}, async paintOverlay() {} } as unknown as LiveScreen;
+  const live = { [appearanceFrame]: capture, elementResult() { return undefined; }, markDirty() {}, async hideOverlay() {}, async paintOverlay() {} } as unknown as LiveScreen;
   const target = new ScreenElement(frame(0).result, undefined, live);
   await expect(target.toHaveAppearance('../mark.png')).rejects.toThrow(/filename/);
   expect(capture).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ it('uses a unique appearance suffix and lets a full filename disambiguate', () =
 });
 
 function colorTarget(capture: () => Promise<AppearanceFrame>) {
-  const live = { [appearanceFrame]: capture, markDirty() {} } as unknown as LiveScreen;
+  const live = { [appearanceFrame]: capture, elementResult() { return undefined; }, markDirty() {} } as unknown as LiveScreen;
   return new ScreenElement(frame(0).result, undefined, live);
 }
 

@@ -655,7 +655,8 @@ export class FieldExtractor {
           }
         }
         const match = config.valueMask && !choice.placeholder
-          ? this.visionUtil.matchOutsideValue(image, template, config.ocrRect!)
+          ? this.visionUtil.matchOutsideValue(image, template,
+            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!)
           : this.visionUtil.matchTemplate(image, needle);
         if (choice.placeholder && match && !this.samePlaceholder(image, template, config.ocrRect!, match.rect)) {
           candidate.skipped = 'placeholder pixels differ';
@@ -680,7 +681,11 @@ export class FieldExtractor {
             } finally { actual.delete(); }
           }
         }
-        if (!best || match.confidence > best.confidence) {
+        // A verified inline hint is positive evidence of an empty value.
+        // A masked score ignores those exact pixels and cannot overrule it.
+        const hint = choice.placeholder === true && match.confidence >= 0.7;
+        const bestHint = best?.choice.placeholder === true && best.confidence >= 0.7;
+        if (!best || (hint === bestHint ? match.confidence > best.confidence : hint)) {
           best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
         }
       } finally {

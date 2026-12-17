@@ -312,3 +312,77 @@ it('forwards the active locator to a handler screen', async () => {
     await locator.dispose();
   }
 });
+
+describe('handler ownership and fresh evidence', () => {
+  beforeEach(() => clearScreenHandlers());
+  const target = 'license-warning.ok';
+  it('rechecks the screen before spending a second one-shot registration', async () => {
+    const page = makePage();
+    const extractor = makeExtractor();
+    const host = makeHost(extractor);
+    const second = vi.fn();
+    let visible = true;
+    const locate = extractor.locateOnScreenshot.getMockImplementation()!;
+    extractor.locateOnScreenshot.mockImplementation(async () => ({
+      ...await locate(), confidence: visible ? 1 : 0,
+    }));
+    vi.mocked(page.screenshot).mockImplementation(async () => {
+      visible = false;
+      return Buffer.alloc(0);
+    });
+    addScreenHandler(target, async () => {}, { times: 1, noWaitAfter: true });
+    addScreenHandler(target, second, { times: 1, noWaitAfter: true });
+    await runHandlers('/tmp/shot.png', host, page);
+    expect(page.screenshot).toHaveBeenCalledOnce();
+    expect(second).not.toHaveBeenCalled();
+    visible = true;
+    await runHandlers('/tmp/shot.png', host, page);
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a running target claimed across teardown without polling the expired page', async () => {
+    const page = makePage();
+    const host = makeHost();
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    let dispatch!: Promise<boolean>;
+    await withTestScreenHandlers(async () => {
+      addScreenHandler(target, async () => { started(); await gate; });
+      dispatch = runHandlers('/tmp/shot.png', host, page);
+      await entered;
+    });
+    await withTestScreenHandlers(async () => {
+      const next = vi.fn();
+      addScreenHandler(target, next, { noWaitAfter: true });
+      expect(await runHandlers('/tmp/shot.png', host, page)).toBe(false);
+      release();
+      await dispatch;
+      expect(page.screenshot).not.toHaveBeenCalled();
+      await runHandlers('/tmp/shot.png', host, page);
+      expect(next).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('retains ownership and waits for disappearance after self-disposal', async () => {
+    const page = makePage();
+    const host = makeHost();
+    const next = vi.fn();
+    let nested: boolean | undefined;
+    const dispose = addScreenHandler(target, async () => {
+      dispose();
+      addScreenHandler(target, next, { noWaitAfter: true });
+      nested = await runHandlers('/tmp/shot.png', host, page);
+      host.extractor.locateOnScreenshot.mockResolvedValueOnce({
+        ...await makeExtractor(0).locateOnScreenshot(), confidence: 0,
+      });
+    });
+    await runHandlers('/tmp/shot.png', host, page);
+    expect(nested).toBe(false);
+    expect(next).not.toHaveBeenCalled();
+    expect(page.screenshot).toHaveBeenCalledOnce();
+    await runHandlers('/tmp/shot.png', host, page);
+    expect(next).toHaveBeenCalledOnce();
+  });
+});

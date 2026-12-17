@@ -5,6 +5,9 @@ export class LiveValueUnavailableError extends Error {
   constructor(message: string, public readonly result?: ElementResult) { super(message); }
 }
 
+// Handler failures must escape capture retry loops, including text assertions.
+export class ScreenHandlerError extends Error {}
+
 /** Permanent read configuration errors must not be hidden by visibility retries. */
 export class ValueReadConfigurationError extends Error {}
 
