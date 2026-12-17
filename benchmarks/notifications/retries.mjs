@@ -227,7 +227,8 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
   const last = observations.at(-1);
   const accepted = last.confidence >= VISIBLE_CONFIDENCE;
   if (method === 'follow150' && accepted && last.exact) {
-    await fs.writeFile(path.join(output, mode + '-caught.png'), frames.at(-1).bytes);
+    const name = limits ? metrics.mode + '-' + duration : mode;
+    await fs.writeFile(path.join(output, name + '-caught.png'), frames.at(-1).bytes);
   }
   if (mode === 'wrong' && accepted) {
     await fs.writeFile(path.join(output, method + '-wrong.png'), frames.at(-1).bytes);

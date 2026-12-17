@@ -370,6 +370,34 @@ Total wall time includes setup and teardown outside the retry budget.
 Node RSS is noisy and excludes browser memory. These measurements describe
 a local Chromium run and small synchronized charts, not twelve video feeds.
 
+### Limit extra screenshots during animation (#287)
+
+After building, run `node benchmarks/notifications/retries.mjs /tmp/toast-limits --limits`
+with a fresh output directory. This Chromium benchmark reuses the cost
+experiment's matcher, independent crop check, 700 ms search window and
+150 ms fallback. The public API is unchanged.
+
+- `dedup150` polls after a miss and skips matching byte-identical screenshots.
+- `follow150` also wakes on a canvas frame or replacement.
+- `cap75` and `cap100` add a minimum of 75 or 100 ms between screenshot
+  **starts**. Capture and matching already count toward that interval.
+  Signals received in the meantime coalesce into one pending wake. The first
+  screenshot is immediate. A quiet page keeps the same fallback deadline.
+
+The page contains one application canvas and eleven small charts. On busy
+pages the charts redraw every 40 ms. Four no-toast searches per method on
+each page measure idle and busy work. The positive trials replay the same
+50, 100 and 250 ms notification on both pages. A final case swaps the
+main canvas and shows the 100 ms toast 60 ms later. The original preset
+text is part of the captured image. The replay sets the duration.
+
+Eight trigger offsets (20 to 223 ms in 29 ms steps) rotate all four
+methods twice. The full run writes 256 searches to `runs.jsonl` and group
+metrics to `summary.json`. Inspect each frame's `at`, `reason` and `exact`
+to see which screenshot contained the notification. The cost measurement
+caveats above apply here too. Compare CPU on equally long no-toast searches,
+since successful trials stop early.
+
 ### Recording exercise
 
 For a paired fresh-agent exercise, copy `benchmarks/notifications/toast-flow.mp4`

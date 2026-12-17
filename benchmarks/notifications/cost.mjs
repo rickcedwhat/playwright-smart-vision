@@ -73,6 +73,13 @@ function validateCost(rows, limits) {
       const group = rows.filter(r => r.method === method);
       assert(group.filter(r => r.mode === 'busyMiss').every(r => r.observer.deliveringSources === 11),
         'All animated charts must be active');
+      // The main canvas can wake the search on its own. Require callbacks
+      // from all 12 canvases on each busy page during a late trigger trial.
+      for (const duration of [50, 100, 250]) {
+        assert(group.some(r => r.mode === 'busyToast' && r.duration === duration &&
+          r.offset >= 165 && r.observer.deliveringSources === r.count),
+          'Missing chart activity for ' + method + ' at ' + duration + ' ms');
+      }
       assert(group.some(r => r.mode === 'busyToast' && r.caught && r.frames.at(-1).reason === 'frame'),
         'No signal-driven match under load: ' + method);
       assert(group.some(r => r.mode === 'delayed' && r.caught && r.frames.at(-1).reason === 'replacement-frame'),
@@ -127,7 +134,7 @@ export async function runCost(browser, output, trial, summarize, limits) {
     for (const [i, offset] of offsets.entries()) {
       const first = i % orders.length;
       for (const method of orders.slice(first).concat(orders.slice(0, first))) {
-        const row = await trial(page, replay, duration, offset, method, { count, read, minGap: gaps.get(method) });
+        const row = await trial(page, replay, duration, offset, method, { count, read, mode, minGap: gaps.get(method) });
         row.mode = mode;
         rows.push(row);
         await fs.appendFile(path.join(output, 'runs.jsonl'), JSON.stringify(row) + '\n');
