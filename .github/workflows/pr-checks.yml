@@ -227,5 +227,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm skills:check
+      - run: node --test scripts/pack-with-retry.test.mjs
       - run: node scripts/test-installed-guidance.mjs
       - run: node scripts/test-stale-guidance.mjs
