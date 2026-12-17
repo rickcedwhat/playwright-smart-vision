@@ -131,3 +131,41 @@ Timing is illustrative. The two retry scenarios begin with a blank miss
 and trigger 75 ms later. A fast retry can sample the blank screen again
 and spend the visible window processing it. These counts are not expected
 success rates for other applications.
+
+## What does it cost to follow new canvases?
+
+[Run the 93-search experiment](../../README.md#cost-of-following-canvas-replacements-287).
+One Chromium run. All schedules started with a screenshot, skipped matching
+duplicate PNGs and retained the 150 ms timer. Watch subscribed to canvases
+present at startup. Follow also subscribed to replacements and requested
+a screenshot on a canvas tree change.
+
+| 100 ms toast on the replacement | Timer | Watch | Follow |
+| --- | ---: | ---: | ---: |
+| Already painted | 3/5 | 2/5 | 5/5 |
+| Painted 60 ms later | 3/5 | 4/5 | 5/5 |
+| No toast (false accepts) | 0/3 | 0/3 | 0/3 |
+
+For the cost comparison, the toast never appeared. Charts either stayed
+still or redrew every 40 ms. Each cell below is a mean over three 700 ms
+searches. Node CPU covers the search loop. Renderer task time includes
+registration and cleanup, excludes GPU work and is separate from Node CPU.
+
+| Canvases | Schedule | Idle shots | Moving shots | Moving Node CPU | Moving renderer tasks | Moving setup | Moving teardown |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Timer | 4.7 | 4.3 | 219 ms | 7.9 ms | 0.0 ms | 0.0 ms |
+| 1 | Watch | 5.0 | 15.0 | 606 ms | 27.4 ms | 0.9 ms | 1.3 ms |
+| 1 | Follow | 4.7 | 15.0 | 608 ms | 25.6 ms | 0.7 ms | 1.2 ms |
+| 4 | Timer | 5.0 | 4.3 | 211 ms | 8.5 ms | 0.0 ms | 0.0 ms |
+| 4 | Watch | 4.7 | 14.0 | 505 ms | 29.5 ms | 1.0 ms | 1.4 ms |
+| 4 | Follow | 4.7 | 14.7 | 512 ms | 27.0 ms | 0.9 ms | 1.4 ms |
+| 12 | Timer | 4.7 | 4.0 | 197 ms | 8.6 ms | 0.0 ms | 0.0 ms |
+| 12 | Watch | 4.3 | 14.7 | 538 ms | 35.5 ms | 1.8 ms | 1.9 ms |
+| 12 | Follow | 4.0 | 14.3 | 566 ms | 36.0 ms | 1.0 ms | 2.8 ms |
+
+Following replacements helped find the brief toast. Unrelated animation
+also woke the search repeatedly. Even one moving chart was enough to
+increase the screenshot count. Keep the timer as the default. Before
+exposing an optional signal, test whether limiting screenshot frequency
+keeps the short-toast benefit. These small, synchronized charts do not
+establish a safe limit for real video or remote desktops.

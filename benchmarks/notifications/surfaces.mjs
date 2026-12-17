@@ -60,7 +60,7 @@ export function watchSurfaces({ firstOnly, follow }) {
   const sources = new Map();
   let observer, started = 0, stopped = 0, ended = true, changes = 0, callbacks = 0;
   const playbackErrors = [];
-  let replacementCallbacks = 0;
+  let deliveringSources = 0;
   let pending, disposed = false, wake;
   const signal = reason => {
     pending ??= reason;
@@ -84,7 +84,7 @@ export function watchSurfaces({ firstOnly, follow }) {
     delete window.disposeSignal;
     return {
       ended: ended && started === stopped, started, stopped, changes, callbacks,
-      playbackErrors, replacementCallbacks,
+      playbackErrors, deliveringSources,
     };
   };
   window.waitForFrame = ms => new Promise(resolve => {
@@ -115,8 +115,11 @@ export function watchSurfaces({ firstOnly, follow }) {
     const next = () => {
       if (disposed || source.stopped) return;
       callbacks++;
-      if (source.replacement) replacementCallbacks++;
-      signal('frame');
+      if (!source.delivered) {
+        source.delivered = true;
+        deliveringSources++;
+      }
+      signal(source.replacement ? 'replacement-frame' : 'frame');
       source.callback = video.requestVideoFrameCallback(next);
     };
     source.callback = video.requestVideoFrameCallback(next);

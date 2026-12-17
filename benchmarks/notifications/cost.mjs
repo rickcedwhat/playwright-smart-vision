@@ -51,7 +51,9 @@ function validateCost(rows) {
     assert.equal(row.accepted, row.caught, 'False acceptance');
     if (row.duration === 0) assert(!row.frames.some(f => f.exact), 'Unexpected toast');
     if (row.method === 'dedup150') continue;
-    if (row.mode === 'motion') assert(row.observer.callbacks > 0, 'No animation frames');
+    if (row.mode === 'motion') {
+      assert.equal(row.observer.deliveringSources, row.count, 'Missing animated source');
+    }
     const swapped = ['replaced', 'delayed', 'emptySwap'].includes(row.mode);
     const follows = swapped && row.method === 'follow150';
     assert.equal(row.observer.started, row.count + Number(follows));
@@ -60,9 +62,9 @@ function validateCost(rows) {
   }
   for (const mode of ['replaced', 'delayed']) {
     const group = rows.filter(r => r.mode === mode && r.method === 'follow150');
-    assert(group.some(r => r.caught), 'No positive match for ' + mode);
-    assert(group.some(r => r.frames.some(f => f.reason === 'canvas-change')), 'No replacement wake for ' + mode);
-    if (mode === 'delayed') assert(group.some(r => r.observer.replacementCallbacks > 0), 'No frames after swap');
+    const reason = mode === 'delayed' ? 'replacement-frame' : 'canvas-change';
+    assert(group.some(r => r.caught && r.frames.at(-1).reason === reason),
+      'No accepted screenshot triggered by ' + reason);
   }
 }
 

@@ -43,7 +43,7 @@ function summarize(group) {
     trials: group.length, trialsWithExactFrame: group.filter(r => r.frames.some(f => f.exact)).length,
     caught: group.filter(r => r.caught).length,
     falseAccepts: group.filter(r => r.accepted && !r.caught).length,
-    frameWakes: frames.filter(f => f.reason === 'frame').length,
+    frameWakes: frames.filter(f => f.reason === 'frame' || f.reason === 'replacement-frame').length,
     screenshots: frames.length, duplicates: frames.filter(f => f.duplicate).length,
     searches: frames.filter(f => f.confidence !== undefined).length,
     meanPaintMs: mean(group.map(r => r.paintedMs).filter(ms => ms !== null)),
@@ -219,6 +219,9 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
   }));
   const last = observations.at(-1);
   const accepted = last.confidence >= VISIBLE_CONFIDENCE;
+  if (method === 'follow150' && accepted && last.exact) {
+    await fs.writeFile(path.join(output, mode + '-caught.png'), frames.at(-1).bytes);
+  }
   if (mode === 'wrong' && accepted) {
     await fs.writeFile(path.join(output, method + '-wrong.png'), frames.at(-1).bytes);
   }
