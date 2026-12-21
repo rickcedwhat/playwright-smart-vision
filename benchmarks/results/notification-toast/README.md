@@ -5,6 +5,8 @@ offers 1,000, 250, 100 and 50 ms presets.
 
 ![The short notification as it appeared in the agent's recording](recorded-toast.png)
 
+[Jump to the cross-browser retry comparison](#does-faster-polling-help-across-browsers).
+
 ## Live Playwright checks
 
 - **Immediate capture:** a whole-toast template and OCR below the
@@ -226,3 +228,88 @@ uncapped signals. When the chart and toast shared a canvas, the chart
 kept resetting the quiet period and the search missed short messages.
 Keep polling as the default and leave this rule in the benchmark. A
 single drawing surface models one aspect of remote desktops only.
+
+## Does faster polling help across browsers?
+
+**For a brief state, start the assertion immediately.** If the message
+matters, check it directly. A separate visibility check can spend the
+entire visible window on the first screenshot.
+
+![The Settings saved toast in Notifications](recorded-toast.png)
+
+```ts
+// Current API. "area" is the Notification area heading.
+await notifications.below('area').toContainText('Settings saved', { timeout: 1000 });
+```
+
+[Reproduce the scheduling experiment](../../README.md#cross-browser-notification-retries-287).
+We deliberately started looking *before* clicking Save settings. The
+benchmark matched the full toast image at 0.70 and independently compared
+every pixel in the message crop. The snippet above is advice based on
+[the separate assertion comparison](#which-assertion-distinguishes-saved-from-failed).
+The timing numbers below measure template matching, not OCR.
+
+One local run in headless Chromium 153, Firefox 155 and WebKit 26.6.
+Each cell counts exact catches at five click offsets in each of the
+three engines. The busy case redraws unrelated pixels every 40 ms.
+
+| Schedule | 50 ms | 100 ms | 250 ms | Busy 100 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Pause 150 ms | 3/15 | 6/15 | 15/15 | 6/15 |
+| Pause 40 ms | 13/15 | 15/15 | 15/15 | 15/15 |
+| Pause 150 ms, skip identical misses | 2/15 | 6/15 | 15/15 | 6/15 |
+| Frame wake, 150 ms fallback, skip identical misses | 15/15 | 15/15 | 15/15 | 15/15 |
+
+The two 40 ms misses were in Firefox. The shortest toast lasted an
+average of 49–56 ms across engines when sampled on animation frames.
+Of the 60 exact catches in the last row, 59 came from frame-triggered
+screenshots and one from the timer. All 69 subscriptions stopped.
+
+**Catching the wrong message is still a failure.** All 12 wrong-message
+searches accepted *Settings failed* against the *Settings saved* template.
+The pixel check excluded those from catches. All 24 absent and duplicate-text
+controls were rejected.
+
+### What happens while nothing changes?
+
+One 700 ms no-toast search per engine. Counts are totals. Times are means
+per search. CPU measures Node during the search, excluding browser costs.
+Wall time includes observer setup and teardown.
+
+| Schedule | Screenshots | Duplicate PNGs | Template searches | CPU | Wall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 150 ms | 13 | 10 | 13 | 200 ms | 713 ms |
+| 40 ms | 29 | 26 | 29 | 441 ms | 735 ms |
+| 150 ms, skip repeats | 14 | 11 | 3 | 82 ms | 706 ms |
+| Frame + fallback | 16 | 13 | 3 | 71 ms | 707 ms |
+
+A 40 ms pause produced mean screenshot intervals of **77–86 ms**.
+Capture and matching took time too. Node RSS changes ranged from
+roughly −12 to +12 MiB. Three idle trials and garbage collection make
+small CPU and memory differences inconclusive.
+
+### What should ship?
+
+Keep 150 ms as the default. For a first opt-in, prefer a **per-assertion**
+`pollInterval` for short-lived states. This is a proposal only.
+
+```ts
+// Proposed API, not available today
+await save.toHaveVariant('loading', { timeout: 1000, pollInterval: 40 });
+```
+
+Start immediately. After each miss wait at most the interval, capped by
+the remaining timeout. Never overlap attempts. Stop scheduling on success,
+cancellation or expiry. In-flight work may finish late. A per-call value
+would override any future library setting. Defer a global override because
+it would increase work on unrelated waits. `retryDelay` describes the pause
+well, but could be mistaken for a delay between Playwright test retries.
+
+Keep frame signals experimental. A single canvas here was reliable, while
+[earlier multi-canvas trials](#does-tracking-each-canvas-separately-help)
+showed a tradeoff between extra captures and missed states. Navigation,
+hidden tabs, WebGL and real remote video still need coverage. Limit any
+deduplication experiment to consecutive identical screenshots in one
+unchanged, deterministic template lookup. Re-evaluate after a handler or
+configuration change. Keep the latest screenshot for failures. Avoid
+caching OCR, custom matchers or time-dependent decisions.
