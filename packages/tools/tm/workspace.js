@@ -921,6 +921,12 @@ $('reviewNotes').onclick = () => { $('notesList').showModal(); refreshNotes(); }
 refreshNotes();
 
 function openReviewNote(screen, items, version, saved) {
+  if (!saved && items.length > 500) {
+    const message = 'Select at most 500 templates per note. This selection includes ' + items.length + ' templates after expanding variants.';
+    if ($('appearancesDialog').open) $('appearanceStatus').textContent = message;
+    else setStatus(message, true);
+    return;
+  }
   const dialog = $('noteDialog');
   const list = $('noteItems');
   const text = $('noteText');
@@ -954,26 +960,29 @@ function openReviewNote(screen, items, version, saved) {
   // Serialize writes so a slower request cannot overwrite newer typing.
   async function flush() {
     clearTimeout(timer);
-    if (pending) return (await pending) && flush();
+    if (pending) return pending;
     if (!dirty()) return true;
-    if (!text.value.trim()) {
-      indicate('Restore the text or close to keep the last saved note.', true);
-      return false;
-    }
-    indicate('Saving…');
-    pending = api(notesEndpoint, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, token: saved?.token, draft: draft() }),
-    }).then(result => {
-      saved = result;
-      indicate(dirty() ? 'Unsaved changes' : 'Saved locally');
-      return true;
-    }).catch(error => {
+    pending = persistChanges().catch(error => {
       indicate('Not saved. ' + error.message, true);
       return false;
     }).finally(() => { pending = null; sync(); });
     sync();
     return pending;
+  }
+  async function persistChanges() {
+    while (dirty()) {
+      if (!text.value.trim()) {
+        indicate('Restore the text or close to keep the last saved note.', true);
+        return false;
+      }
+      indicate('Saving…');
+      saved = await api(notesEndpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, token: saved?.token, draft: draft() }),
+      });
+    }
+    indicate('Saved locally');
+    return true;
   }
   text.oninput = () => {
     clearTimeout(timer);
@@ -993,12 +1002,11 @@ function openReviewNote(screen, items, version, saved) {
   close.onclick = async () => {
     if (close.disabled) return;
     close.disabled = true;
-    const locked = text.readOnly;
     text.readOnly = true;
     const ok = await flush();
     close.disabled = false;
     if (!ok && !confirm('Discard unsaved changes and close? Any previously saved note will be kept.')) {
-      text.readOnly = locked;
+      text.readOnly = check.disabled || !original.length;
       return;
     }
     dialog.close();
@@ -1030,6 +1038,12 @@ function openReviewNote(screen, items, version, saved) {
     status.textContent = 'Checking saved templates…';
     try {
       if (!id) throw new Error('Open Template Manager on localhost to save notes.');
+      // Freeze handoff text through the final source check and clipboard write.
+      if (action) text.readOnly = true;
+      if (action === 'copy' && (!await flush() || !active() || close.disabled)) {
+        if (active()) status.textContent = 'Copy cancelled. Check the save status.';
+        return;
+      }
       const files = await Promise.all(items.map(item => reviewFile(screen, item.file)));
       const archived = !original.length && saved ? await Promise.all(items.map(async item => {
         const result = await fetch(TM_BASE + notesEndpoint + '?id=' + id + '&hash=' + item.sha256);
@@ -1059,7 +1073,6 @@ function openReviewNote(screen, items, version, saved) {
           original.push({ item: archived ? item : { ...item, sha256: files[i].sha256 }, after });
         }
       }
-      text.readOnly = false;
       let changed = false;
       for (const [i, { item, after }] of original.entries()) {
         const previous = after.querySelector('img');
@@ -1087,11 +1100,11 @@ function openReviewNote(screen, items, version, saved) {
       }
       current = true;
       status.textContent = 'Selection matches the saved files.';
-      if (!action || !text.value.trim()) return;
+      if (!action || close.disabled || !text.value.trim()) return;
       if (action === 'copy') {
-        if (!await flush() || !active()) return;
         const instruction = 'Review the Template Manager note at ' + JSON.stringify(saved.path) +
-          '. Verify the saved file hashes before editing, address my feedback and show me the before and after with test results.';
+          '. First verify the SHA-256 of note.json is ' + saved.token +
+          '. Stop and ask if it differs. Verify the crop hashes before editing, address my feedback and show me the before and after with test results.';
         try {
           await navigator.clipboard.writeText(instruction);
           status.textContent = 'Copied. Paste into your agent conversation.';
@@ -1108,7 +1121,11 @@ function openReviewNote(screen, items, version, saved) {
     } catch (error) {
       if (active()) status.textContent = 'Could not verify the selection. ' + error.message;
     } finally {
-      if (active()) { check.disabled = false; sync(); }
+      if (active()) {
+        check.disabled = false;
+        text.readOnly = close.disabled || !original.length;
+        sync();
+      }
     }
   }
   check.onclick = () => verify(false);

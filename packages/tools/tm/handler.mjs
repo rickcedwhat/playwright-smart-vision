@@ -71,7 +71,7 @@ function writeSettings(next) {
 }
 
 function assertScreenName(name) {
-  if (!name || name.includes('..') || name.includes('/') || name.includes('\\')) {
+  if (typeof name !== 'string' || !name || name.startsWith('.') || name.includes('..') || name.includes('/') || name.includes('\\')) {
     throw new Error(`invalid screen name: ${JSON.stringify(name)}`);
   }
   return name;
@@ -153,7 +153,7 @@ function listLocalScreens() {
   if (!fs.existsSync(CACHE_DIR)) return [];
   return fs
     .readdirSync(CACHE_DIR)
-    .filter((name) => fs.existsSync(path.join(CACHE_DIR, name, 'blank.png')))
+    .filter(name => !name.startsWith('.') && fs.existsSync(path.join(CACHE_DIR, name, 'blank.png')))
     .sort();
 }
 
@@ -208,7 +208,7 @@ function generatedScreen(dir) {
 
 function resetScreenDir(name) {
   const dir = screenDir(name);
-  if (!fs.existsSync(dir) || generatedScreen(dir)) return false;
+  if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() || generatedScreen(dir)) return false;
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ent.name === 'blank.png') continue;
     if (ent.name === 'captures' && ent.isDirectory()) {
@@ -732,7 +732,12 @@ async function handleInternal(req, res, url, standalone) {
       send(res, 200, { ok: true, reset: names.filter(resetScreenDir) });
       return;
     }
-    const screen = assertScreenName(body.name || name);
+    const target = body.name || name;
+    if (typeof target !== 'string' || target.startsWith('.')) {
+      send(res, 400, { error: 'Choose a screen, not an internal directory.' });
+      return;
+    }
+    const screen = assertScreenName(target);
     if (generatedScreen(screenDir(screen))) {
       send(res, 409, { error: 'Reset is unavailable for generated screens.' });
       return;

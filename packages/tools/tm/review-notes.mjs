@@ -17,10 +17,16 @@ function directory(root, name, create = false) {
 }
 
 function reviews(root, create = false) {
-  const base = path.join(root, '.smart-vision');
-  if (create && !fs.existsSync(base)) fs.mkdirSync(base, { mode: 0o700 });
-  if (!fs.lstatSync(base).isDirectory()) throw new Error('Unsafe review directory.');
-  const dir = directory(base, 'reviews', create);
+  // Keep private evidence outside both workspace roots, even for an older
+  // Hub serving the same library. Resolve aliases to share one writer lock.
+  const library = fs.realpathSync(root);
+  if (path.dirname(library) === library) throw new Error('Reviews require a non-root library directory.');
+  const dir = path.join(path.dirname(library), '.' + path.basename(library) + '-reviews');
+  if (create) {
+    try { fs.mkdirSync(dir, { mode: 0o700 }); }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+  }
+  if (!fs.lstatSync(dir).isDirectory()) throw new Error('Unsafe review directory.');
   if (create) {
     try { fs.writeFileSync(path.join(dir, '.gitignore'), '*\n', { flag: 'wx' }); }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -115,7 +121,20 @@ export function saveNote(root, { id, token, draft }) {
   if (typeof id !== 'string' || !idPattern.test(id) || typeof draft?.note !== 'string' || !draft.note.trim() || draft.note.length > 16000) {
     throw new Error('Enter a review note of up to 16,000 characters.');
   }
+  if (!token && draft.items?.length > 500) throw new Error('Select at most 500 templates per note.');
   const dir = reviews(root, true);
+  // Atomic acquisition across Hub/CLI processes, including the token read.
+  const lock = path.join(dir, '.' + id + '.lock');
+  try { fs.mkdirSync(lock, { mode: 0o700 }); }
+  catch (error) {
+    if (error.code === 'EEXIST') throw new Error('Another writer is saving this note. Retry after it finishes.');
+    throw error;
+  }
+  try { return writeNote(root, dir, id, token, draft); }
+  finally { fs.rmdirSync(lock); }
+}
+
+function writeNote(root, dir, id, token, draft) {
   const now = new Date().toISOString();
   if (token) {
     const saved = stored(dir, id);
@@ -127,7 +146,7 @@ export function saveNote(root, { id, token, draft }) {
       fs.renameSync(temp, saved.path);
     } finally { fs.rmSync(temp, { force: true }); }
   } else {
-    if (!Array.isArray(draft.items) || !draft.items.length || draft.items.length > 500 || fs.existsSync(path.join(dir, id))) conflict();
+    if (!Array.isArray(draft.items) || !draft.items.length || fs.existsSync(path.join(dir, id))) conflict();
     const temp = fs.mkdtempSync(path.join(dir, '.draft-'));
     try {
       const items = selection(root, draft, (hash, bytes) => {

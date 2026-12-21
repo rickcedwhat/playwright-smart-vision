@@ -91,13 +91,17 @@ test('autosaves, copies a local instruction and retains both crops after a real 
   expect(saved).toHaveLength(before + 1);
   const first = saved[0];
   expect(first.note.note).toBe('Keep classic. Archive the copy.');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(JSON.stringify(first.path));
+  const instruction = await page.evaluate(() => navigator.clipboard.readText());
+  expect(instruction).toContain(JSON.stringify(first.path));
+  expect(instruction).toContain(first.token);
+  expect(createHash('sha256').update(await readFile(first.path)).digest('hex')).toBe(first.token);
   await text.fill('Archive only the second crop.');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   const latest = (await (await request.get(notes)).json())[0];
   expect(latest.note.note).toBe('Archive only the second crop.');
   expect(latest.note.id).toBe(first.note.id);
+  expect(latest.token).not.toBe(first.token);
   const conflict = await request.post(notes, { data: { id: first.note.id, token: first.token, draft: first.note } });
   expect(conflict.status()).toBe(409);
   await page.reload();
@@ -170,12 +174,108 @@ test('local review storage ignores git, isolates libraries and rejects unsafe or
     expect(() => saveNote(root, { id, draft: { ...draft, indexSha256: 'stale' } })).toThrow();
     expect(() => saveNote(root, { id: '../outside', draft })).toThrow();
     expect(listNotes(root)).toEqual([]);
-    saveNote(root, { id, draft });
-    expect(await fs.readFile(path.join(root, '.smart-vision/reviews/.gitignore'), 'utf8')).toBe('*\n');
+    expect(() => saveNote(root, { id, draft: { ...draft, items: Array(501).fill(item) } })).toThrow(/500 templates/);
+    const saved = saveNote(root, { id, draft });
+    const store = path.join(base, '.screens-reviews');
+    expect(saved.path).toBe(path.join(await fs.realpath(store), id, 'note.json'));
+    expect(await fs.readdir(root)).toEqual(['form']);
+    expect(await fs.readFile(path.join(store, '.gitignore'), 'utf8')).toBe('*\n');
+    const lock = path.join(store, '.' + id + '.lock');
+    await fs.mkdir(lock);
+    const update = { id, token: saved.token, draft: { ...draft, note: 'Updated' } };
+    expect(() => saveNote(root, update)).toThrow(/Another writer/);
+    await fs.rmdir(lock);
+    expect(saveNote(root, update).note.note).toBe('Updated');
+    expect(() => saveNote(root, update)).toThrow(/changed/);
     expect(listNotes(base)).toEqual([]);
     await fs.unlink(file);
     expect(listNotes(root)[0].changed).toBe(true);
     expect(originalCrop(root, id, hash(bytes))).toEqual(bytes);
     expect(() => originalCrop(root, id, '../outside')).toThrow();
   } finally { await fs.rm(base, { recursive: true, force: true }); }
+});
+
+test('reset rejects the private store and library root', async ({ request }) => {
+  for (const name of ['.smart-vision', '.SMART-VISION', '.']) {
+    const response = await request.post('/template-manager/api/reset', { data: { name } });
+    expect(response.status()).toBe(400);
+  }
+});
+
+test('the limit counts expanded variants before opening a draft', async ({ page }) => {
+  await page.route('**/api/screen?name=customer-information', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.elements = [{ name: 'many', variants: Object.fromEntries(
+      Array.from({ length: 501 }, (_, i) => ['variant' + i, { filename: i + '.png' }])) }];
+    await route.fulfill({ response, json });
+  });
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('[data-move-element="many"]').check();
+  await page.locator('#noteElements').click();
+  await expect(page.locator('#noteDialog')).toBeHidden();
+  await expect(page.locator('#status')).toContainText('500 templates');
+  await expect(page.locator('#status')).toContainText('501 templates');
+});
+
+test('typing during a delayed save persists the latest feedback and Copy checks files after saving', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('[data-move-element="minimize"]').check();
+  await page.locator('#noteElements').click();
+  const text = page.locator('#noteText');
+  await expect(text).toBeEditable();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const writes: string[] = [];
+  let changed = false;
+  await page.route('**/api/review-notes', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const feedback = route.request().postDataJSON().draft.note;
+    writes.push(feedback);
+    if (feedback === 'First') await gate;
+    if (feedback === 'Third') changed = true;
+    await route.continue();
+  });
+  await page.route('**/file?*minimize.png', route => changed
+    ? route.fulfill({ status: 404 }) : route.continue());
+  await text.fill('First');
+  await expect.poll(() => writes.length).toBe(1);
+  await text.fill('Second');
+  release();
+  await expect(page.locator('#noteSaveState')).toHaveText('Saved locally');
+  expect(writes).toEqual(['First', 'Second']);
+  await page.evaluate(() => navigator.clipboard.writeText('untouched'));
+  await text.fill('Third');
+  await page.locator('#copyNote').click();
+  await expect(page.locator('#noteStatus')).toContainText('Changed since review');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('untouched');
+});
+
+test('a late verification cannot unlock feedback while Close is saving', async ({ page }) => {
+  await page.goto('/template-manager');
+  await page.locator('#screenList [data-screen="customer-information"]').click();
+  await page.locator('[data-move-element="minimize"]').check();
+  await page.locator('#noteElements').click();
+  const text = page.locator('#noteText');
+  await expect(text).toBeEditable();
+  let finishCheck!: () => void;
+  let finishSave!: () => void;
+  const check = new Promise<void>(resolve => { finishCheck = resolve; });
+  const save = new Promise<void>(resolve => { finishSave = resolve; });
+  await page.route('**/file?*minimize.png', async route => { await check; await route.continue(); });
+  await page.route('**/api/review-notes', async route => { await save; await route.continue(); });
+  await page.locator('#noteCheck').click();
+  await text.fill('Keep my feedback');
+  await page.locator('#closeNote').click();
+  await expect(page.locator('#closeNote')).toBeDisabled();
+  finishCheck();
+  await expect(page.locator('#noteCheck')).toBeEnabled();
+  await expect(text).not.toBeEditable();
+  finishSave();
+  await expect(page.locator('#noteDialog')).toBeHidden();
+  await page.locator('#reviewNotes').click();
+  await expect(page.locator('#savedNotes')).toContainText('Keep my feedback');
 });
