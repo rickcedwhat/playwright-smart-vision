@@ -5,6 +5,8 @@ export class LiveValueUnavailableError extends Error {
   constructor(message: string, public readonly result?: ElementResult) { super(message); }
 }
 
+export class AmbiguousTextError extends Error {}
+
 // Handler failures must escape capture retry loops, including text assertions.
 export class ScreenHandlerError extends Error {}
 

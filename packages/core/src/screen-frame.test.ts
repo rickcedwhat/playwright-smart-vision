@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -321,4 +321,28 @@ test('visibility exposes the final capture failure but clears it after a normal 
     await expect(screen.waitForElement('toast', { timeout: 320 })).rejects.toMatchObject({ cause: undefined });
     expect(f.counts().captures).toBeGreaterThanOrEqual(3);
   } finally { f.close(); }
+});
+
+test('two missing scope landmarks consume a single deadline across frames', async () => {
+  const f = fixture(['header', 'footer'].map(name => ({ name, templatePath: name + '.png' })));
+  const locate = f.extractor.locateOnScreenshot;
+  const calls: string[] = [];
+  let clock = 1000;
+  const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    f.extractor.locateOnScreenshot = async (shot, anchor) => {
+      calls.push(anchor.name);
+      // The missing header returns on the next frame, but the footer is gone.
+      clock += 100;
+      const result = await locate(shot, anchor);
+      return { ...result, confidence: calls.length === 2 ? 1 : 0 };
+    };
+    const scope = f.bind().below('header').above('footer');
+    await expect(scope.getByText('SKU', { timeout: 300 })).rejects.toThrow(/within 300ms.*footer.*not visible/);
+    expect(calls).toEqual(['header', 'header', 'footer']);
+    expect(f.counts().captures).toBe(2);
+  } finally {
+    now.mockRestore();
+    f.close();
+  }
 });

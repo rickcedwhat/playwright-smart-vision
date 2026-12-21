@@ -28,7 +28,7 @@ import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
   loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void>;
-  locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
+  locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean; textScope?: string }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
     options?: { locateOnly?: boolean; strictSection?: boolean },
@@ -763,6 +763,7 @@ export class ScreenResult {
         return validate(matches.map(match => ({ ...match, deviceScale })));
       }, true, 'text');
     }
+    const label = textScopeLabel(scope);
     const checkBudget = () => {
       if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
     };
@@ -777,7 +778,7 @@ export class ScreenResult {
         let location = locations.get(anchor);
         if (!location) {
           checkBudget();
-          const found = await host.extractor.locateOnScreenshot(shot, anchor);
+          const found = await host.extractor.locateOnScreenshot(shot, anchor, { strictAppearance: true, textScope: label });
           location = found.location;
           const { x, y, width, height } = location;
           if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE ||
@@ -841,7 +842,7 @@ export class ScreenResult {
             const locator = this.host?.locator;
             const current = refreshMenu
               ? await refreshMenu(deadline)
-              : await this.captureMatches(query, scope, options, locator ? deadline : undefined);
+              : await this.captureMatches(query, scope, options, deadline);
             if (refreshMenu && current.length > 1) {
               throw new AmbiguousTextError(`Ambiguous menu option ${String(query)}. Repeat the lookup.`);
             }
@@ -904,7 +905,7 @@ export class ScreenResult {
         if (Date.now() >= deadline) break;
         await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
       } while (Date.now() < deadline);
-      throw new Error(`Text ${String(query)} not found within ${timeout}ms`, { cause: lastError });
+      throw new Error(`Text ${String(query)} not found within ${timeout}ms${scope && lastError instanceof Error ? `: ${lastError.message}` : ''}`, { cause: lastError });
     });
   }
 
@@ -946,13 +947,13 @@ export class ScreenResult {
           if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
           lastError = undefined;
         } catch (error) {
-          if (error instanceof ScreenHandlerError || error instanceof LocatorError) throw error;
+          if (error instanceof ScreenHandlerError || error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;
         await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
       } while (Date.now() < deadline);
-      throw new Error(`Screen does not contain text ${String(query)} within ${timeout}ms`, { cause: lastError });
+      throw new Error(`Screen does not contain text ${String(query)} within ${timeout}ms${scope && lastError instanceof Error ? `: ${lastError.message}` : ''}`, { cause: lastError });
     });
   }
 

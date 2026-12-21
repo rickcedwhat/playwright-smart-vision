@@ -600,6 +600,37 @@ benchmarks/.prepared/inventory-001`. The inventory task has its own recording,
 contract, and empty asset library. Run it with the Harbor Codex command and use a
 unique job name. The starter coverage manifest and checker are included.
 
+## Profile Inventory text landmarks (#168)
+
+[See the Inventory screenshot](results/inventory-landmarks/inventory.png).
+The SKU appears in the search field, row and details pane. The test checks
+that `below('skuHeader').leftOf('detailsHeading')` picks the row after the
+window moves. It also measures the cost of repeating those landmarks.
+
+From the repository root with Chromium and the workspace dependencies installed,
+run each size in its own process:
+
+```sh
+cd packages/core
+for size in normal large; do
+  PSV_LANDMARK_PROFILE=$size node --expose-gc node_modules/@playwright/test/cli.js \
+    test inventory-landmarks.spec.ts -g 'chains matched' --retries=0 \
+    --output="test-results/landmarks-$size"
+done
+```
+
+Each output directory contains a test folder with `landmark-cost.json` and
+screenshots. Compare `metrics` (ten warm lookups per mode across two window
+positions) and `misses` (six 500 ms regex searches per mode). Check `hits`
+alongside timings because sparse OCR can omit the search field at 1920×1080.
+Landmark counts measure resolutions, each of which may evaluate several
+templates. These examples use one template per landmark.
+
+Memory checkpoints after forced GC include Node and its OCR worker and exclude
+the separate browser process. RSS, heap and array buffers are in bytes.
+`peakKiB` is the process high-water mark through that checkpoint. Compare
+the warm and final samples within each run. A short run cannot rule out leaks.
+
 ## Identify existing Inventory screens (#140)
 
 `identifyScreen({ screenshot, storageRoot })` from PSV's public `/author`
