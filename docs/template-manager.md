@@ -134,6 +134,63 @@ appearances** and check which filename is marked as new. Verify that
 unreferenced copy outside `templates/` and reopen the dialog before
 making another edit. If the old name is still referenced, retry the edit.
 
+### Give your agent one note about several templates
+
+1. Check saved elements in the sidebar, for example two boxes that should
+   form one message. This includes all their saved variants, with a limit
+   of 500 templates per note. For a generated
+   screen, open **Manage appearances** and check just the images you mean.
+2. Choose **Add note**, review the crops and describe the intended change.
+   For example, “Keep the classic Saving… crop and the distinct Saving now
+   wording. Remove only the duplicate copy.”
+3. Pause for half a second or close the dialog. **Saved locally** confirms
+   that the note and its original previews are on disk. Blank drafts create
+   no files. Close and Escape finish any pending save. If a write fails,
+   keep the dialog open to recover the text.
+4. Tell an agent with access to the same project to check your latest
+   Template Manager notes. **Copy for agent** puts a ready-to-paste request
+   with the local note path and a SHA-256 checksum on your clipboard.
+   Copy again after changing the feedback. **Export note** downloads
+   JSON without image bytes. Neither action calls an agent.
+
+### Revisit feedback after an edit
+
+Open **Review notes** in the sidebar to see all screens in the current
+library. **Pending** means the source still matches. **Changed** means a
+file or the screen version changed. It does not confirm the fix is correct.
+
+![A changed note on Save and pending feedback on two name fields](template-review-list.png)
+
+Reopen a note to compare the original selection with the current files,
+or use **Check for changes** while the dialog stays open. The left previews
+stay frozen. A replacement gets a second preview. A missing path could mean
+a rename, archive or deletion. Start a new note for the new selection.
+Copy and export are disabled when the selection is stale.
+
+![The original classic and duplicate crops after the copy was archived](template-review-note.png)
+
+### Where feedback lives
+
+Notes live beside the resolved screens folder, outside the Hub’s served
+screens and recordings. For `tests/screens`, each `tests/.screens-reviews/<id>/`
+contains `note.json` and one original PNG per distinct SHA-256 hash,
+named `<sha256>.png`. This local folder has its own Git ignore rule.
+Keep it private. It can retain sensitive pixels even after the live crop
+is removed. To retire a note, close it and remove its ID folder locally.
+
+If you used the earlier PR preview, stop all Hubs before moving the
+contents of `screens/.smart-vision/reviews/` (including `.gitignore`) to
+the sibling `.screens-reviews/`. Keep existing notes and check for ID
+collisions before moving. Restart Template Manager and verify the list.
+An interrupted write can leave a `.<id>.lock` directory in the new store.
+Only remove that empty lock after stopping all writers for the library.
+
+The JSON records the feedback, screen, elements, variants, screen-relative
+paths and PNG hashes. Indexed screens include available box IDs and capture
+names. Generated screens use a local revision token. Template Manager checks
+the source again before handoff. Use localhost for notes and review any
+paths or feedback before sharing.
+
 ### Review repeated images
 
 On a generated screen, open **Manage appearances**. Previews with the

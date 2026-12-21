@@ -110,7 +110,11 @@ async function loadLibrary() {
 function syncElementSelectionActions() {
   $('elementSelectionActions').hidden = !selectedElements.size || Boolean(selectedFile) || !screenStateValid;
   $('moveSelectedElements').textContent = 'Move selected (' + selectedElements.size + ')…';
-  $('moveSelectedElements').disabled = workspaceDirty || libraryNames.length < 2;
+  $('moveSelectedElements').hidden = libraryNames.length < 2;
+  $('moveSelectedElements').disabled = workspaceDirty || [...selectedElements].some(name =>
+    !state.firstPass?.elements?.some(el => el.name === name && !el.section));
+  $('noteElements').textContent = 'Add note (' + selectedElements.size + ')…';
+  $('noteElements').disabled = workspaceDirty || !state.indexSha256;
 }
 
 function syncWorkspace() {
@@ -125,15 +129,15 @@ function syncWorkspace() {
     selectionScreen = state.name;
     selectedElements.clear();
   }
-  const movable = new Set((state.firstPass?.elements || []).filter(element => !element.section).map(element => element.name));
+  const selectable = new Set(elements.filter(el => !state.generated && (el.filename || el.variants)).map(el => el.name));
   if (screenStateValid) {
     for (const name of selectedElements) {
-      if (!movable.has(name) || !elements.some(element => element.name === name)) selectedElements.delete(name);
+      if (!selectable.has(name)) selectedElements.delete(name);
     }
   }
   $('elementList').innerHTML = elements.filter(el => el.name.toLowerCase().includes(filter)).map(el => {
-    const checkbox = movable.has(el.name) && libraryNames.length > 1 && !selectedFile
-      ? `<input type="checkbox" class="element-move-check" aria-label="Select ${esc(el.name)} for move" data-move-element="${esc(el.name)}"${selectedElements.has(el.name) ? ' checked' : ''}>`
+    const checkbox = selectable.has(el.name) && !selectedFile
+      ? `<input type="checkbox" class="element-move-check" aria-label="Select ${esc(el.name)} for feedback or move" data-move-element="${esc(el.name)}"${selectedElements.has(el.name) ? ' checked' : ''}>`
       : '';
     const row = `<button class="library-row${pinnedKey === 'crop:' + el.name ? ' selected' : ''}" aria-current="${pinnedKey === 'crop:' + el.name ? 'true' : 'false'}" data-element="${esc(el.name)}"><span>${esc(el.name)}</span><small>${esc(el.capture === state.capture || displayCaptureRect(el) ? el.type || '' : el.capture ? 'Absent in this capture' : 'Default capture')}</small></button>`;
     return checkbox ? '<div class="selectable-element">' + checkbox + row + '</div>' : row;
@@ -749,10 +753,15 @@ $('manageAppearances').onclick = async () => {
 
   async function refresh(message) {
     groups.replaceChildren();
+    const selected = new Map();
+    const note = $('noteAppearances');
+    note.disabled = true;
+    note.textContent = 'Add note…';
     status.textContent = 'Checking templates…';
     try {
       const view = await api(endpoint);
       if (dialog.session !== session) return;
+      note.onclick = () => openReviewNote(screen, [...selected.values()], { revision: view.revision });
       const matches = new Map();
       let sets = 0;
       for (const issue of view.issues) {
@@ -796,7 +805,17 @@ $('manageAppearances').onclick = async () => {
           const relative = 'templates/' + file;
           path.textContent = relative;
           info.append(caption, path);
-          row.append(preview, info);
+          const select = document.createElement('input');
+          select.type = 'checkbox';
+          select.setAttribute('aria-label', 'Select ' + file + ' for feedback');
+          select.disabled = !group.usable.includes(file);
+          select.onchange = () => {
+            if (select.checked) selected.set(file, { element: group.element, variant: group.state || undefined, file: relative });
+            else selected.delete(file);
+            note.disabled = !selected.size;
+            note.textContent = selected.size ? 'Add note (' + selected.size + ')…' : 'Add note…';
+          };
+          row.append(select, preview, info);
           const set = matches.get(relative);
           if (set) {
             row.classList.add('identical');
@@ -815,6 +834,7 @@ $('manageAppearances').onclick = async () => {
                 suffix = prompt('Appearance name only. Element and state stay the same.', parts.length === 3 ? parts[1] : '');
                 if (!suffix) return;
               } else if (!confirm('Remove ' + file + ' from matching? A hidden backup will stay beside the original.')) return;
+              note.disabled = true;
               groups.inert = true;
               try {
                 const result = await api(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -835,3 +855,281 @@ $('manageAppearances').onclick = async () => {
   }
   await refresh();
 };
+
+// Review the saved crops, never the page under test or unsaved editor values.
+$('noteElements').onclick = () => {
+  const items = state.elements.filter(el => selectedElements.has(el.name)).flatMap(el => {
+    const variants = el.variants ? Object.entries(el.variants) : [[undefined, el]];
+    return variants.map(([variant, image]) => ({
+      element: el.name, variant, file: 'templates/' + image.filename,
+      capture: el.capture, boxIds: el.boxIds,
+    }));
+  });
+  openReviewNote(state.name, items, { indexSha256: state.indexSha256 });
+};
+
+async function reviewFile(screen, file) {
+  const path = 'screens/' + screen + '/' + file;
+  const response = await fetch(TM_BASE + '/file?path=' + encodeURIComponent(path), { cache: 'no-store' });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Could not check ' + file);
+  const blob = await response.blob();
+  if (!crypto.subtle) throw new Error('Open Template Manager on localhost or HTTPS to check file versions.');
+  const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  return { blob, sha256 };
+}
+
+const notesEndpoint = '/api/review-notes';
+let notesGeneration = 0;
+async function refreshNotes() {
+  const generation = ++notesGeneration;
+  const list = $('savedNotes');
+  const show = $('notesList').open;
+  if (show) list.textContent = 'Checking notes…';
+  try {
+    const result = await api(notesEndpoint + (show ? '' : '?count'), { cache: 'no-store' });
+    if (generation !== notesGeneration) return;
+    $('reviewNotes').textContent = 'Review notes (' + (show ? result.length : result.count) + ')';
+    if (!show) return;
+    list.textContent = result.length ? '' : 'Select templates and choose Add note to leave feedback.';
+    for (const saved of result) {
+      if (saved.unreadable) {
+        const warning = document.createElement('p');
+        warning.textContent = 'Unable to read note ' + saved.id + '. Check the local review folder.';
+        list.append(warning);
+        continue;
+      }
+      const { screen, items, note, revision, indexSha256 } = saved.note;
+      const row = document.createElement('button');
+      const title = document.createElement('strong');
+      title.textContent = screen + ' · ' + [...new Set(items.map(item => item.element))].join(', ');
+      const state = document.createElement('small');
+      state.textContent = saved.changed ? 'Changed' : 'Pending';
+      state.classList.toggle('changed', saved.changed);
+      const message = document.createElement('span');
+      message.textContent = note.length > 200 ? note.slice(0, 200) + '…' : note;
+      row.append(title, state, message);
+      row.onclick = () => openReviewNote(screen, items, { revision, indexSha256 }, saved);
+      list.append(row);
+    }
+  } catch (error) {
+    if (generation === notesGeneration) list.textContent = 'Could not load notes. ' + error.message;
+  }
+}
+$('reviewNotes').onclick = () => { $('notesList').showModal(); refreshNotes(); };
+refreshNotes();
+
+function openReviewNote(screen, items, version, saved) {
+  if (!saved && items.length > 500) {
+    const message = 'Select at most 500 templates per note. This selection includes ' + items.length + ' templates after expanding variants.';
+    if ($('appearancesDialog').open) $('appearanceStatus').textContent = message;
+    else setStatus(message, true);
+    return;
+  }
+  const dialog = $('noteDialog');
+  const list = $('noteItems');
+  const text = $('noteText');
+  const status = $('noteStatus');
+  const save = $('noteExport');
+  const check = $('noteCheck');
+  const copy = $('copyNote');
+  const indicator = $('noteSaveState');
+  const close = $('closeNote');
+  const urls = new Set();
+  const original = [];
+  const openedAt = saved?.note.openedAt ?? new Date().toISOString();
+  const id = saved?.note.id ?? crypto.randomUUID?.();
+  const session = Symbol();
+  dialog.session = session;
+  const active = () => dialog.open && dialog.session === session;
+  const draft = () => ({ format: 'smart-vision-review/v1', screen, openedAt, ...version,
+    note: text.value.trim(), items: original.map(entry => entry.item) });
+  let timer;
+  let pending;
+  let current = false;
+  const dirty = () => text.value.trim() !== (saved?.note.note ?? '');
+  function sync() {
+    save.disabled = !current || !text.value.trim();
+    copy.disabled = !current || !text.value.trim() || !!pending;
+  }
+  function indicate(message, error = false) {
+    indicator.classList.toggle('error', error);
+    indicator.textContent = message;
+  }
+  // Serialize writes so a slower request cannot overwrite newer typing.
+  async function flush() {
+    clearTimeout(timer);
+    if (pending) return pending;
+    if (!dirty()) return true;
+    pending = persistChanges().catch(error => {
+      indicate('Not saved. ' + error.message, true);
+      return false;
+    }).finally(() => { pending = null; sync(); });
+    sync();
+    return pending;
+  }
+  async function persistChanges() {
+    while (dirty()) {
+      if (!text.value.trim()) {
+        indicate('Restore the text or close to keep the last saved note.', true);
+        return false;
+      }
+      indicate('Saving…');
+      saved = await api(notesEndpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, token: saved?.token, draft: draft() }),
+      });
+    }
+    indicate('Saved locally');
+    return true;
+  }
+  text.oninput = () => {
+    clearTimeout(timer);
+    sync();
+    indicate(dirty() ? 'Unsaved changes' : saved ? 'Saved locally' : '');
+    timer = setTimeout(flush, 500);
+  };
+  function beforeUnload(event) {
+    if (dirty() || pending) { event.preventDefault(); event.returnValue = true; }
+  }
+  window.addEventListener('beforeunload', beforeUnload);
+  $('noteScreen').textContent = screen + ' · ' + items.length + (items.length === 1 ? ' template' : ' templates');
+  list.replaceChildren();
+  text.value = saved?.note.note ?? '';
+  text.readOnly = true;
+  indicate(saved ? 'Saved locally' : '');
+  close.onclick = async () => {
+    if (close.disabled) return;
+    close.disabled = true;
+    text.readOnly = true;
+    const ok = await flush();
+    close.disabled = false;
+    if (!ok && !confirm('Discard unsaved changes and close? Any previously saved note will be kept.')) {
+      text.readOnly = check.disabled || !original.length;
+      return;
+    }
+    dialog.close();
+  };
+  dialog.oncancel = event => { event.preventDefault(); close.click(); };
+  dialog.onclose = () => {
+    clearTimeout(timer);
+    window.removeEventListener('beforeunload', beforeUnload);
+    for (const url of urls) URL.revokeObjectURL(url);
+    list.replaceChildren();
+    text.value = '';
+    text.oninput = save.onclick = check.onclick = copy.onclick = close.onclick = dialog.oncancel = dialog.onclose = null;
+    refreshNotes();
+  };
+  dialog.showModal();
+  function preview(blob, label) {
+    const image = document.createElement('img');
+    image.alt = label;
+    image.src = URL.createObjectURL(blob);
+    urls.add(image.src);
+    return image;
+  }
+
+  async function verify(action) {
+    current = false;
+    sync();
+    check.disabled = true;
+    status.classList.remove('stale');
+    status.textContent = 'Checking saved templates…';
+    try {
+      if (!id) throw new Error('Open Template Manager on localhost to save notes.');
+      // Freeze handoff text through the final source check and clipboard write.
+      if (action) text.readOnly = true;
+      if (action === 'copy' && (!await flush() || !active() || close.disabled)) {
+        if (active()) status.textContent = 'Copy cancelled. Check the save status.';
+        return;
+      }
+      const files = await Promise.all(items.map(item => reviewFile(screen, item.file)));
+      const archived = !original.length && saved ? await Promise.all(items.map(async item => {
+        const result = await fetch(TM_BASE + notesEndpoint + '?id=' + id + '&hash=' + item.sha256);
+        if (!result.ok) throw new Error('Original preview unavailable.');
+        return result.blob();
+      })) : null;
+      const sameSource = version.revision
+        ? (await api('/api/appearances?name=' + encodeURIComponent(screen), { cache: 'no-store' }).catch(() => ({}))).revision === version.revision
+        : (await reviewFile(screen, 'index.json'))?.sha256 === version.indexSha256;
+      if (!active()) return;
+      if (!original.length) {
+        if (!archived && (!sameSource || files.some(file => !file))) {
+          status.textContent = 'Selection changed. Reload the screen and select the templates again.';
+          return;
+        }
+        for (const [i, item] of items.entries()) {
+          const row = document.createElement('div');
+          const name = document.createElement('strong');
+          const path = document.createElement('code');
+          name.textContent = [item.element, item.variant].filter(Boolean).join(' / ');
+          path.textContent = item.file;
+          const caption = document.createElement('div');
+          caption.append(name, path);
+          const after = document.createElement('div');
+          row.append(preview(archived ? archived[i] : files[i].blob, 'Reviewed ' + item.file), caption, after);
+          list.append(row);
+          original.push({ item: archived ? item : { ...item, sha256: files[i].sha256 }, after });
+        }
+      }
+      let changed = false;
+      for (const [i, { item, after }] of original.entries()) {
+        const previous = after.querySelector('img');
+        if (previous) {
+          URL.revokeObjectURL(previous.src);
+          urls.delete(previous.src);
+        }
+        after.replaceChildren();
+        const unchanged = files[i]?.sha256 === item.sha256;
+        after.classList.toggle('unchanged', unchanged);
+        if (unchanged) {
+          after.textContent = 'Unchanged';
+          continue;
+        }
+        changed = true;
+        after.textContent = files[i] ? 'Now' : 'File missing';
+        if (files[i]) after.append(preview(files[i].blob, 'Current ' + item.file));
+      }
+      if (changed || !sameSource) {
+        status.classList.add('stale');
+        status.textContent = changed
+          ? 'Changed since review. Original previews are on the left. Reload before starting a new note.'
+          : 'Changed since review. The screen definition changed. Reload before starting a new note.';
+        return;
+      }
+      current = true;
+      status.textContent = 'Selection matches the saved files.';
+      if (!action || close.disabled || !text.value.trim()) return;
+      if (action === 'copy') {
+        const instruction = 'Review the Template Manager note at ' + JSON.stringify(saved.path) +
+          '. First verify the SHA-256 of note.json is ' + saved.token +
+          '. Stop and ask if it differs. Verify the crop hashes before editing, address my feedback and show me the before and after with test results.';
+        try {
+          await navigator.clipboard.writeText(instruction);
+          status.textContent = 'Copied. Paste into your agent conversation.';
+        } catch { prompt('Copy this instruction for your agent', instruction); }
+        return;
+      }
+      const note = draft();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(note, null, 2)], { type: 'application/json' }));
+      link.download = screen + '-review.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      status.textContent = 'Note exported. Share the JSON file with your agent, then check for changes here.';
+    } catch (error) {
+      if (active()) status.textContent = 'Could not verify the selection. ' + error.message;
+    } finally {
+      if (active()) {
+        check.disabled = false;
+        text.readOnly = close.disabled || !original.length;
+        sync();
+      }
+    }
+  }
+  check.onclick = () => verify(false);
+  save.onclick = () => verify('export');
+  copy.onclick = () => verify('copy');
+  verify(false);
+}

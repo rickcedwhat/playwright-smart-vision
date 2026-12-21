@@ -155,6 +155,10 @@ function snapshot(current) {
   return { groups, revision: hash.digest('hex'), editable: current.hasScreen && current.contents === current.previous };
 }
 
+export function appearanceSnapshot(directory) {
+  return snapshot(plan(directory));
+}
+
 export async function appearances(directory) {
   const current = plan(directory);
   const view = snapshot(current);
