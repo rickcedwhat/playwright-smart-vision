@@ -1,6 +1,6 @@
 import { confidenceFloor, competingScore } from '../visual-confidence.js';
 import fs from 'node:fs/promises';
-import { ensureCvReady, getCv, VisionUtil } from '../utils/vision.js';
+import { ensureCvReady, samePlacement, VisionUtil } from '../utils/vision.js';
 import type { Rect } from '../types.js';
 import { readScreenIndex, readTarget, resolveScreenDirectory, type Target } from './screen-evidence.js';
 
@@ -16,47 +16,6 @@ export interface ElementProbe {
   status: 'likely match' | 'ambiguous' | 'insufficient evidence';
   candidates: ElementProbeMatch[];
   errors: string[];
-}
-
-function samePlacement(a: Rect, b: Rect): boolean {
-  const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
-  const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
-  const intersection = width * height;
-  const areaA = a.width * a.height;
-  const areaB = b.width * b.height;
-  // A tightly cropped variant can be fully inside the base appearance.
-  return intersection === Math.min(areaA, areaB) || intersection / (areaA + areaB - intersection) >= 0.5;
-}
-
-/** Find the two strongest spatially separated peaks in one correlation map. */
-function placements(frame: ReturnType<VisionUtil['loadImage']>, needle: ReturnType<VisionUtil['loadImage']>): ElementProbeMatch[] {
-  const cv = getCv();
-  const scores = new cv.Mat();
-  const mask = new cv.Mat();
-  try {
-    cv.matchTemplate(frame, needle, scores, cv.TM_CCOEFF_NORMED, mask);
-    const matches: ElementProbeMatch[] = [];
-    for (let i = 0; i < 2; i++) {
-      const { maxLoc, maxVal } = cv.minMaxLoc(scores);
-      if (!Number.isFinite(maxVal) || maxVal <= 0) break;
-      const { x, y } = maxLoc;
-      const width = needle.cols;
-      const height = needle.rows;
-      matches.push({ bounds: { x, y, width, height }, confidence: maxVal });
-      // Suppress nearby peaks for the same physical template occurrence.
-      const radiusX = Math.floor(width / 2);
-      const radiusY = Math.floor(height / 2);
-      const left = Math.max(0, x - radiusX);
-      const right = Math.min(scores.cols, x + radiusX + 1);
-      for (let row = Math.max(0, y - radiusY); row < Math.min(scores.rows, y + radiusY + 1); row++) {
-        scores.data32F.fill(-1, row * scores.cols + left, row * scores.cols + right);
-      }
-    }
-    return matches;
-  } finally {
-    mask.delete();
-    scores.delete();
-  }
 }
 
 /** Inspect where the saved appearances of one named target match a PNG. */
@@ -110,9 +69,13 @@ export function probeTarget(
         errors.push('A constant-color template cannot provide reliable evidence.');
         continue;
       }
-      matches.push(...placements(frame, needle).map(match => ({
-        ...match, ...(template.variant !== undefined && { variant: template.variant }),
-      })));
+      const match = vision.matchTemplate(frame, needle, undefined, true);
+      for (const peak of [match, match.second]) {
+        if (peak && peak.confidence > 0 && Number.isFinite(peak.confidence)) {
+          matches.push({ bounds: peak.rect, confidence: peak.confidence,
+            ...(template.variant !== undefined && { variant: template.variant }) });
+        }
+      }
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
     } finally {

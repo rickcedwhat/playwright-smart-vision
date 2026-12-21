@@ -1,18 +1,27 @@
 import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
-import { confidenceFloor, decideVariant } from './visual-confidence.js';
+import { competingScore, confidenceFloor, decideVariant } from './visual-confidence.js';
 import { enabledFlag, templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
-import { getCv, VisionUtil } from './utils/vision.js';
+import { getCv, samePlacement, VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
 import { CHARSET_PRESETS, getOcrStrategy, normalizeOcrText, OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
 import * as fs from 'fs/promises';
-import { ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from './types.js';
+import { AmbiguousTextError, ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from './types.js';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
+
+type Peak = Pick<MatchResult, 'confidence' | 'rect'>;
+
+function requireUniqueLandmark(scope: string, name: string, best: Peak, peaks: Peak[], origin?: Rect) {
+  const other = peaks.find(p => competingScore(best.confidence, p.confidence) && !samePlacement(best.rect, p.rect));
+  if (!other) return;
+  const bounds = [best, other].map(p => origin ? addOrigin(p.rect, origin) : p.rect);
+  throw new AmbiguousTextError(`Ambiguous landmark "${name}" in ${scope}. Candidate bounds (screenshot pixels): ${JSON.stringify(bounds)}. Choose a more distinctive template.`);
+}
 
 function requestedRect(base: Rect, inner: Rect): Rect {
   return {
@@ -594,39 +603,41 @@ export class FieldExtractor {
   }
 
   // Constrain candidate selection to the same section used during extraction.
-  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = !this.usesValueAppearance(config)) {
+  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = !this.usesValueAppearance(config), scope?: string) {
     if (!config.sectionTemplatePath) {
-      return this.scoreTemplates(image, config, choices);
+      return this.scoreTemplates(image, config, choices, scope);
     }
     const section = await this.loadGrayscaleTemplate(config.sectionTemplatePath, config);
     try {
       this.checkScaledNeedle(section, config);
       if (!fitsInside(section, image)) {
         if (strictSection) return;
-        return this.scoreTemplates(image, config, choices);
+        return this.scoreTemplates(image, config, choices, scope);
       }
-      const match = this.visionUtil.matchTemplate(image, section);
+      const match = this.visionUtil.matchTemplate(image, section, undefined, !!scope);
+      if (scope && match.second) requireUniqueLandmark(scope, config.name + ' section', match, [match.second]);
       if (strictSection && (!(match.confidence >= 0.7) || section.data.every((v: number) => v === section.data[0]))) return;
       const origin = match.rect;
       const crop = this.visionUtil.extractROI(image, origin);
       try {
-        const best = await this.scoreTemplates(crop, config, choices);
+        const best = await this.scoreTemplates(crop, config, choices, scope, origin);
         // Mirror locateOnBoth when no saved field fits the section.
-        if (!best) return strictSection ? undefined : this.scoreTemplates(image, config, choices);
+        if (!best) return strictSection ? undefined : this.scoreTemplates(image, config, choices, scope);
         return { ...best, location: addOrigin(best.location, origin) };
       } finally { crop.delete(); }
     } finally { section.delete(); }
   }
 
   // Score every appearance on the same frame. Keep declaration order on ties.
-  private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[]) {
+  private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[], scope?: string, origin?: Rect) {
+    const peaks: Peak[] = [];
     // Keep only the strongest score per state. Two copies of the same
     // appearance must never compete with each other.
     const candidates: AppearanceCandidate[] = [];
     const scores = new Map<string, number>();
     const pixelMatches = new Set<TemplateChoice>();
     const visualStates = !!config.variants && !this.usesValueAppearance(config);
-    let best: { choice: TemplateChoice; confidence: number; location: Rect } | undefined;
+    let best: { choice: TemplateChoice; confidence: number; location: Rect; peak: Peak } | undefined;
     for (const choice of choices) {
       const candidate: AppearanceCandidate = { file: choice.file, ...(choice.variant && { variant: choice.variant }), skipped: 'does not fit' };
       candidates.push(candidate);
@@ -648,7 +659,7 @@ export class FieldExtractor {
         needle = visualStates || config.valueMask ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         if (scaledAssets(config)) this.checkScaledNeedle(needle, config);
-        else if (Array.isArray(config.templatePath) || visualStates) {
+        else if (scope || Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
@@ -656,8 +667,8 @@ export class FieldExtractor {
         }
         const match = config.valueMask && !choice.placeholder
           ? this.visionUtil.matchOutsideValue(image, template,
-            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!)
-          : this.visionUtil.matchTemplate(image, needle);
+            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, !!scope)
+          : this.visionUtil.matchTemplate(image, needle, undefined, !!scope);
         if (choice.placeholder && match && !this.samePlaceholder(image, template, config.ocrRect!, match.rect)) {
           candidate.skipped = 'placeholder pixels differ';
           continue;
@@ -665,6 +676,12 @@ export class FieldExtractor {
         if (!match || !Number.isFinite(match.confidence)) {
           candidate.skipped = 'no finite score';
           continue;
+        }
+        if (scope) {
+          peaks.push(match);
+          if (match.second && (!choice.placeholder || this.samePlaceholder(image, template, config.ocrRect!, match.second.rect))) {
+            peaks.push(match.second);
+          }
         }
         delete candidate.skipped;
         candidate.confidence = match.confidence;
@@ -686,7 +703,7 @@ export class FieldExtractor {
         const hint = choice.placeholder === true && match.confidence >= 0.7;
         const bestHint = best?.choice.placeholder === true && best.confidence >= 0.7;
         if (!best || (hint === bestHint ? match.confidence > best.confidence : hint)) {
-          best = { choice, confidence: match.confidence, location: templateRectAt(match, template, image) };
+          best = { choice, peak: match, confidence: match.confidence, location: templateRectAt(match, template, image) };
         }
       } finally {
         if (needle !== template) needle.delete();
@@ -694,6 +711,7 @@ export class FieldExtractor {
       }
     }
     if (!best) return;
+    if (scope) requireUniqueLandmark(scope, config.name, best.peak, peaks, origin);
     // Evidence from another image of the same state must not validate a
     // different winning location.
     const confirmed = pixelMatches.has(best.choice)
@@ -893,16 +911,17 @@ export class FieldExtractor {
    * Match an element's template against a live screenshot (no blank alignment).
    * Uses the label portion when ocrRect is set so filled values do not tank confidence.
    */
-  async locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult> {
-    // Explicit appearance assertions require an informative needle and must never
-    // fall back to a decoy outside the configured section.
-    if (options?.strictAppearance && typeof config.templatePath === 'string' && !config.variants) {
+  async locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean; textScope?: string }): Promise<ElementResult> {
+    // Explicit appearance assertions require the entire template to fit.
+    // Text scopes still enforce the section and label contrast, but a scalar
+    // field can anchor by its label when the value extends off screen.
+    if (options?.strictAppearance && !options.textScope && typeof config.templatePath === 'string' && !config.variants) {
       config = { ...config, templatePath: [config.templatePath] };
     }
     const choices = templateChoices(config);
     const shot = await this.loadGrayscaleTemplate(screenshotPath);
     try {
-      const best = await this.bestTemplateMatch(shot, config, choices, options?.strictAppearance);
+      const best = await this.bestTemplateMatch(shot, config, choices, options?.strictAppearance, options?.textScope);
       return {
         name: config.name, type: config.type, value: '', isEmpty: true,
         ...(best ? best.decision ?? await this.fieldAppearance(shot, config, choices, best.choice, best.location, best.confidence)

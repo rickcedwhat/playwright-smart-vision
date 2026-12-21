@@ -602,6 +602,26 @@ right edge. Reusing a landmark costs one match per capture. The format query
 lets the assertion report *0 units* when the number is wrong. If the layout
 changes or OCR misses the pattern, the lookup itself can fail.
 
+Chains are lazy. Each attempt resolves the distinct landmarks sequentially
+on one screenshot and keeps only words fully inside all the boundaries.
+For example, `below('skuHeader').below('filterBanner')` uses the lower
+bottom edge. Both landmarks are required, in either order. Use
+`below('heading').above('footer')` for the space between two labels.
+There is no fixed chain length limit.
+
+If a second location scores at least 0.80 and is within 0.05 of the best
+match, the scope can be ambiguous. Smart Vision checks for competing
+placements even with `getAllByText`. When it finds one, it reports the
+landmark and candidate bounds before reading text or clicking. Choose a
+more distinctive landmark. This check cannot detect every lookalike.
+
+Each scoped lookup or assertion shares one timeout across landmarks, OCR and
+retries. A later assertion gets its own timeout. A capture, handler,
+match or OCR pass already running can finish late. Extra landmarks can
+therefore reduce the number of attempts. If the deadline prevents an OCR
+retry, that incomplete read cannot satisfy `toBeHidden()`. `getAllByText`
+takes one attempt.
+
 For scoped strings, built-in OCR tries a 2× grayscale frame on a miss or
 a single low-confidence result, within the lookup budget. This adds OCR work
 only for screenshots up to 2,073,600 source pixels. Regex and custom locators

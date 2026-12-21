@@ -55,7 +55,36 @@ export interface Rect {
   height: number;
 }
 
+export function samePlacement(a: Rect, b: Rect): boolean {
+  const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+  const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  const intersection = width * height;
+  const areaA = a.width * a.height;
+  const areaB = b.width * b.height;
+  // A tightly cropped variant can be fully inside the base appearance.
+  return intersection === Math.min(areaA, areaB) || intersection / (areaA + areaB - intersection) >= 0.5;
+}
+
+// Reuse the correlation map. Ignore nearby responses to the same occurrence.
+function withSecondPeak(scores: any, match: MatchResult): MatchResult {
+  const { x, y, width, height } = match.rect;
+  const rx = Math.floor(width / 2);
+  const ry = Math.floor(height / 2);
+  const left = Math.max(0, x - rx);
+  const right = Math.min(scores.cols, x + rx + 1);
+  const values = scores.data32F;
+  for (let row = Math.max(0, y - ry); row < Math.min(scores.rows, y + ry + 1); row++) {
+    values.fill(-1, row * scores.cols + left, row * scores.cols + right);
+  }
+  const { maxLoc, maxVal } = cv.minMaxLoc(scores);
+  if (Number.isFinite(maxVal) && maxVal > 0) {
+    match.second = { confidence: Math.min(1, maxVal), rect: { x: maxLoc.x, y: maxLoc.y, width, height } };
+  }
+  return match;
+}
+
 export interface MatchResult {
+  second?: { rect: Rect; confidence: number };
   location: Point;
   confidence: number;
   rect: Rect;
@@ -91,7 +120,8 @@ export class VisionUtil {
   matchTemplate(
     source: any,
     template: any,
-    method: number = cv.TM_CCOEFF_NORMED
+    method: number = cv.TM_CCOEFF_NORMED,
+    findSecond = false,
   ): MatchResult {
     const result = new cv.Mat();
     const mask = new cv.Mat();
@@ -99,11 +129,12 @@ export class VisionUtil {
     try {
       cv.matchTemplate(source, template, result, method, mask);
       const { maxLoc, maxVal } = cv.minMaxLoc(result);
-      return {
+      const match = {
         location: { x: maxLoc.x, y: maxLoc.y },
         confidence: maxVal,
         rect: { x: maxLoc.x, y: maxLoc.y, width: template.cols, height: template.rows },
       };
+      return findSecond ? withSecondPeak(result, match) : match;
     } finally {
       result.delete();
       mask.delete();
@@ -112,7 +143,7 @@ export class VisionUtil {
 
   /** Match detail outside a changing field value. A common rectangular outline
    * can overwhelm the label in grayscale, even with the value masked out. */
-  matchOutsideValue(source: any, template: any, rect: Rect): MatchResult | undefined {
+  matchOutsideValue(source: any, template: any, rect: Rect, findSecond = false): MatchResult | undefined {
     const width = template.cols;
     const height = template.rows;
     const mask = new cv.Mat(height, width, cv.CV_8UC1);
@@ -146,15 +177,20 @@ export class VisionUtil {
       for (let i = 0; i < values.length; i++) {
         const score = values[i];
         // Allow small floating point overshoot for perfect matches.
-        if (score > confidence && score >= -1.001 && score <= 1.001) {
+        if (!(score >= -1.001 && score <= 1.001)) {
+          if (findSecond) values[i] = -1;
+          continue;
+        }
+        if (score > confidence) {
           best = i;
           confidence = score;
         }
       }
       if (best < 0) return undefined;
       const location = { x: best % scores.cols, y: Math.floor(best / scores.cols) };
-      return { location, confidence: Math.min(1, confidence),
+      const match = { location, confidence: Math.min(1, confidence),
         rect: { ...location, width: template.cols, height: template.rows } };
+      return findSecond ? withSecondPeak(scores, match) : match;
     } finally {
       kernel.delete();
       needle.delete();

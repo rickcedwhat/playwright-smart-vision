@@ -1,8 +1,9 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import * as ocr from './utils/ocr.js';
 import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
 import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
@@ -41,6 +42,10 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
         throw new Error('Navigation interrupted screenshot');
       }
       await fs.promises.writeFile(file, 'frame-' + n);
+      const image = Buffer.alloc(24);
+      image.writeUInt32BE(800, 16);
+      image.writeUInt32BE(600, 20);
+      return image;
     },
   };
   const config = {name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})};
@@ -321,4 +326,66 @@ test('visibility exposes the final capture failure but clears it after a normal 
     await expect(screen.waitForElement('toast', { timeout: 320 })).rejects.toMatchObject({ cause: undefined });
     expect(f.counts().captures).toBeGreaterThanOrEqual(3);
   } finally { f.close(); }
+});
+
+test('two missing scope landmarks consume a single deadline across frames', async () => {
+  const f = fixture(['header', 'footer'].map(name => ({ name, templatePath: name + '.png' })));
+  const locate = f.extractor.locateOnScreenshot;
+  const calls: string[] = [];
+  let clock = 1000;
+  const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    f.extractor.locateOnScreenshot = async (shot, anchor) => {
+      calls.push(anchor.name);
+      // The missing header returns on the next frame, but the footer is gone.
+      clock += 100;
+      const result = await locate(shot, anchor);
+      return { ...result, confidence: calls.length === 2 ? 1 : 0 };
+    };
+    const scope = f.bind().below('header').above('footer');
+    await expect(scope.getByText('SKU', { timeout: 300 })).rejects.toThrow(/within 300ms.*footer.*not visible/);
+    expect(calls).toEqual(['header', 'header', 'footer']);
+    expect(f.counts().captures).toBe(2);
+  } finally {
+    now.mockRestore();
+    f.close();
+  }
+});
+
+test('an exhausted OCR fallback cannot prove scoped text is hidden', async () => {
+  const f = fixture([{ name: 'header', templatePath: 'header.png' }]);
+  let now = 0;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const engine = new ocr.OCRUtil();
+  const provider = vi.spyOn(ocr, 'getOCRUtil').mockResolvedValue(engine);
+  const read = vi.spyOn(engine, 'extractPageWords').mockResolvedValue([]);
+  const expire = async () => { now += 100; return []; };
+  try {
+    const screen = f.bind();
+    read.mockResolvedValueOnce([{ text: 'Ready', x: 20, y: 50, width: 70, height: 20, confidence: 99 }]);
+    const target = await screen.below('header').getByText('Ready', { timeout: 0 });
+    read.mockClear().mockImplementationOnce(expire);
+    await expect(target.toBeHidden({ timeout: 100 })).rejects.toThrow('not hidden');
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // Automatic segmentation finished, but the scaled pass could not start.
+    read.mockClear().mockResolvedValueOnce([]).mockImplementationOnce(expire);
+    await expect(target.toBeHidden({ timeout: 100 })).rejects.toThrow('not hidden');
+    expect(read).toHaveBeenCalledTimes(2);
+
+    read.mockClear().mockImplementationOnce(expire);
+    await expect(screen.getByText('Ready', { timeout: 100 })).rejects.toThrow('within 100ms');
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // Regex misses complete after sparse and automatic segmentation.
+    read.mockClear().mockResolvedValueOnce([{ text: 'Ready', x: 20, y: 50, width: 70, height: 20, confidence: 99 }]);
+    const regex = await screen.below('header').getByText(/Ready/, { timeout: 0 });
+    await regex.toBeHidden({ timeout: 100 });
+    expect(read).toHaveBeenCalledTimes(3);
+  } finally {
+    clock.mockRestore();
+    provider.mockRestore();
+    read.mockRestore();
+    f.close();
+  }
 });

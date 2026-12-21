@@ -28,7 +28,7 @@ import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
   loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void>;
-  locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean }): Promise<ElementResult>;
+  locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean; textScope?: string }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
     options?: { locateOnly?: boolean; strictSection?: boolean },
@@ -742,7 +742,15 @@ export class ScreenResult {
     if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
-    const canRead = () => deadline === undefined || Date.now() < deadline;
+    const label = textScopeLabel(scope);
+    // A skipped OCR fallback is an incomplete observation. Returning an empty
+    // result would let toBeHidden() certify that the text disappeared.
+    const checkBudget = () => {
+      if (deadline !== undefined && Date.now() >= deadline) {
+        throw new Error(`Text lookup deadline reached while resolving ${label}.`);
+      }
+      return true;
+    };
     const matching = options?.strict ? { ...options, distinct: true } : options;
     const validate = (matches: TextMatch[], locations?: Map<ElementConfig, Rect>) => {
       if (options?.strict && matches.length > 1) {
@@ -759,13 +767,10 @@ export class ScreenResult {
     if (!scope) {
       return this.withLiveShot(async (_shot, { image, deviceScale }) => {
         const matches = await matchPageText(image, query, matching, undefined,
-          options?.strict ? canRead : undefined, host.locator, deadline);
+          checkBudget, host.locator, deadline);
         return validate(matches.map(match => ({ ...match, deviceScale })));
       }, true, 'text');
     }
-    const checkBudget = () => {
-      if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
-    };
     return this.withLiveShot(async (shot, { image, deviceScale }) => {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
@@ -777,7 +782,7 @@ export class ScreenResult {
         let location = locations.get(anchor);
         if (!location) {
           checkBudget();
-          const found = await host.extractor.locateOnScreenshot(shot, anchor);
+          const found = await host.extractor.locateOnScreenshot(shot, anchor, { strictAppearance: true, textScope: label });
           location = found.location;
           const { x, y, width, height } = location;
           if ((found.confidence ?? 0) < VISIBLE_CONFIDENCE ||
@@ -803,16 +808,17 @@ export class ScreenResult {
       checkBudget();
       const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom &&
         word.x >= left && word.x + word.width <= right;
-      let matches = await matchPageText(image, query, matching, inside, canRead, host.locator, deadline);
+      let matches = await matchPageText(image, query, matching, inside, checkBudget, host.locator, deadline);
       // Small glyphs can merge at native resolution. Retry only scoped string
       // misses or a single unreadable hit. Never collapse duplicate matches.
       const weak = matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE;
-      if ((!matches.length || weak) && !host.locator && typeof query === 'string' && canRead()) {
+      if ((!matches.length || weak) && !host.locator && typeof query === 'string') {
         // Preserve line context and never turn a clipped word into a match.
         // Cap the extra pass at four times the pixels of a 1080p screenshot.
         if (width * imageHeight <= 1920 * 1080) {
+          checkBudget();
           const { scaledWords } = await import('./utils/scaled-ocr.js');
-          const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), canRead);
+          const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), checkBudget);
           const retry = findAllMatches(words.filter(inside), query, matching);
           if (!weak || retry.length > 1) matches = retry;
           else if (retry.length === 1 && retry[0]!.confidence > matches[0]!.confidence) {
@@ -841,7 +847,7 @@ export class ScreenResult {
             const locator = this.host?.locator;
             const current = refreshMenu
               ? await refreshMenu(deadline)
-              : await this.captureMatches(query, scope, options, locator ? deadline : undefined);
+              : await this.captureMatches(query, scope, options, deadline);
             if (refreshMenu && current.length > 1) {
               throw new AmbiguousTextError(`Ambiguous menu option ${String(query)}. Repeat the lookup.`);
             }
@@ -904,7 +910,7 @@ export class ScreenResult {
         if (Date.now() >= deadline) break;
         await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
       } while (Date.now() < deadline);
-      throw new Error(`Text ${String(query)} not found within ${timeout}ms`, { cause: lastError });
+      throw new Error(`Text ${String(query)} not found within ${timeout}ms${scope && lastError instanceof Error ? `: ${lastError.message}` : ''}`, { cause: lastError });
     });
   }
 
@@ -946,13 +952,13 @@ export class ScreenResult {
           if (matches.some((m) => m.confidence >= VISIBLE_CONFIDENCE)) return;
           lastError = undefined;
         } catch (error) {
-          if (error instanceof ScreenHandlerError || error instanceof LocatorError) throw error;
+          if (error instanceof ScreenHandlerError || error instanceof AmbiguousTextError || error instanceof LocatorError) throw error;
           lastError = error;
         }
         if (Date.now() >= deadline) break;
         await new Promise<void>((r) => setTimeout(r, Math.min(150, deadline - Date.now())));
       } while (Date.now() < deadline);
-      throw new Error(`Screen does not contain text ${String(query)} within ${timeout}ms`, { cause: lastError });
+      throw new Error(`Screen does not contain text ${String(query)} within ${timeout}ms${scope && lastError instanceof Error ? `: ${lastError.message}` : ''}`, { cause: lastError });
     });
   }
 

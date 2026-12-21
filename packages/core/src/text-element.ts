@@ -1,6 +1,6 @@
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
 import type { Page } from '@playwright/test';
-import { ScreenHandlerError, type Rect } from './types.js';
+import { AmbiguousTextError, ScreenHandlerError, type Rect } from './types.js';
 import { ocrStep, expectTimeout } from './ocr-step.js';
 import { getOCRUtil } from './utils/ocr.js';
 import { unhoverBeforeCapture } from './unhover.js';
@@ -189,7 +189,7 @@ export async function captureTextMatches(
   return matches.map(match => ({ ...match, deviceScale }));
 }
 
-export class AmbiguousTextError extends Error {}
+export { AmbiguousTextError };
 
 export type TextLookupOptions = TextElementOptions & {
   /** Require one distinct OCR occurrence at lookup and again before clicking. */
