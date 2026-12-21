@@ -318,11 +318,14 @@ Run after `pnpm build`. Each command creates a new output directory.
 Keep the engines sequential to reduce contention.
 
 ```sh
-pnpm --dir packages/core exec playwright install chromium firefox webkit
-out=$(mktemp -d)
-for engine in chromium firefox webkit; do
-  node benchmarks/notifications/retries.mjs "$out/$engine" --engine="$engine" || break
-done
+(
+  pnpm --dir packages/core exec playwright install chromium firefox webkit || exit "$?"
+  out=$(mktemp -d) || exit "$?"
+  echo "Results directory: $out"
+  for engine in chromium firefox webkit; do
+    node benchmarks/notifications/retries.mjs "$out/$engine" --engine="$engine" || exit "$?"
+  done
+)
 ```
 
 Each engine captures its own reference from the same seeded Notifications
