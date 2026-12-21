@@ -85,3 +85,12 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 #noteText { padding:10px; resize:vertical; font:14px/1.45 system-ui,sans-serif; background:#10171d; color:#edf2f5; border:1px solid #526674; border-radius:4px; }
 #noteStatus { color:var(--accent); }
 #noteDialog .dialog-actions { flex-wrap:wrap; }
+.explorer-head { display:flex; justify-content:space-between; align-items:center; gap:5px; flex-wrap:wrap; }
+#reviewNotes { font-size:12px; padding:4px 7px; color:#bedfd3; }
+#noteSaveState { font-size:12px; color:var(--accent); overflow-wrap:anywhere; }
+#noteSaveState.error { color:#ffbd88; }
+#notesList { width:min(610px,94vw); max-height:80vh; overflow:auto; }
+#savedNotes button { width:100%; display:grid; grid-template-columns:1fr auto; gap:5px 16px; text-align:left; padding:12px; margin-bottom:6px; overflow-wrap:anywhere; }
+#savedNotes small { color:#acd7c7; }
+#savedNotes small.changed { color:#ffda98; }
+#savedNotes span { grid-column:1/-1; color:#c0cdd7; white-space:pre-line; }

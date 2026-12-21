@@ -11,6 +11,7 @@
     "generate.mjs",
     "template-manager-server.mjs",
     "tm/handler.mjs",
+    "tm/review-notes.mjs",
     "tm/screen-library.mjs",
     "tm/index.html",
     "tm/workspace.css",

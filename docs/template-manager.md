@@ -142,23 +142,44 @@ making another edit. If the old name is still referenced, retry the edit.
 2. Choose **Add note**, review the crops and describe the intended change.
    For example, “Keep the classic Saving… crop and the distinct Saving now
    wording. Remove only the duplicate copy.”
-3. Choose **Export note** and give the downloaded JSON to an agent with access
-   to the same library. Ask it to verify the hashes, make the requested edit
-   and show what changed. No agent runs automatically.
-4. Leave the note open and choose **Check for changes** after the edit.
-   The left previews stay frozen. Changed files show a second preview.
-   A missing path could mean a rename, archive or deletion. Reload the screen
-   to review the updated library. Closing the dialog discards the draft.
+3. Pause for half a second or close the dialog. **Saved locally** confirms
+   that the note and its original previews are on disk. Blank drafts create
+   no files. Close and Escape finish any pending save. If a write fails,
+   keep the dialog open to recover the text.
+4. Tell an agent with access to the same project to check your latest
+   Template Manager notes. **Copy for agent** puts a ready-to-paste request
+   with the local note path on your clipboard. **Export note** downloads
+   JSON without image bytes. Neither action calls an agent.
 
-![After the duplicate was archived, the reviewed classic file remains unchanged and the copy is missing.](template-review-note.png)
+### Revisit feedback after an edit
 
-The JSON contains the note, screen, selection, local paths relative to the
-screen directory, PNG SHA-256 hashes, and the screen version. Indexed screens
-include available box IDs and capture names. Generated screens use a local
-revision token. Template Manager rechecks these files before exporting and
-blocks export if the selection changed. Use localhost or HTTPS for checksums.
-The JSON carries no screenshot bytes. Review your note and filenames before
-sharing them.
+Open **Review notes** in the sidebar to see all screens in the current
+library. **Pending** means the source still matches. **Changed** means a
+file or the screen version changed. It does not confirm the fix is correct.
+
+![A changed note on Save and pending feedback on two name fields](template-review-list.png)
+
+Reopen a note to compare the original selection with the current files,
+or use **Check for changes** while the dialog stays open. The left previews
+stay frozen. A replacement gets a second preview. A missing path could mean
+a rename, archive or deletion. Start a new note for the new selection.
+Copy and export are disabled when the selection is stale.
+
+![The original classic and duplicate crops after the copy was archived](template-review-note.png)
+
+### Where feedback lives
+
+Under the configured screens folder, each `.smart-vision/reviews/<id>/`
+contains `note.json` and one original PNG per distinct SHA-256 hash,
+named `<sha256>.png`. This local folder has its own Git ignore rule.
+Keep it private. It can retain sensitive pixels even after the live crop
+is removed. To retire a note, close it and remove its ID folder locally.
+
+The JSON records the feedback, screen, elements, variants, screen-relative
+paths and PNG hashes. Indexed screens include available box IDs and capture
+names. Generated screens use a local revision token. Template Manager checks
+the source again before handoff. Use localhost for notes and review any
+paths or feedback before sharing.
 
 ### Review repeated images
 
