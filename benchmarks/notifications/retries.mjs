@@ -12,10 +12,17 @@ import { ensureOcrRuntime } from '../../packages/core/dist/screen.js';
 import { cleanupOCR, getOCRUtil } from '../../packages/core/dist/utils/ocr.js';
 import { notificationControl } from './fixture.mjs';
 import { installReplay, watchSurfaces } from './surfaces.mjs';
+import { checkRetry } from './retry-checks.mjs';
 import { runCost } from './cost.mjs';
 
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
-const { chromium } = require('@playwright/test');
+const { chromium, firefox, webkit } = require('@playwright/test');
+const engines = { chromium, firefox, webkit };
+const crossEngine = process.argv[3]?.startsWith('--engine=');
+const engine = crossEngine ? process.argv[3].slice('--engine='.length) : 'chromium';
+assert(Object.hasOwn(engines, engine), 'Expected chromium, firefox or webkit');
+assert(process.argv.length <= 4 && (!process.argv[3] || crossEngine ||
+  ['--surfaces', '--cost', '--limits', '--per-canvas'].includes(process.argv[3])), 'Unknown retry benchmark option');
 const { PNG } = require('pngjs');
 const output = path.resolve(process.argv[2] ?? 'retry-results');
 await fs.mkdir(output);
@@ -29,7 +36,7 @@ const perCanvas = process.argv[3] === '--per-canvas';
 const limits = perCanvas || process.argv[3] === '--limits';
 const cost = limits || process.argv[3] === '--cost';
 const surfaces = cost || process.argv[3] === '--surfaces';
-const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', 'signal'];
+const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', crossEngine ? 'all150' : 'signal'];
 const modes = surfaces ? ['normal', 'second', 'overlay', 'replaced', 'unsupported', 'blocked', 'missing']
   : ['normal', 'missing', 'wrong', 'duplicate', 'busy'];
 const budget = 700;
@@ -48,6 +55,13 @@ function summarize(group) {
     frameWakes: frames.filter(f => f.reason === 'frame' || f.reason === 'replacement-frame').length,
     screenshots: frames.length, duplicates: frames.filter(f => f.duplicate).length,
     searches: frames.filter(f => f.confidence !== undefined).length,
+    ...(crossEngine && {
+      sampledWindows: group.filter(r => r.renderWindowMs !== null).length,
+      meanRenderWindowMs: mean(group.map(r => r.renderWindowMs).filter(ms => ms !== null)),
+      meanTotalMs: mean(group.map(r => r.totalMs)),
+      subscriptions: group.reduce((n, r) => n + (r.subscriptions ?? 0), 0),
+      playbackErrors: group.flatMap(r => r.observer?.playbackErrors ?? []),
+    }),
     meanPaintMs: mean(group.map(r => r.paintedMs).filter(ms => ms !== null)),
     meanWallMs: mean(group.map(r => r.elapsedMs)),
     meanNodeCpuMs: mean(group.map(r => r.cpuMs)),
@@ -66,9 +80,22 @@ function crop(bytes) {
 }
 
 // Instrument only the fixture. Neither the scheduler nor matcher sees this clock.
-function instrument() {
+function instrument(sampleFrames) {
   Math.random = () => 0.5;
   window.paints = [];
+  if (sampleFrames) {
+    // Sample the last draw at rendering opportunities, independently of
+    // stream delivery. This is not evidence that a monitor presented it.
+    window.renderSamples = [];
+    function sample() {
+      const visible = window.paints.at(-1)?.visible ?? false;
+      if (visible !== (window.renderSamples.at(-1)?.visible ?? false)) {
+        window.renderSamples.push({ visible, time: performance.now() });
+      }
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }
   const fill = CanvasRenderingContext2D.prototype.fillRect;
   CanvasRenderingContext2D.prototype.fillRect = function (x, y, ...args) {
     if ((x === 32 && y === 320) || (x === 40 && y === 328)) {
@@ -126,7 +153,7 @@ async function arm() {
 
 async function measure(page, extractor, method, offset, minGap = 0) {
   const frames = [];
-  const signal = method === 'signal' || (surfaces && !['poll150', 'dedup150'].includes(method));
+  const signal = method === 'signal' || method === 'all150' || (surfaces && !['poll150', 'dedup150'].includes(method));
   const dedup = method === 'dedup150' || signal;
   const store = process.memoryUsage().rss;
   const cpu = process.cpuUsage();
@@ -180,9 +207,9 @@ async function measure(page, extractor, method, offset, minGap = 0) {
 async function run(page, extractor, expected, mode, duration, offset, method, metrics) {
   if (surfaces) await page.evaluate(ms => { window.duration = ms; }, duration);
   else await page.mouse.click(170 + presets.indexOf(duration) * 110, 234);
-  await page.evaluate(() => { window.paints = []; });
+  await page.evaluate(() => { window.paints = []; window.renderSamples = []; });
   let result, subscriptions, observer;
-  const watch = surfaces && !['poll150', 'dedup150'].includes(method);
+  const watch = crossEngine ? method === 'all150' : surfaces && !['poll150', 'dedup150'].includes(method);
   const rendererStart = await metrics?.read();
   const start = now();
   let setupMs, teardownMs;
@@ -194,7 +221,7 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
       });
       const supported = !['blocked', 'unsupported'].includes(mode);
       const multiple = mode === 'second' && method !== 'first350';
-      assert.equal(subscriptions, metrics?.count ?? (supported ? (multiple ? 2 : 1) : 0));
+      if (!crossEngine) assert.equal(subscriptions, metrics?.count ?? (supported ? (multiple ? 2 : 1) : 0));
     }
     if (method === 'signal') await page.evaluate(arm);
     setupMs = now() - start;
@@ -206,12 +233,12 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
       if (watch) {
         observer = cleanup;
         assert(cleanup.ended, 'Stream tracks must stop after every search');
-        assert.deepEqual(cleanup.playbackErrors, []);
+        if (!crossEngine) assert.deepEqual(cleanup.playbackErrors, []);
       }
     }
     teardownMs = now() - closing;
   }
-  const measurement = metrics && {
+  const measurement = crossEngine ? { observer, setupMs, teardownMs, totalMs: now() - start } : metrics && {
     count: metrics.count, minGap: metrics.minGap, observer, setupMs, teardownMs, totalMs: now() - start,
     rendererTaskMs: await metrics.read() - rendererStart,
   };
@@ -220,6 +247,11 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
     return window.paints.some(p => p.visible) && !window.paints.at(-1).visible;
   }, undefined, { timeout: 2500 });
   const paints = await page.evaluate(() => window.paints);
+  if (crossEngine) {
+    const samples = await page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => resolve(window.renderSamples))));
+    measurement.renderWindowMs = samples.length >= 2 ? samples[1].time - samples[0].time : null;
+  }
   const shown = paints.find(p => p.visible);
   const hidden = shown && paints[paints.findLastIndex(p => p.visible) + 1];
   assert.equal(Boolean(shown), visible);
@@ -244,7 +276,7 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
 
 let browser, extractor;
 try {
-  browser = await chromium.launch();
+  browser = await engines[engine].launch();
   await ensureOcrRuntime();
   extractor = new FieldExtractor(await getOCRUtil());
   for (const mode of modes) {
@@ -253,15 +285,16 @@ try {
     if (!surfaces || mode === 'normal') {
       const file = path.join(temp, mode + '.html');
       await fs.writeFile(file, ordinary ? html : notificationControl(html, mode));
-      await page.addInitScript(instrument);
+      await page.addInitScript(instrument, !!crossEngine);
       await page.goto(pathToFileURL(file).href);
       await page.mouse.click(290, 240);
       await page.mouse.click(240, 372);
     }
     if (mode === 'normal') {
-      await page.screenshot({ path: path.join(output, 'before.png') });
+      const before = await page.screenshot({ path: path.join(output, 'before.png') });
       await page.mouse.click(200, 299);
       const reference = await page.screenshot({ path: path.join(output, 'saved.png') });
+      assert(!crop(reference).equals(crop(before)), 'Calibration missed the toast');
       await fs.writeFile(config.templatePath, PNG.sync.write({ ...clip, data: crop(reference) }));
       const check = await extractor.locateOnScreenshot(path.join(output, 'saved.png'), config);
       assert(check.confidence >= VISIBLE_CONFIDENCE && check.location.x === clip.x && check.location.y === clip.y);
@@ -300,6 +333,7 @@ try {
         const first = (rows.length / methods.length) % methods.length;
         for (const method of methods.slice(first).concat(methods.slice(0, first))) {
           const row = await run(page, extractor, expected, mode, duration, offset, method);
+          if (crossEngine) checkRetry(row, VISIBLE_CONFIDENCE);
           rows.push(row);
           await fs.appendFile(path.join(output, 'runs.jsonl'), JSON.stringify(row) + '\n');
         }
@@ -314,12 +348,16 @@ try {
     await page.close();
   }
   await fs.writeFile(path.join(output, 'summary.json'), JSON.stringify({
-    chromium: browser.version(), threshold: VISIBLE_CONFIDENCE, budget, summary,
+    [engine]: browser.version(), threshold: VISIBLE_CONFIDENCE, budget, summary,
   }, null, 2) + '\n');
   if (!cost) assert(summary.some(r => r.mode === 'normal' && r.caught), 'No positive control matched');
   assert(summary.every(r => !['missing', 'wrong', 'duplicate'].includes(r.mode) || !r.trialsWithExactFrame),
     'A negative control contained the exact target');
-  assert(summary.some(r => r.frameWakes > 0), 'No video frame callbacks observed');
+  if (crossEngine) {
+    for (const r of summary.filter(r => r.mode === 'normal' && r.duration === 250)) {
+      assert(r.caught > 0, r.method + ' missed every 250 ms control');
+    }
+  } else assert(summary.some(r => r.frameWakes > 0), 'No video frame callbacks observed');
   if (surfaces && !cost) {
     for (const r of summary) {
       if (['blocked', 'unsupported'].includes(r.mode)) assert.equal(r.frameWakes, 0);

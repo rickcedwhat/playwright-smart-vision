@@ -312,6 +312,39 @@ setup. Retaining PNGs for later checks and garbage collection affect RSS.
 Repeat runs before drawing conclusions. This single-canvas experiment doesn't
 establish support for other browsers, video streams or off-canvas changes.
 
+### Cross-browser notification retries (#287)
+
+Run after `pnpm build`. Each command creates a new output directory.
+Keep the engines sequential to reduce contention.
+
+```sh
+pnpm --dir packages/core exec playwright install chromium firefox webkit
+out=$(mktemp -d)
+for engine in chromium firefox webkit; do
+  node benchmarks/notifications/retries.mjs "$out/$engine" --engine="$engine" || break
+done
+```
+
+Each engine captures its own reference from the same seeded Notifications
+screen. Compare 92 searches per engine. The three timer schedules above
+stay the same. In place of the original warmed stream, `all150` subscribes
+to available canvases at the start of each search, skips consecutive
+byte-identical misses and falls back to the 150 ms timer. It repaints
+nothing. A silent or unsupported stream can still pass via polling.
+Check subscriptions, playback errors and frame wakes before attributing
+a catch to the stream. The click timer starts after subscription.
+`totalMs` includes setup and disposal. The 700 ms search budget excludes both.
+
+In `runs.jsonl`, `paintedMs` measures fixture draw calls. `renderWindowMs`
+samples the drawn state on animation frames, from first visible to first
+absent. A null means no complete window was sampled. Neither measures
+physical display time. Only the screenshot and its independently checked
+crop count toward `caught`. Each engine records a wrong-message acceptance as
+a false positive even if the whole-toast matcher clears its threshold.
+
+Inspect [the comparison and recommendation](results/notification-toast/README.md#does-faster-polling-help-across-browsers)
+before treating any schedule as a reliability guarantee.
+
 ### Same pixels on different surfaces (#287)
 
 Run `node benchmarks/notifications/retries.mjs /tmp/toast-surfaces --surfaces`
