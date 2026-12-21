@@ -18,6 +18,16 @@ paths relative to the library root. Check each screen's `issues` for missing
 or unreadable assets. Use `identifyScreen` or `probeElement` when you need to
 compare the saved library with a fresh screenshot. For a new project with no
 storage root yet, start with capture, which creates the directory.
+
+For a Template Manager `smart-vision-review/v1` note, confirm the user's
+requested change. Resolve each item’s `file` inside the named screen’s
+templates directory and verify its SHA-256 against `sha256` before editing.
+Check `indexSha256` against index.json when present. For generated screens,
+check the current element and variant mapping and compare `revision` with
+the local appearances response when available. Stop for renewed review
+on a mismatch or missing file. Preserve unrelated alternates. Show the
+reviewer the before and after and report the relevant test result.
+
 During maintenance, use `compareScreen({ storageRoot, screen, screenshot })`
 for the whole authored screen. Review the saved template and the region at
 `reviewBounds` before replacing an unmatched target. Keep value assertions

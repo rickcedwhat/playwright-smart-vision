@@ -582,8 +582,11 @@ async function handleInternal(req, res, url, standalone) {
     let labels = [];
     let firstPass = null;
     let geometry;
+    let indexSha256;
     if (fs.existsSync(indexPath)) {
-      const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+      const bytes = fs.readFileSync(indexPath);
+      indexSha256 = createHash('sha256').update(bytes).digest('hex');
+      const index = JSON.parse(bytes.toString('utf8'));
       elements = index.elements || [];
       sections = index.sections || [];
     }
@@ -604,6 +607,7 @@ async function handleInternal(req, res, url, standalone) {
       width,
       height,
       elements,
+      indexSha256,
       sections,
       boxes,
       labels,

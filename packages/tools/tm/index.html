@@ -556,7 +556,7 @@
 <div class="layout" id="layout">
 <aside id="aside">
   <div class="explorer-head">Library</div><input id="librarySearch" type="search" aria-label="Filter library" placeholder="Filter screens and elements…">
-  <div id="libraryScroll"><div class="group-label">Screens</div><p id="libraryError" class="error" role="status" hidden></p><div id="screenList"></div><div class="group-label" id="elementListLabel">Elements</div><div id="elementSelectionActions" hidden><button id="moveSelectedElements" type="button">Move selected…</button><button id="clearSelectedElements" type="button">Clear selection</button></div><div id="elementList" tabindex="0" role="group" aria-label="Screen elements"></div><details id="sourceFiles"><summary>Source files & recordings</summary><div id="tree" class="tree" tabindex="0" aria-label="Source files"></div></details></div>
+  <div id="libraryScroll"><div class="group-label">Screens</div><p id="libraryError" class="error" role="status" hidden></p><div id="screenList"></div><div class="group-label" id="elementListLabel">Elements</div><div id="elementSelectionActions" hidden><button id="noteElements" type="button" class="primary">Add note…</button><button id="moveSelectedElements" type="button">Move selected…</button><button id="clearSelectedElements" type="button">Clear selection</button></div><div id="elementList" tabindex="0" role="group" aria-label="Screen elements"></div><details id="sourceFiles"><summary>Source files & recordings</summary><div id="tree" class="tree" tabindex="0" aria-label="Source files"></div></details></div>
   <div id="storagePath" title="Screen library location"></div>
 </aside>
 <div class="sash" id="asideSash" role="separator" aria-orientation="vertical"></div>
@@ -720,7 +720,23 @@
   <h2 id="appearancesTitle">Appearances</h2>
   <p class="muted">Expand an image name to see its path or edit it. Reviewing leaves files unchanged.</p>
   <p id="appearanceStatus" role="status"></p>
+  <button type="button" class="primary" id="noteAppearances" disabled>Add note…</button>
   <div id="appearanceGroups"></div>
+</dialog>
+<dialog id="noteDialog" aria-labelledby="noteTitle">
+  <form method="dialog"><button style="float:right">Close</button></form>
+  <h2 id="noteTitle">Review note</h2>
+  <p id="noteScreen"></p>
+  <div id="noteItems"></div>
+  <label>Feedback for the agent
+    <textarea id="noteText" autofocus rows="3" placeholder="What should change? What should stay the same?"></textarea>
+  </label>
+  <p>Exports your note, local file references and checksums. No images are sent. Closing discards this draft.</p>
+  <p id="noteStatus" role="status"></p>
+  <div class="dialog-actions">
+    <button type="button" id="noteCheck">Check for changes</button>
+    <button type="button" id="noteExport" class="primary" disabled>Export note</button>
+  </div>
 </dialog>
 <dialog id="deleteScreenDialog"  aria-labelledby="deleteScreenTitle">
   <form method="dialog">
@@ -1749,6 +1765,7 @@ async function loadScreen(name, opts = {}) {
     name,
     capture: opts.capture || undefined,
     generated: data.generated,
+    indexSha256: data.indexSha256,
     captures: data.captures || [],
     elements: data.elements || [],
     sections: data.sections || [],

@@ -134,6 +134,32 @@ appearances** and check which filename is marked as new. Verify that
 unreferenced copy outside `templates/` and reopen the dialog before
 making another edit. If the old name is still referenced, retry the edit.
 
+### Give your agent one note about several templates
+
+1. Check saved elements in the sidebar, for example two boxes that should
+   form one message. This includes all their saved variants. For a generated
+   screen, open **Manage appearances** and check just the images you mean.
+2. Choose **Add note**, review the crops and describe the intended change.
+   For example, “Keep the classic Saving… crop and the distinct Saving now
+   wording. Remove only the duplicate copy.”
+3. Choose **Export note** and give the downloaded JSON to an agent with access
+   to the same library. Ask it to verify the hashes, make the requested edit
+   and show what changed. No agent runs automatically.
+4. Leave the note open and choose **Check for changes** after the edit.
+   The left previews stay frozen. Changed files show a second preview.
+   A missing path could mean a rename, archive or deletion. Reload the screen
+   to review the updated library. Closing the dialog discards the draft.
+
+![After the duplicate was archived, the reviewed classic file remains unchanged and the copy is missing.](template-review-note.png)
+
+The JSON contains the note, screen, selection, local paths relative to the
+screen directory, PNG SHA-256 hashes, and the screen version. Indexed screens
+include available box IDs and capture names. Generated screens use a local
+revision token. Template Manager rechecks these files before exporting and
+blocks export if the selection changed. Use localhost or HTTPS for checksums.
+The JSON carries no screenshot bytes. Review your note and filenames before
+sharing them.
+
 ### Review repeated images
 
 On a generated screen, open **Manage appearances**. Previews with the

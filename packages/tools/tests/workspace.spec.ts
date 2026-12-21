@@ -1236,8 +1236,8 @@ test('moves a selection as one operation and shares its source capture', async (
 
   await page.goto('/template-manager');
   await page.getByRole('button', { name: '▸ ' + duplicate }).click();
-  await page.getByRole('checkbox', { name: 'Select invalidPasswordBanner for move' }).check();
-  await page.getByRole('checkbox', { name: 'Select retryHint for move' }).check();
+  await page.getByRole('checkbox', { name: 'Select invalidPasswordBanner for feedback or move' }).check();
+  await page.getByRole('checkbox', { name: 'Select retryHint for feedback or move' }).check();
   await page.getByRole('button', { name: 'Move selected (2)…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Move 2 elements' });
   await dialog.getByLabel('Destination screen').selectOption(normal);

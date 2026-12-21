@@ -65,11 +65,23 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 #appearanceStatus, #appearanceGroups { overflow-wrap:anywhere; }
 #appearanceStatus { color:var(--accent); }
 #appearanceGroups h3 { margin:20px 0 6px; }
-.appearance-row { display:grid; grid-template-columns:minmax(70px,26%) minmax(0,1fr) auto; gap:12px; align-items:center; padding:10px; border-top:1px solid var(--stroke); }
+.appearance-row { display:grid; grid-template-columns:auto minmax(70px,26%) minmax(0,1fr) auto; gap:12px; align-items:center; padding:10px; border-top:1px solid var(--stroke); }
 .appearance-row img { max-width:100%; max-height:68px; }
 #appearanceGroups summary { cursor:pointer; color:#c3d2dc; font-size:13px; }
 .appearance-row code { display:block; margin:8px 0; font-size:12px; color:#aebcc6; }
 .appearance-row button { margin:0 5px 4px 0; font-size:12px; }
 .appearance-row.identical img { outline:2px solid #dfb270; outline-offset:3px; }
 .appearance-row.identical span { background:#443725; color:#ffda98; border-radius:4px; padding:3px 7px; font-size:12px; }
-@media(max-width:570px){.appearance-row{grid-template-columns:30% minmax(0,1fr)}.appearance-row.identical span{grid-column:2;justify-self:start}}
+@media(max-width:570px){.appearance-row{grid-template-columns:auto 30% minmax(0,1fr)}.appearance-row.identical span{grid-column:3;justify-self:start}}
+.appearance-row:has(input:checked) { background:#223731; }
+#noteDialog { width:min(620px,94vw); max-height:88vh; overflow:auto; }
+#noteItems { max-height:35vh; overflow:auto; }
+#noteItems>div { padding:10px 0; display:grid; grid-template-columns:22% minmax(0,1fr) 22%; gap:12px; align-items:center; border-top:1px solid var(--stroke); overflow-wrap:anywhere; }
+#noteItems img { display:block; max-width:100%; max-height:74px; }
+#noteItems code { display:block; white-space:normal; padding:0; background:none; color:#aebcc6; font-size:12px; margin-top:4px; }
+#noteItems>div>div:last-child { color:#ffda98; font-size:12px; }
+#noteItems>div>div.unchanged { color:var(--accent); }
+#noteStatus.stale { color:#ffda98; }
+#noteText { padding:10px; resize:vertical; font:14px/1.45 system-ui,sans-serif; background:#10171d; color:#edf2f5; border:1px solid #526674; border-radius:4px; }
+#noteStatus { color:var(--accent); }
+#noteDialog .dialog-actions { flex-wrap:wrap; }
