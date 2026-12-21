@@ -659,7 +659,7 @@ export class FieldExtractor {
         needle = visualStates || config.valueMask ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         if (scaledAssets(config)) this.checkScaledNeedle(needle, config);
-        else if (Array.isArray(config.templatePath) || visualStates) {
+        else if (scope || Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
@@ -912,9 +912,10 @@ export class FieldExtractor {
    * Uses the label portion when ocrRect is set so filled values do not tank confidence.
    */
   async locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean; textScope?: string }): Promise<ElementResult> {
-    // Explicit appearance assertions require an informative needle and must never
-    // fall back to a decoy outside the configured section.
-    if (options?.strictAppearance && typeof config.templatePath === 'string' && !config.variants) {
+    // Explicit appearance assertions require the entire template to fit.
+    // Text scopes still enforce the section and label contrast, but a scalar
+    // field can anchor by its label when the value extends off screen.
+    if (options?.strictAppearance && !options.textScope && typeof config.templatePath === 'string' && !config.variants) {
       config = { ...config, templatePath: [config.templatePath] };
     }
     const choices = templateChoices(config);

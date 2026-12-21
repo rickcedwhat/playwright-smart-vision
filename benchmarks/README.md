@@ -614,7 +614,7 @@ run each size in its own process:
 cd packages/core
 for size in normal large; do
   PSV_LANDMARK_PROFILE=$size node --expose-gc node_modules/@playwright/test/cli.js \
-    test inventory-landmarks.spec.ts -g 'chains matched' --retries=0 \
+    test --config playwright.dropdown.config.ts inventory-landmarks.spec.ts -g 'chains matched' --retries=0 \
     --output="test-results/landmarks-$size"
 done
 ```
@@ -626,10 +626,12 @@ alongside timings because sparse OCR can omit the search field at 1920×1080.
 Landmark counts measure resolutions, each of which may evaluate several
 templates. These examples use one template per landmark.
 
-Memory checkpoints after forced GC include Node and its OCR worker and exclude
-the separate browser process. RSS, heap and array buffers are in bytes.
-`peakKiB` is the process high-water mark through that checkpoint. Compare
-the warm and final samples within each run. A short run cannot rule out leaks.
+The self-contained config skips global setup so profiling leaves tracked
+fixture screenshots alone. After forced GC, `rss` (bytes) and `peakKiB`
+(process high-water mark in KiB) include the Node process and its OCR worker,
+excluding Chromium. `heapUsed` and `arrayBuffers` report bytes for the calling
+thread only. Compare the warm and final samples within each run. A short
+run cannot rule out leaks.
 
 ## Identify existing Inventory screens (#140)
 

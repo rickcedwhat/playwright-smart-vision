@@ -615,10 +615,12 @@ placements even with `getAllByText`. When it finds one, it reports the
 landmark and candidate bounds before reading text or clicking. Choose a
 more distinctive landmark. This check cannot detect every lookalike.
 
-Each lookup or assertion shares one timeout across landmarks, OCR and
+Each scoped lookup or assertion shares one timeout across landmarks, OCR and
 retries. A later assertion gets its own timeout. A capture, handler,
 match or OCR pass already running can finish late. Extra landmarks can
-therefore reduce the number of attempts. `getAllByText` takes one attempt.
+therefore reduce the number of attempts. If the deadline prevents an OCR
+retry, that incomplete read cannot satisfy `toBeHidden()`. `getAllByText`
+takes one attempt.
 
 For scoped strings, built-in OCR tries a 2× grayscale frame on a miss or
 a single low-confidence result, within the lookup budget. This adds OCR work

@@ -742,7 +742,15 @@ export class ScreenResult {
     if (!host || !this.page) {
       throw new Error('getByText / toContainText requires ScreenResult.bind(page, ...)');
     }
-    const canRead = () => deadline === undefined || Date.now() < deadline;
+    const label = textScopeLabel(scope);
+    // A skipped OCR fallback is an incomplete observation. Returning an empty
+    // result would let toBeHidden() certify that the text disappeared.
+    const checkBudget = () => {
+      if (deadline !== undefined && Date.now() >= deadline) {
+        throw new Error(`Text lookup deadline reached while resolving ${label}.`);
+      }
+      return true;
+    };
     const matching = options?.strict ? { ...options, distinct: true } : options;
     const validate = (matches: TextMatch[], locations?: Map<ElementConfig, Rect>) => {
       if (options?.strict && matches.length > 1) {
@@ -759,14 +767,10 @@ export class ScreenResult {
     if (!scope) {
       return this.withLiveShot(async (_shot, { image, deviceScale }) => {
         const matches = await matchPageText(image, query, matching, undefined,
-          options?.strict ? canRead : undefined, host.locator, deadline);
+          checkBudget, host.locator, deadline);
         return validate(matches.map(match => ({ ...match, deviceScale })));
       }, true, 'text');
     }
-    const label = textScopeLabel(scope);
-    const checkBudget = () => {
-      if (!canRead()) throw new Error(`Text lookup deadline reached while resolving ${textScopeLabel(scope)}.`);
-    };
     return this.withLiveShot(async (shot, { image, deviceScale }) => {
       const locations = new Map<ElementConfig, Rect>();
       let top = 0;
@@ -804,16 +808,17 @@ export class ScreenResult {
       checkBudget();
       const inside = (word: Rect) => word.y >= top && word.y + word.height <= bottom &&
         word.x >= left && word.x + word.width <= right;
-      let matches = await matchPageText(image, query, matching, inside, canRead, host.locator, deadline);
+      let matches = await matchPageText(image, query, matching, inside, checkBudget, host.locator, deadline);
       // Small glyphs can merge at native resolution. Retry only scoped string
       // misses or a single unreadable hit. Never collapse duplicate matches.
       const weak = matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE;
-      if ((!matches.length || weak) && !host.locator && typeof query === 'string' && canRead()) {
+      if ((!matches.length || weak) && !host.locator && typeof query === 'string') {
         // Preserve line context and never turn a clipped word into a match.
         // Cap the extra pass at four times the pixels of a 1080p screenshot.
         if (width * imageHeight <= 1920 * 1080) {
+          checkBudget();
           const { scaledWords } = await import('./utils/scaled-ocr.js');
-          const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), canRead);
+          const words = await scaledWords(image, { x: 0, y: 0, width, height: imageHeight }, await getOCRUtil(), checkBudget);
           const retry = findAllMatches(words.filter(inside), query, matching);
           if (!weak || retry.length > 1) matches = retry;
           else if (retry.length === 1 && retry[0]!.confidence > matches[0]!.confidence) {

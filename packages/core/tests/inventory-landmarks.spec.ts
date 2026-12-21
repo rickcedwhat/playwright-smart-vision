@@ -401,3 +401,35 @@ test('reads the live stock count in Item details without a value crop', async ({
     await cleanupOCR();
   }
 });
+
+test('a clipped scalar field can anchor text with its visible label', async ({ page }, info) => {
+  await page.setViewportSize({ width: 600, height: 180 });
+  await page.setContent('<style>body{margin:0}</style><canvas width="600" height="180"></canvas>');
+  await page.evaluate(() => {
+    const ctx = document.querySelector('canvas')!.getContext('2d')!;
+    ctx.font = '24px Arial';
+    ctx.fillText('Warehouse', 8, 32);
+    ctx.fillText('Inventory', 8, 110);
+  });
+  const templatePath = info.outputPath('field.png');
+  await page.screenshot({ path: templatePath, clip: { x: 0, y: 0, width: 500, height: 48 } });
+  await page.setViewportSize({ width: 240, height: 180 });
+  const blankScreenPath = info.outputPath('clipped.png');
+  await page.screenshot({ path: blankScreenPath });
+  await ensureOcrRuntime();
+  const extractor = new FieldExtractor(await getOCRUtil());
+  try {
+    const field = { name: 'warehouse', templatePath, ocrRect: { x: 160, y: 0, width: 340, height: 48 } };
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'inventory', blankScreenPath, elementConfigs: [field],
+    }, info.outputDir);
+    const hits = await screen.below('warehouse').getAllByText('Inventory');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.bounds().y).toBeGreaterThan(48);
+    const strict = await extractor.locateOnScreenshot(blankScreenPath, field, { strictAppearance: true });
+    expect(strict.confidence).toBe(0);
+  } finally {
+    extractor.cleanup();
+    await cleanupOCR();
+  }
+});

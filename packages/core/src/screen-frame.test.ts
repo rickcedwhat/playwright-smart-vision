@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import * as ocr from './utils/ocr.js';
 import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
 import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
@@ -41,6 +42,10 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
         throw new Error('Navigation interrupted screenshot');
       }
       await fs.promises.writeFile(file, 'frame-' + n);
+      const image = Buffer.alloc(24);
+      image.writeUInt32BE(800, 16);
+      image.writeUInt32BE(600, 20);
+      return image;
     },
   };
   const config = {name:'same-screen',blankScreenPath:'/blank',elementConfigs:configs,...(ready?{ready}:{})};
@@ -343,6 +348,44 @@ test('two missing scope landmarks consume a single deadline across frames', asyn
     expect(f.counts().captures).toBe(2);
   } finally {
     now.mockRestore();
+    f.close();
+  }
+});
+
+test('an exhausted OCR fallback cannot prove scoped text is hidden', async () => {
+  const f = fixture([{ name: 'header', templatePath: 'header.png' }]);
+  let now = 0;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const engine = new ocr.OCRUtil();
+  const provider = vi.spyOn(ocr, 'getOCRUtil').mockResolvedValue(engine);
+  const read = vi.spyOn(engine, 'extractPageWords').mockResolvedValue([]);
+  const expire = async () => { now += 100; return []; };
+  try {
+    const screen = f.bind();
+    read.mockResolvedValueOnce([{ text: 'Ready', x: 20, y: 50, width: 70, height: 20, confidence: 99 }]);
+    const target = await screen.below('header').getByText('Ready', { timeout: 0 });
+    read.mockClear().mockImplementationOnce(expire);
+    await expect(target.toBeHidden({ timeout: 100 })).rejects.toThrow('not hidden');
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // Automatic segmentation finished, but the scaled pass could not start.
+    read.mockClear().mockResolvedValueOnce([]).mockImplementationOnce(expire);
+    await expect(target.toBeHidden({ timeout: 100 })).rejects.toThrow('not hidden');
+    expect(read).toHaveBeenCalledTimes(2);
+
+    read.mockClear().mockImplementationOnce(expire);
+    await expect(screen.getByText('Ready', { timeout: 100 })).rejects.toThrow('within 100ms');
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // Regex misses complete after sparse and automatic segmentation.
+    read.mockClear().mockResolvedValueOnce([{ text: 'Ready', x: 20, y: 50, width: 70, height: 20, confidence: 99 }]);
+    const regex = await screen.below('header').getByText(/Ready/, { timeout: 0 });
+    await regex.toBeHidden({ timeout: 100 });
+    expect(read).toHaveBeenCalledTimes(3);
+  } finally {
+    clock.mockRestore();
+    provider.mockRestore();
+    read.mockRestore();
     f.close();
   }
 });
