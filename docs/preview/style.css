@@ -1126,6 +1126,12 @@ html:not(.playground) #editor {
   border: 1px solid #dcdfe7;
   cursor: default;
 }
+.compare article:has([aria-controls='both'][aria-pressed='true']) :is(#oldLabel, #newLabel),
+.compare article:has([aria-controls='only-old'][aria-pressed='true']) #oldLabel,
+.compare article:has([aria-controls='only-new'][aria-pressed='true']) #newLabel {
+  outline: 3px solid #098459;
+  outline-offset: clamp(0px, 1vw - 3px, 2px);
+}
 .story .steps a,
 #evidence-trial p a {
   color: var(--blue);

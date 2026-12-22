@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=customer4" />
+    <link rel="stylesheet" href="./style.css?v=customer5" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -313,9 +313,9 @@
               <div>
                 <h3>The save fails</h3>
                 <p>
-                  Give the failure state its own template. When the test expects <code>saved</code>,
-                  Smart Vision can tell you it recognized <code>failed</code> and show the image it
-                  matched.
+                  The test waits for <code>saved</code>. You can see “Save failed” in the screenshot,
+                  but Smart Vision only knows <code>ready</code> and <code>saved</code>.
+                  It reports <code>none</code> because neither matched.
                 </p>
               </div>
               <canvas
@@ -333,12 +333,12 @@
                 aria-label="After, red Save failed message"
               ></canvas>
               <figure class="error-sample">
-                <figcaption>Actual assertion output from this example</figcaption>
+                <figcaption>Actual assertion output without a failure template</figcaption>
                 <code>await save.toHaveVariant('saved');</code>
                 <samp
-                  >Element "save" does not have variant "saved". Actual: <strong>"failed"</strong
-                  ><br />Matched failed / failed.png (1.000). Alternatives: saved / saved.png (0.544) ·
-                  ready / ready.png (0.527)</samp
+                  >Element "save" does not have variant "saved". Actual: <strong>"none"</strong>. Weak
+                  variant match: "saved" scored 0.544 (minimum 0.8).<br />No confirmed appearance.
+                  Candidates: saved / saved.png (0.544) · ready / ready.png (0.527)</samp
                 >
               </figure>
             </article>
@@ -402,6 +402,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=customer4"></script>
+    <script src="./demo.js?v=customer5"></script>
   </body>
 </html>
