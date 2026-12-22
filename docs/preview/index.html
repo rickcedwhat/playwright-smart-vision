@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=customer3" />
+    <link rel="stylesheet" href="./style.css?v=customer4" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -240,7 +240,7 @@
             <div class="pair-labels" aria-hidden="true"><span>Before</span><span>After</span></div>
             <article>
               <div>
-                <h3>The window moved</h3>
+                <h3>The window moves</h3>
                 <p>
                   The button looks the same in its new position. No edits needed. Try dragging the form
                   in the <a href="#demo">example above</a> and running it again.
@@ -263,7 +263,7 @@
             </article>
             <article>
               <div>
-                <h3>The button has a new label</h3>
+                <h3>The button label changes</h3>
                 <p>
                   “Save customer” could be an alternative to “Save changes”, a replacement, or a mistake.
                 </p>
@@ -291,27 +291,31 @@
                 </div>
                 <div class="advice" aria-live="polite">
                   <p id="both">
-                    <strong>Keep both images.</strong> Both labels mean the button is ready to save. Add
-                    the new image to the existing <code>ready</code> variant.
+                    <strong>Keep both images.</strong> Add “Save customer” to the
+                    <code>ready</code> variant alongside “Save changes”.
                   </p>
                   <p hidden id="only-new">
-                    <strong>Replace the old image.</strong> Update the template for
-                    <code>save</code> with a screenshot of “Save customer”. Your test can still call
-                    <code>save.click()</code>.
+                    <strong>Replace the old image.</strong> Use “Save customer” as the new reference for
+                    the <code>ready</code> variant.
                   </p>
                   <p hidden id="only-old">
-                    <strong>Report the incorrect label.</strong> Keep the original template. If the exact
-                    wording is a requirement, check for “Save changes” explicitly in the test.
+                    <strong>Report the incorrect label.</strong> Keep the “Save changes” template and
+                    flag the unexpected wording for the app team.
                   </p>
                 </div>
+                <p class="unchanged">
+                  In all three cases, <strong>the test code stays the same.</strong> It still calls
+                  <code>save.click()</code>.
+                </p>
               </section>
             </article>
             <article>
               <div>
-                <h3>The save failed</h3>
+                <h3>The save fails</h3>
                 <p>
-                  The test expected <strong>Saved</strong> and got <strong>Save failed</strong>. That’s a
-                  different outcome. Keep the assertion and investigate the failure.
+                  Give the failure state its own template. When the test expects <code>saved</code>,
+                  Smart Vision can tell you it recognized <code>failed</code> and show the image it
+                  matched.
                 </p>
               </div>
               <canvas
@@ -328,6 +332,15 @@
                 role="img"
                 aria-label="After, red Save failed message"
               ></canvas>
+              <figure class="error-sample">
+                <figcaption>Actual assertion output from this example</figcaption>
+                <code>await save.toHaveVariant('saved');</code>
+                <samp
+                  >Element "save" does not have variant "saved". Actual: <strong>"failed"</strong
+                  ><br />Matched failed / failed.png (1.000). Alternatives: saved / saved.png (0.544) ·
+                  ready / ready.png (0.527)</samp
+                >
+              </figure>
             </article>
           </div>
           <details class="guidance">
@@ -389,6 +402,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=customer3"></script>
+    <script src="./demo.js?v=customer4"></script>
   </body>
 </html>
