@@ -49,7 +49,8 @@ try {
   console.log(ids.size + ' pages checked for local links, anchors, media and overflow');
   await p.goto(base + 'guide.html');
   const example = await p.locator('article pre code').first().textContent();
-  await p.goto(base);
+  await p.locator('article a', { hasText: 'interactive example' }).click();
+  assert.equal(p.url(), base);
   assert.equal(await p.evaluate(() => fillExample.join('\n')), example);
   async function run(expected) {
     await p.locator('#run').click();
@@ -57,7 +58,9 @@ try {
     assert.equal(await p.locator('#title').innerText(), expected);
   }
   await run('Test passed');
-  await p.goto(base + '?playground');
+  await p.goto(base + 'guide.html');
+  await p.locator('article a', { hasText: 'playground' }).click();
+  assert.equal(p.url(), base + '?playground');
   await p.locator('#moveBtn').click();
   await run('Test passed');
   await p.locator('#skip').check({ force: true });

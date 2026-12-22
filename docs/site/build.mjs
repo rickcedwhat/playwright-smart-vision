@@ -30,7 +30,11 @@ function link(href, source = '') {
   const page = pages.find(([, , src]) => src === target);
   let out = repo + target;
   if (page) out = page[0] + '.html';
-  if (target === 'docs/site/public/index.html') out = './';
+  // GitHub readers need setup instructions. Site readers can run the examples directly.
+  if (target === 'docs/site/README.md') {
+    if (suffix === '#interactive-example') return './';
+    if (suffix === '#playground') return './?playground';
+  }
   if (target.endsWith('.png')) {
     out = path.basename(target);
     copyFileSync('../../' + target, 'dist/' + out);
