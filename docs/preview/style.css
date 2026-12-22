@@ -1206,33 +1206,33 @@ html:not(.playground) #start {
     grid-template-columns: 1fr 1fr;
     row-gap: 18px;
   }
-  .compare article div {
+  .compare article > div {
     grid-column: 1/-1;
   }
   .pair-labels {
     display: none;
   }
-  .compare article div {
+  .compare article > div {
     display: grid;
     grid-template-columns: 1fr 1fr;
     column-gap: 3%;
   }
-  .compare article div > * {
+  .compare article > div > * {
     grid-column: 1/-1;
   }
-  .compare article div:before,
-  .compare article div:after {
+  .compare article > div:before,
+  .compare article > div:after {
     grid-row: 3;
     margin: 14px 0 -11px;
     color: var(--grey);
     font-size: 13px;
     font-weight: 550;
   }
-  .compare article div:before {
+  .compare article > div:before {
     content: 'Before';
     grid-column: 1;
   }
-  .compare article div:after {
+  .compare article > div:after {
     content: 'After';
     grid-column: 2;
   }
@@ -1272,5 +1272,64 @@ html:not(.playground) #start {
   }
   .compare article {
     padding: 22px 0;
+  }
+}
+.story section.decision {
+  grid-column: 1/-1;
+  margin-top: 20px;
+  padding: 22px 24px;
+  background: #eff2fb;
+  border: 0;
+  border-radius: 12px;
+}
+.decision h4 {
+  margin: 0 0 13px;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choices button {
+  padding: 8px 13px;
+  background: white;
+  border-radius: 7px;
+  border: 1px solid #d1d7e8;
+  font-size: 14px;
+}
+.choices button[aria-pressed='true'] {
+  color: white;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.advice {
+  margin-top: 14px;
+  max-width: 850px;
+}
+.guidance {
+  margin: -24px 0 22px;
+}
+.guidance p {
+  max-width: 790px;
+}
+@media (max-width: 610px) {
+  .story section.decision {
+    margin-top: 0;
+    padding: 16px;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .choices button {
+    font-size: 13px;
+    padding: 8px 4px;
+  }
+  .guidance summary {
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
   }
 }

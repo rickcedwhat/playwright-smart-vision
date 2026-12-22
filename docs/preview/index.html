@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=customer2" />
+    <link rel="stylesheet" href="./style.css?v=customer3" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -209,8 +209,9 @@
               </div>
               <h3>Define</h3>
               <p>
-                In <a data-file="docs/template-manager.md">Template Manager</a>, name the button
-                <code>save</code> or review the image and name an agent picked for you.
+                In <a data-file="docs/template-manager.md">Template Manager</a>, select the button in the
+                screenshot and name it <code>save</code>. You can also review templates created by an
+                agent.
               </p>
             </li>
             <li>
@@ -262,10 +263,10 @@
             </article>
             <article>
               <div>
-                <h3>The button was renamed</h3>
+                <h3>The button has a new label</h3>
                 <p>
-                  If the new label is intentional, update the reference image for <code>save</code>. The
-                  test still calls <code>save.click()</code>.
+                  “Save changes” now says “Save customer”. Should you keep the old image? That depends on
+                  who still sees it.
                 </p>
               </div>
               <canvas
@@ -282,13 +283,43 @@
                 role="img"
                 aria-label="After, Save customer button"
               ></canvas>
+              <section class="decision" aria-labelledby="decision-title">
+                <h4 id="decision-title">Which labels should users see?</h4>
+                <div class="choices" role="group" aria-labelledby="decision-title">
+                  <button aria-pressed="true" aria-controls="both">Both labels</button>
+                  <button aria-pressed="false" aria-controls="only-new">Only the new one</button>
+                  <button aria-pressed="false" aria-controls="only-old">Only the original</button>
+                  <button aria-pressed="false" aria-controls="unsure">I’m not sure</button>
+                </div>
+                <div class="advice" aria-live="polite">
+                  <p id="both">
+                    <strong>Keep both images.</strong> During a rollout, either label can mean the button
+                    is ready. Add the new image to the same <code>ready</code> variant. The test still
+                    calls <code>save.click()</code>.
+                  </p>
+                  <p hidden id="only-new">
+                    <strong>Replace the old image.</strong> Once everyone sees “Save customer”, update
+                    the template for <code>save</code>. Keep the name and the test stays the same.
+                  </p>
+                  <p hidden id="only-old">
+                    <strong>Report the unexpected change.</strong> Keep the original image. If the
+                    wording matters, assert the label explicitly so a similar-looking button can’t pass
+                    on appearance alone.
+                  </p>
+                  <p hidden id="unsure">
+                    <strong>Pause before editing.</strong> Compare the saved image with the screenshot in
+                    the trace. Ask the feature owner whether a rollout explains the change before
+                    accepting the new label or filing a bug.
+                  </p>
+                </div>
+              </section>
             </article>
             <article>
               <div>
                 <h3>The save failed</h3>
                 <p>
-                  The button now says <strong>Save failed</strong>. Keep the expected
-                  <code>saved</code> variant. The test should fail until the app is fixed.
+                  The test expected <strong>Saved</strong> and got <strong>Save failed</strong>. That’s a
+                  different outcome. Keep the assertion and investigate the failure.
                 </p>
               </div>
               <canvas
@@ -307,6 +338,26 @@
               ></canvas>
             </article>
           </div>
+          <details class="guidance">
+            <summary>How does Smart Vision help me decide?</summary>
+            <p>
+              When a lookup fails, Smart Vision can show the saved image beside the closest match and
+              suggest a similar template already in your library. If the same text appears twice, it may
+              suggest checking nearby landmarks to narrow the search.
+            </p>
+            <p>
+              Sometimes there isn’t enough evidence to recommend a fix. Smart Vision leaves your
+              templates untouched. You decide whether the change belongs in the test or the app.
+            </p>
+            <p>
+              If the button gains a distinct state like <strong>Pending approval</strong>, give it its
+              own variant. A test that requires <strong>Saved</strong> should still fail while approval
+              is pending.
+            </p>
+            <a data-file="packages/core/README.md#when-the-best-candidate-looks-wrong"
+              >Read about lookup recommendations</a
+            >
+          </details>
           <a data-file="benchmarks/results/inventory-maintenance/README.md"
             >See recorded test runs from the Inventory demo</a
           >
@@ -346,6 +397,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=customer2"></script>
+    <script src="./demo.js?v=customer3"></script>
   </body>
 </html>

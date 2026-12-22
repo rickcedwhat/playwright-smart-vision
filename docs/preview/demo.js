@@ -468,3 +468,13 @@ if (!playground) {
     drawCustomer($(id).getContext('2d'), { x: 0, y: -115 }, text, customer);
   }
 }
+
+const choices = document.querySelectorAll('.decision button');
+for (const choice of choices) {
+  choice.onclick = () => {
+    for (const option of choices) {
+      option.setAttribute('aria-pressed', String(option === choice));
+      $(option.getAttribute('aria-controls')).hidden = option !== choice;
+    }
+  };
+}
