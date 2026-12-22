@@ -2,6 +2,13 @@ const $ = (id) => document.getElementById(id),
   canvas = $('desktop'),
   ctx = canvas.getContext('2d', { willReadFrequently: true }),
   bg = wallpaper();
+const playground = document.documentElement.classList.contains('playground');
+const fields = [
+  { key: 'name', title: 'Full name', y: 65, value: 'Maya Chen' },
+  { key: 'email', title: 'Email address', y: 135, value: 'maya@example.com' },
+];
+let values = {},
+  focusField;
 const tabs = [...$('methods').children],
   home = { x: 115, y: 55 },
   w = 310,
@@ -17,6 +24,17 @@ const saved = 'Saved',
   blue = '#2850e2',
   btn = { x: 151, y: 206, w: 139, h: 38 };
 const anchor = [home.x + btn.x + 69, home.y + btn.y + 19];
+const fillExample = [
+  `test('add customer', async ({ vision }) => {`,
+  `  const crm = vision.screen('customer');`,
+  `  const save = crm.element('save');`,
+  `  const email = '${fields[1].value}';`,
+  `  await crm.element('name').fill('${fields[0].value}');`,
+  `  await crm.element('email').fill(email);`,
+  `  await save.click();`,
+  `  await save.toHaveVariant('saved');`,
+  `});`,
+];
 const snippets = [
   [
     `test('save customer', async ({ vision }) => {`,
@@ -77,13 +95,12 @@ function paint() {
   box(0, 24, w, 13, 0, '#f3f4f7');
   for (let i = 0; i < 3; i++) box(14 + 15 * i, 14, 9, 9, 5, ['#fb6d66', '#ffc050', '#45c579'][i]);
   label('Customer details', 155, 23, 13, '#3c4251', 600, 'center');
-  for (const [y, title, value] of [
-    [65, 'Full name', 'Maya Chen'],
-    [135, 'Email address', 'maya@example.com'],
-  ]) {
+  for (const { key, title, y, value } of fields) {
+    const text = playground ? value : values[key] || '';
     label(title, 20, y, 13, '#3e4558', 600);
-    box(20, y + 9, 270, 36, 6, '#fff', '#d1d5df');
-    label(value, 31, y + 32, 14);
+    box(20, y + 9, 270, 36, 6, '#fff', focusField === key ? blue : '#d1d5df');
+    label(text, 31, y + 32, 14);
+    if (focusField === key) box(32 + ctx.measureText(text).width, y + 19, 1, 17, 0, blue);
   }
   box(0, 191, 310, 1, 0, '#e7e8ee');
   box(btn.x, btn.y, btn.w, btn.h, 7, state === saved ? '#097654' : blue);
@@ -97,33 +114,48 @@ for (const value of [saving, saved, 'Save changes']) {
   paint();
   templates[value] = grab();
 }
-// Match the interior, excluding rounded corners whose backing pixels may vary.
+// Include the label above each empty box so identical input outlines stay distinct.
+if (!playground) {
+  for (const field of fields) {
+    templates[field.key] = ctx.getImageData(2 * (at.x + 20), 2 * (at.y + field.y - 13), 540, 116);
+  }
+}
+// Check an ink pixel first to skip white space before comparing the full crop.
+
 function locate(name) {
   const ref = templates[name],
     data = ctx.getImageData(0, 0, 1200, 752).data,
     chip = ref.data;
-  for (let y = 0; y <= 376 - btn.h; y++) {
-    outer: for (let x = 0; x <= 600 - btn.w; x++) {
+  const width = ref.width / 2,
+    height = ref.height / 2;
+  const probe = chip.findIndex(
+    (v, i) =>
+      i % 4 === 0 && v < 100 && i % (ref.width * 4) >= 64 && i % (ref.width * 4) < ref.width * 4 - 64,
+  );
+  const offset = Math.floor(probe / (ref.width * 4)) * canvas.width * 4 + (probe % (ref.width * 4));
+  for (let y = 0; y <= 376 - height; y++) {
+    outer: for (let x = 0; x <= 600 - width; x++) {
       const start = (y * 1200 + x) * 8;
+      if (probe >= 0 && data[start + offset] !== chip[probe]) continue;
       for (let j = 0; j < ref.height; j++) {
         const a = j * ref.width * 4,
           b = start + j * canvas.width * 4;
         for (let i = 64; i < ref.width * 4 - 64; i++) if (data[b + i] !== chip[a + i]) continue outer;
       }
-      return [x + 69, y + 19];
+      return [x + Math.floor(width / 2), y + height / 2];
     }
   }
 }
-function marker(x, y, bad = false) {
+function marker(x, y, bad = false, width = btn.w, height = btn.h) {
   const t = $('target'),
     p = $('pointer');
   t.hidden = p.hidden = false;
   t.className = bad ? 'bad' : '';
   Object.assign(t.style, {
-    left: (x - 69) / 6 + '%',
-    top: canvas.offsetTop + ((y - 19) * canvas.clientHeight) / 376 + 'px',
-    width: btn.w / 6 + '%',
-    height: (btn.h * canvas.clientHeight) / 376 + 'px',
+    left: (x - Math.floor(width / 2)) / 6 + '%',
+    top: canvas.offsetTop + ((y - height / 2) * canvas.clientHeight) / 376 + 'px',
+    width: width / 6 + '%',
+    height: (height * canvas.clientHeight) / 376 + 'px',
   });
   Object.assign(p.style, {
     left: x / 6 + '%',
@@ -138,7 +170,7 @@ function status(t, desc, color = '#515b70') {
 function select(m) {
   mode = m;
   tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', i === m));
-  $('code').innerHTML = snippets[m]
+  $('code').innerHTML = (playground ? snippets[m] : fillExample)
     .map(
       (row) =>
         '<div>' +
@@ -154,6 +186,8 @@ function select(m) {
 let evidence;
 function clear() {
   evidence = null;
+  values = {};
+  focusField = undefined;
   $('proof').hidden = mode !== 0;
   $('proof').textContent = 'Where does ‘save’ come from?';
 
@@ -175,7 +209,13 @@ function active(n, fail = false) {
   [...$('code').children].forEach(
     (line, i) =>
       (line.className =
-        n === i ? (fail ? 'fail' : 'active') : mode === 0 && i >= 4 && i < n && i < 7 ? 'done' : ''),
+        n === i
+          ? fail
+            ? 'fail'
+            : 'active'
+          : mode === 0 && i >= 4 && i < n && i < (playground ? 7 : 8)
+            ? 'done'
+            : ''),
   );
 }
 const pause = (ms) =>
@@ -183,6 +223,36 @@ const pause = (ms) =>
 function fail(n, title, hint) {
   active(n, true);
   status(title, hint, '#bd293b');
+}
+async function fillForm() {
+  for (const [index, field] of fields.entries()) {
+    const line = 4 + index;
+    active(line);
+    const hit = locate(field.key);
+    if (!hit) return fail(line, 'Field not found', field.title);
+    // The input center sits 11 pixels below the center of the label + box.
+    const [x, center] = hit;
+    const y = center + 11;
+    const input = fields.find(
+      (f) => x >= at.x + 20 && x < at.x + 290 && y >= at.y + f.y + 9 && y < at.y + f.y + 45,
+    );
+    if (input !== field) return fail(line, 'Field mismatch', field.title);
+    status('Filling ' + field.title.toLowerCase() + '…', 'Found the field by its label.');
+    marker(x, y, false, 270, 36);
+    await pause(230);
+    $('pointer').hidden = true;
+    focusField = field.key;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (let n = reduced ? field.value.length : 1; n <= field.value.length; n++) {
+      values[field.key] = field.value.slice(0, n);
+      paint();
+      if (!reduced) await pause(46);
+    }
+    await pause(200);
+    focusField = undefined;
+    paint();
+  }
+  return true;
 }
 async function run() {
   if (running) return;
@@ -204,9 +274,13 @@ async function run() {
         'Save changes is painted inside a canvas. Try Smart Vision.',
       );
     }
-    active(mode === 1 ? 2 : 4);
+    if (!playground && !(await fillForm())) return;
+    const clickLine = playground ? (mode === 1 ? 2 : 4) : 6;
+    active(clickLine);
+    if (!playground) status('Saving customer…', 'Finding the Save button.');
     const hit = mode === 1 ? anchor : locate('Save changes');
-    if (!hit) return fail(4, 'Button not found', 'The saved pixels didn’t match the current button.');
+    if (!hit)
+      return fail(clickLine, 'Button not found', 'The saved pixels didn’t match the current button.');
     const [x, y] = hit,
       dx = x - at.x - btn.x,
       dy = y - at.y - btn.y;
@@ -224,7 +298,11 @@ async function run() {
     paint();
     $('pointer').hidden = true;
     evidence = grab();
-    if (mode === 0) {
+    if (!playground) {
+      active(7);
+      status('Checking result…', 'Waiting for Saved.');
+      await pause(480);
+    } else if (mode === 0) {
       active(5);
       status('Checking Saving…', 'Checking the button image.');
       await pause(640);
@@ -236,13 +314,16 @@ async function run() {
     state = saved;
     paint();
     await pause(300);
-    if (mode === 0 && !locate(saved)) return fail(6, 'Expected Saved', 'The final state did not match.');
+    if (mode === 0 && !locate(saved))
+      return fail(playground ? 6 : 7, 'Expected Saved', 'The final state did not match.');
     active(8);
     $('target').hidden = true;
     status(
       mode === 0 ? 'Test passed' : 'Click delivered',
       mode === 0
-        ? 'Verified Saving → Saved.'
+        ? playground
+          ? 'Verified Saving → Saved.'
+          : 'Both fields filled. Save confirmed.'
         : 'The test never checks whether saving succeeded.',
       '#087351',
     );
@@ -350,7 +431,7 @@ for (const a of document.querySelectorAll('[data-file]'))
   a.href = 'https://github.com/rickcedwhat/playwright-smart-vision/blob/main/' + a.dataset.file;
 select(0);
 
-if (document.documentElement.classList.contains('playground')) {
+if (playground) {
   document.title = 'Playground · Playwright Smart Vision';
   document.querySelector('h1').textContent = 'Compare three approaches';
   document.querySelector('.intro p').textContent =

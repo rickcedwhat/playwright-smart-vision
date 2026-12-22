@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=still2" />
+    <link rel="stylesheet" href="./style.css?v=fill1" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -55,7 +55,7 @@
     <main>
       <section class="intro">
         <h1>Playwright tests for <em>canvas apps.</em></h1>
-        <p>Find, click and verify controls by how they look, even when the DOM is just one canvas.</p>
+        <p>Find, fill and verify controls by how they look, even when the DOM is just one canvas.</p>
       </section>
       <section class="stage" id="demo" aria-label="Interactive canvas simulation">
         <div class="app">
@@ -66,7 +66,7 @@
               tabindex="0"
               width="1200"
               height="752"
-              aria-label="Canvas CRM showing the customer form for Maya Chen. Drag the form or use arrow keys to reposition it."
+              aria-label="Canvas CRM showing a customer form with name and email fields. Drag the form or use arrow keys to reposition it."
             ></canvas>
             <div id="target" hidden></div>
             <div id="pointer" hidden>
@@ -128,9 +128,9 @@
         <form method="dialog"><button aria-label="Close">×</button></form>
         <h2>What runs here?</h2>
         <p>
-          This page draws a sample CRM inside one canvas. The visual example searches its pixels for an
-          exact copy of a saved button. The other examples check for a DOM button or click a fixed point.
-          No screenshots leave this page.
+          This page draws a sample CRM inside one canvas. The simulation matches pixels against saved
+          images of labeled fields and button states. It draws the typing and click feedback locally. The
+          playground also illustrates DOM and coordinate lookups. No screenshots leave this page.
         </p>
         <p>
           The code illustrates Playwright tests. The browser isn’t running Playwright or Smart Vision.
@@ -203,6 +203,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=still2"></script>
+    <script src="./demo.js?v=fill1"></script>
   </body>
 </html>
