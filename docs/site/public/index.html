@@ -7,9 +7,12 @@
     </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Playwright Smart Vision · Canvas playground</title>
+    <title>Playwright Smart Vision · Test canvas apps</title>
     <link rel="stylesheet" href="./style.css?v=availability1" />
-    <link rel="icon" href="data:," />
+    <meta
+      name="description"
+      content="Test canvas forms and browser-based remote sessions with Playwright. Try the interactive example, then run a real test locally."
+    />
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
@@ -43,10 +46,11 @@
         >
         <a href="?playground" class="demoNav">Playground</a
         ><a class="learn" href="#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
         <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
           ><svg><use href="#git" /></svg> GitHub</a
         >
-        <a class="start" href="#start">Quickstart</a>
+        <a class="start" href="canvas.html">Quickstart</a>
       </nav>
     </header>
     <main>
@@ -54,6 +58,27 @@
         <h1>Playwright tests for <em>canvas apps.</em></h1>
         <p>Find, fill and verify controls by how they look, even when the DOM is just one canvas.</p>
       </section>
+      <noscript
+        ><p>
+          The interactive form needs JavaScript.
+          <a href="guide.html">Read the example and test steps</a>.
+        </p>
+        <style>
+          .stage,
+          .story,
+          .caption,
+          .more {
+            display: none !important;
+          }
+          noscript p {
+            text-align: center;
+          }
+          noscript a {
+            color: var(--blue);
+            text-decoration: underline;
+          }
+        </style></noscript
+      >
       <section class="stage" id="demo" aria-label="Interactive canvas simulation">
         <div class="app">
           <div class="scene">
@@ -134,7 +159,7 @@
           The real library uses OpenCV and OCR, with behavior that depends on your templates, rendering
           and timing.
         </p>
-        <a href="#start" onclick="this.closest('dialog').close()">Run the real quickstart</a>
+        <a href="canvas.html" onclick="this.closest('dialog').close()">Run the real quickstart</a>
       </dialog>
       <section class="more" id="how">
         <div>
@@ -402,6 +427,7 @@
         <div class="answers">
           <a data-file="docs/canvas-quickstart.md">Try the sample canvas project</a>
           <a data-file="docs/existing-project-quickstart.md">Add to an existing Playwright project</a>
+          <a href="guide.html">Browse the documentation</a>
           <a data-file="packages/core/README.md">Read the technical reference</a>
         </div>
       </section>

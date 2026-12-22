@@ -488,8 +488,6 @@ $('proof').onclick = () => {
   $('evidence').showModal();
 };
 $('explain').onclick = () => $('about').showModal();
-for (const a of document.querySelectorAll('[data-file]'))
-  a.href = 'https://github.com/rickcedwhat/playwright-smart-vision/blob/main/' + a.dataset.file;
 select(0);
 
 if (playground) {

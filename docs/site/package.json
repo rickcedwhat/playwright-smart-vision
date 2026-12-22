@@ -1,0 +1,16 @@
+{
+  "name": "psv-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node check.mjs",
+    "dev": "npm run build && node serve.mjs"
+  },
+  "dependencies": {
+    "github-slugger": "2.0.0",
+    "highlight.js": "11.13.0",
+    "marked": "16.4.2",
+    "playwright": "1.63.0"
+  }
+}
