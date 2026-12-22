@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script>
+      if (new URLSearchParams(location.search).has('playground'))
+        document.documentElement.classList.add('playground');
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
@@ -35,10 +39,11 @@
     </svg>
     <header>
       <nav>
-        <a class="brand" href="#"
+        <a class="brand" href="./"
           ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
         >
-        <a href="#demo" class="demoNav">Playground</a><a href="#how">How it works</a>
+        <a href="?playground" class="demoNav">Playground</a
+        ><a class="learn" href="?playground#how">How it works</a>
         <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
           ><svg><use href="#git" /></svg> GitHub</a
         >
@@ -58,9 +63,10 @@
             <span class="chip">&lt;canvas&gt;</span>
             <canvas
               id="desktop"
+              tabindex="0"
               width="1200"
               height="752"
-              aria-label="Canvas CRM showing the customer form for Maya Chen. Drag the form or use Move window."
+              aria-label="Canvas CRM showing the customer form for Maya Chen. Drag the form or use arrow keys to reposition it."
             ></canvas>
             <div id="target" hidden></div>
             <div id="pointer" hidden>
@@ -102,8 +108,10 @@
         </div>
       </section>
       <div class="caption">
-        <button id="explain">How the simulation works</button
-        ><a
+        <button id="explain">How the simulation works</button>
+        <a class="explore" href="?playground">Explore the playground →</a>
+        <a
+          class="results"
           data-file="benchmarks/results/notification-toast/README.md#which-assertion-distinguishes-saved-from-failed"
           >See real test results ↗</a
         >

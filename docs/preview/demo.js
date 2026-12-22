@@ -11,8 +11,7 @@ let at = { ...home },
   running = false,
   state = 'Save changes',
   drag,
-  step = 0,
-  autoMove = true;
+  step = 0;
 const saved = 'Saved',
   saving = 'Saving…',
   blue = '#2850e2',
@@ -165,11 +164,7 @@ function clear() {
   status(
     'Simulated Playwright run',
     [
-      $('skip').checked
-        ? 'The app will skip the Saving state.'
-        : autoMove
-          ? 'Auto-move, then live pixel search.'
-          : 'Live pixel search on this canvas.',
+      $('skip').checked ? 'The app will skip the Saving state.' : 'Drag the form or run it as is.',
       'This click always lands at the original point.',
       'Can Playwright find a button inside a canvas?',
     ][mode],
@@ -197,13 +192,6 @@ async function run() {
   controls.forEach((b) => (b.disabled = true));
   try {
     clear();
-    if (autoMove && mode === 0) {
-      status('Moving the window…', 'Same button, different position.');
-      await pause(230);
-      moveWindow();
-      await pause(260);
-    }
-    autoMove = false;
     active(1);
     status('Running…', mode === 0 ? 'Searching the canvas pixels.' : 'Checking the canvas.');
     await pause(390);
@@ -266,7 +254,6 @@ async function run() {
 $('run').onclick = run;
 tabs.forEach((t, i) => (t.onclick = () => select(i)));
 function moveWindow() {
-  autoMove = false;
   at = [{ x: 264, y: 97 }, { x: 28, y: 19 }, home][step++ % 3];
   paint();
 }
@@ -277,7 +264,6 @@ $('moveBtn').onclick = () => {
 $('skip').onchange = clear;
 $('resetBtn').onclick = () => {
   step = 0;
-  autoMove = true;
   at = { ...home };
   $('skip').checked = false;
   select(0);
@@ -286,11 +272,22 @@ function point(e) {
   const r = canvas.getBoundingClientRect();
   return [((e.clientX - r.x) * 600) / r.width, ((e.clientY - r.y) * 376) / r.height];
 }
+canvas.onkeydown = (event) => {
+  const delta = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[
+    event.key
+  ];
+  if (!delta || running) return;
+  event.preventDefault();
+  at = {
+    x: Math.max(4, Math.min(596 - w, at.x + delta[0])),
+    y: Math.max(4, Math.min(372 - h, at.y + delta[1])),
+  };
+  clear();
+};
 canvas.onpointerdown = (e) => {
   if (running) return;
   const [x, y] = point(e);
   if (x < at.x || x > at.x + w || y < at.y || y > at.y + h) return;
-  autoMove = false;
   canvas.setPointerCapture(e.pointerId);
   drag = [x - at.x, y - at.y];
   clear();
@@ -352,3 +349,13 @@ $('explain').onclick = () => $('about').showModal();
 for (const a of document.querySelectorAll('[data-file]'))
   a.href = 'https://github.com/rickcedwhat/playwright-smart-vision/blob/main/' + a.dataset.file;
 select(0);
+
+if (document.documentElement.classList.contains('playground')) {
+  document.title = 'Playground · Playwright Smart Vision';
+  document.querySelector('h1').textContent = 'Compare three approaches';
+  document.querySelector('.intro p').textContent =
+    'Move the window, switch methods or skip the Saving state. Run the test after each change.';
+  document.querySelector('.demoNav').textContent = 'Home';
+  document.querySelector('.demoNav').href = './';
+  document.querySelector('.learn').href = '#how';
+}

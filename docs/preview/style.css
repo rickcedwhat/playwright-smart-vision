@@ -875,3 +875,49 @@ pre div.fail:before {
     gap: 3px;
   }
 }
+
+/* Keep the comparison controls on the playground page. */
+html:not(.playground) :is(.tools, #methods, .results, #how, .chip, #proof),
+.playground .explore {
+  display: none;
+}
+html:not(.playground) #editor {
+  justify-content: center;
+}
+html:not(.playground) pre div {
+  min-height: 2em;
+  line-height: 2;
+}
+html:not(.playground) #editor {
+  padding: 12px 0;
+}
+.caption .explore {
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 15px;
+}
+.caption .explore:hover {
+  text-decoration: underline;
+}
+.playground h1 {
+  font-size: clamp(32px, 4vw, 54px);
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  html:not(.playground) pre div {
+    min-height: 1.75em;
+    line-height: 1.75;
+  }
+}
+@media (max-width: 610px) {
+  .caption .explore {
+    font-size: 12px;
+  }
+  html:not(.playground) pre div {
+    min-height: 1.85em;
+    line-height: 1.85;
+  }
+}
+#desktop:focus-visible {
+  outline: 3px solid white;
+  outline-offset: -5px;
+}
