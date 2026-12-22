@@ -30,8 +30,10 @@ const fillExample = [
   `  const crm = vision.screen('customer');`,
   `  const save = crm.element('save');`,
   `  const email = '${fields[1].value}';`,
+  `  await save.toBeDisabled();`,
   `  await crm.element('name').fill('${fields[0].value}');`,
   `  await crm.element('email').fill(email);`,
+  `  await save.toBeEnabled();`,
   `  await save.click();`,
   `  await save.toHaveVariant('saved');`,
   `});`,
@@ -63,6 +65,10 @@ const snippets = [
     `});`,
   ],
 ];
+function complete(content) {
+  return fields.every(({ key }) => content[key]?.trim());
+}
+
 function paint() {
   document.querySelector('.chip').hidden = at.x < 85 && at.y < 40;
   drawCustomer(ctx, at, state, playground ? customer : values, focusField);
@@ -101,33 +107,51 @@ function drawCustomer(ctx, position, buttonText, content, focus) {
   for (let i = 0; i < 3; i++) box(14 + 15 * i, 14, 9, 9, 5, ['#fb6d66', '#ffc050', '#45c579'][i]);
   label('Customer details', 155, 23, 13, '#3c4251', 600, 'center');
   for (const { key, title, y } of fields) {
-    const text = content[key] || '';
+    const text = focus?.key === key ? focus.text : content[key] || '';
     label(title, 20, y, 13, '#3e4558', 600);
-    box(20, y + 9, 270, 36, 6, '#fff', focus === key ? blue : '#d1d5df');
+    box(20, y + 9, 270, 36, 6, '#fff', focus?.key === key ? blue : '#d1d5df');
     label(text, 31, y + 32, 14);
-    if (focus === key) box(32 + ctx.measureText(text).width, y + 19, 1, 17, 0, blue);
+    if (focus?.key === key) box(32 + ctx.measureText(text).width, y + 19, 1, 17, 0, blue);
   }
   box(0, 191, 310, 1, 0, '#e7e8ee');
-  box(
-    btn.x,
-    btn.y,
-    btn.w,
-    btn.h,
-    7,
-    buttonText === saved ? '#097654' : buttonText === 'Save failed' ? '#b52b42' : blue,
+  const disabled = buttonText === 'Save changes' && !complete(content);
+  const color = disabled
+    ? '#e2e5ec'
+    : buttonText === saved
+      ? '#097654'
+      : buttonText === 'Save failed'
+        ? '#b52b42'
+        : blue;
+  box(btn.x, btn.y, btn.w, btn.h, 7, color);
+  if (disabled) {
+    ctx.beginPath();
+    ctx.arc(btn.x + 20, btn.y + 17, 3.5, Math.PI, 2 * Math.PI);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#626b80';
+    ctx.stroke();
+    box(btn.x + 14.5, btn.y + 17, 11, 8, 2, '#626b80');
+  }
+  label(
+    buttonText,
+    btn.x + btn.w / 2 + (disabled ? 9 : 0),
+    230,
+    14,
+    disabled ? '#545c70' : '#fff',
+    600,
+    'center',
   );
-  label(buttonText, btn.x + btn.w / 2, 230, 14, '#fff', 600, 'center');
   ctx.restore();
 }
 const grab = () => ctx.getImageData(2 * (at.x + btn.x), 2 * (at.y + btn.y), btn.w * 2, btn.h * 2);
 const templates = {};
 for (const value of [saving, saved, 'Save changes']) {
-  state = value;
-  paint();
+  drawCustomer(ctx, home, value, customer);
   templates[value] = grab();
 }
 // Include the label above each empty box so identical input outlines stay distinct.
 if (!playground) {
+  paint();
+  templates.disabled = grab();
   for (const field of fields) {
     templates[field.key] = ctx.getImageData(2 * (at.x + 20), 2 * (at.y + field.y - 13), 540, 116);
   }
@@ -225,7 +249,7 @@ function active(n, fail = false) {
           ? fail
             ? 'fail'
             : 'active'
-          : mode === 0 && i >= 4 && i < n && i < (playground ? 7 : 8)
+          : mode === 0 && i >= 4 && i < n && i < (playground ? 7 : fillExample.length - 1)
             ? 'done'
             : ''),
   );
@@ -236,9 +260,29 @@ function fail(n, title, hint) {
   active(n, true);
   status(title, hint, '#bd293b');
 }
+async function checkAvailability(enabled) {
+  const line = enabled ? 7 : 4;
+  active(line);
+  const hit = locate(enabled ? 'Save changes' : 'disabled');
+  if (!hit)
+    return fail(
+      line,
+      enabled ? 'Expected Save to be enabled' : 'Expected Save to be disabled',
+      'The button image didn’t match.',
+    );
+  marker(...hit);
+  $('pointer').hidden = true;
+  status(
+    enabled ? 'Save is enabled' : 'Save is disabled',
+    enabled ? 'Both fields are filled.' : 'The form is empty.',
+  );
+  await pause(720);
+  $('target').hidden = true;
+  return true;
+}
 async function fillForm() {
   for (const [index, field] of fields.entries()) {
-    const line = 4 + index;
+    const line = 5 + index;
     active(line);
     const hit = locate(field.key);
     if (!hit) return fail(line, 'Field not found', field.title);
@@ -253,14 +297,15 @@ async function fillForm() {
     marker(x, y, false, 270, 36);
     await pause(230);
     $('pointer').hidden = true;
-    focusField = field.key;
+    focusField = { key: field.key, text: '' };
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (let n = reduced ? field.value.length : 1; n <= field.value.length; n++) {
-      values[field.key] = field.value.slice(0, n);
+      focusField.text = field.value.slice(0, n);
       paint();
       if (!reduced) await pause(46);
     }
-    await pause(200);
+    await pause(150);
+    values[field.key] = field.value;
     focusField = undefined;
     paint();
   }
@@ -286,8 +331,12 @@ async function run() {
         'Save changes is painted inside a canvas. Try Smart Vision.',
       );
     }
-    if (!playground && !(await fillForm())) return;
-    const clickLine = playground ? (mode === 1 ? 2 : 4) : 6;
+    if (!playground) {
+      if (!(await checkAvailability(false))) return;
+      if (!(await fillForm())) return;
+      if (!(await checkAvailability(true))) return;
+    }
+    const clickLine = playground ? (mode === 1 ? 2 : 4) : 8;
     active(clickLine);
     if (!playground) status('Saving customer…', 'Finding the Save button.');
     const hit = mode === 1 ? anchor : locate('Save changes');
@@ -311,7 +360,7 @@ async function run() {
     $('pointer').hidden = true;
     evidence = grab();
     if (!playground) {
-      active(7);
+      active(9);
       status('Checking result…', 'Waiting for Saved.');
       await pause(480);
     } else if (mode === 0) {
@@ -327,8 +376,8 @@ async function run() {
     paint();
     await pause(300);
     if (mode === 0 && !locate(saved))
-      return fail(playground ? 6 : 7, 'Expected Saved', 'The final state did not match.');
-    active(8);
+      return fail(playground ? 6 : 9, 'Expected Saved', 'The final state did not match.');
+    active(playground ? 8 : fillExample.length);
     $('target').hidden = true;
     status(
       mode === 0 ? 'Test passed' : 'Click delivered',

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=customer5" />
+    <link rel="stylesheet" href="./style.css?v=availability1" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -198,8 +198,8 @@
               </div>
               <h3>Capture</h3>
               <p>
-                Take a screenshot of the customer form. A single image gives you a starting point for all
-                three controls.
+                Capture the empty form with Save disabled. Fill in both fields and capture it again with
+                Save enabled.
               </p>
             </li>
             <li>
@@ -209,15 +209,16 @@
               </div>
               <h3>Define</h3>
               <p>
-                In <a data-file="docs/template-manager.md">Template Manager</a>, select the button in the
-                screenshot and name it <code>save</code>. You can also review templates created by an
-                agent.
+                In <a data-file="docs/template-manager.md">Template Manager</a>, name the button
+                <code>save</code>. Review the images you or an agent captured. Mark the locked state
+                <code>enabled: false</code> and the ready state <code>enabled: true</code>.
               </p>
             </li>
             <li>
               <div class="drawing example" aria-hidden="true">
                 <div>
                   <code><b>const</b> save = crm.<u>element</u>(<span>'save'</span>);</code>
+                  <code><b>await</b> save.<u>toBeEnabled</u>();</code>
                   <code><b>await</b> save.<u>click</u>();</code>
                 </div>
               </div>
@@ -291,8 +292,8 @@
                 </div>
                 <div class="advice" aria-live="polite">
                   <p id="both">
-                    The team is A/B testing the button text. Either label is valid, and both buttons
-                    save the same customer details. <strong>Keep both images</strong> under the
+                    The team is A/B testing the button text. Either label is valid, and both buttons save
+                    the same customer details. <strong>Keep both images</strong> under the
                     <code>ready</code> variant.
                   </p>
                   <p hidden id="only-new">
@@ -316,9 +317,9 @@
               <div>
                 <h3>The save fails</h3>
                 <p>
-                  The test waits for <code>saved</code>. You can see “Save failed” in the screenshot,
-                  but Smart Vision only knows <code>ready</code> and <code>saved</code>.
-                  It reports <code>none</code> because neither matched.
+                  The test waits for <code>saved</code>. You can see “Save failed” in the screenshot, but
+                  there’s no template for that message. Smart Vision reports <code>none</code> because
+                  none of the known states matched.
                 </p>
               </div>
               <canvas
@@ -340,8 +341,9 @@
                 <code>await save.toHaveVariant('saved');</code>
                 <samp
                   >Element "save" does not have variant "saved". Actual: <strong>"none"</strong>. Weak
-                  variant match: "saved" scored 0.544 (minimum 0.8).<br />No confirmed appearance.
-                  Candidates: saved / saved.png (0.544) · ready / ready.png (0.527)</samp
+                  variant match: "disabled" scored 0.547 (minimum 0.8).<br />No confirmed appearance.
+                  Candidates: disabled / disabled.png (0.547) · saved / saved.png (0.544) · ready /
+                  ready.png (0.527)</samp
                 >
               </figure>
             </article>
@@ -405,6 +407,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=customer5"></script>
+    <script src="./demo.js?v=availability1"></script>
   </body>
 </html>

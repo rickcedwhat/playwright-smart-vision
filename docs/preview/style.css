@@ -882,8 +882,8 @@ html:not(.playground) #editor {
   justify-content: center;
 }
 html:not(.playground) pre div {
-  min-height: 1.78em;
-  line-height: 1.78;
+  min-height: 1.5em;
+  line-height: 1.5;
 }
 html:not(.playground) #editor {
   padding: 12px 0;
@@ -901,8 +901,8 @@ html:not(.playground) #editor {
 }
 @media (min-width: 901px) and (max-width: 1100px) {
   html:not(.playground) pre div {
-    min-height: 1.52em;
-    line-height: 1.52;
+    min-height: 1.35em;
+    line-height: 1.35;
   }
 }
 @media (max-width: 610px) {
@@ -910,8 +910,8 @@ html:not(.playground) #editor {
     font-size: 12px;
   }
   html:not(.playground) pre div {
-    min-height: 1.85em;
-    line-height: 1.85;
+    min-height: 1.5em;
+    line-height: 1.5;
   }
 }
 #desktop:focus-visible {
