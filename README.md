@@ -2,6 +2,8 @@
 
 Computer-vision and OCR-based element assertions for Playwright — local, fast, no GPT Vision required.
 
+[Is Smart Vision a good fit?](docs/guide.md) · [Run the docs site locally](docs/site/README.md)
+
 ## Overview
 
 `playwright-smart-vision` lets you write Playwright tests against applications where DOM access is unavailable or unreliable:

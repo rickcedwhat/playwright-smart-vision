@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script>
+      if (new URLSearchParams(location.search).has('playground'))
+        document.documentElement.classList.add('playground');
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Playwright Smart Vision · Test canvas apps</title>
+    <link rel="stylesheet" href="./style.css?v=availability1" />
+    <meta
+      name="description"
+      content="Test canvas forms and browser-based remote sessions with Playwright. Try the interactive example, then run a real test locally."
+    />
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="mark" viewBox="0 0 36 36">
+        <path
+          d="M2 12V4h8m16 0h8v8M2 24v8h8m16 0h8v-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <path d="M3 18Q18-1 33 18Q18 37 3 18" fill="currentColor" stroke="none" />
+        <circle cx="18" cy="18" r="5.5" fill="white" />
+        <circle cx="18" cy="18" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m10 10 0 0M9 19l3 3 3-3m4-10 3 3-3 3" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.2 3.2.92.1-.71.39-1.2.71-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.29 3.03 1.13a10.65 10.65 0 0 1 5.51 0c2.1-1.42 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.15-5.02 5.43.4.35.75 1.01.75 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
+        >
+        <a href="?playground" class="demoNav">Playground</a
+        ><a class="learn" href="#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
+        <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
+          ><svg><use href="#git" /></svg> GitHub</a
+        >
+        <a class="start" href="canvas.html">Quickstart</a>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>Playwright tests for <em>canvas apps.</em></h1>
+        <p>Find, fill and verify controls by how they look, even when the DOM is just one canvas.</p>
+      </section>
+      <noscript
+        ><p>
+          The interactive form needs JavaScript.
+          <a href="guide.html">Read the example and test steps</a>.
+        </p>
+        <style>
+          .stage,
+          .story,
+          .caption,
+          .more {
+            display: none !important;
+          }
+          noscript p {
+            text-align: center;
+          }
+          noscript a {
+            color: var(--blue);
+            text-decoration: underline;
+          }
+        </style></noscript
+      >
+      <section class="stage" id="demo" aria-label="Interactive canvas simulation">
+        <div class="app">
+          <div class="scene">
+            <div class="canvas-frame">
+              <span class="chip">&lt;canvas&gt;</span>
+              <canvas
+                id="desktop"
+                tabindex="0"
+                width="1200"
+                height="752"
+                aria-label="Canvas CRM showing a customer form with name and email fields. Drag the form or use arrow keys to reposition it."
+              ></canvas>
+              <div id="target" hidden></div>
+              <div id="pointer" hidden>
+                <svg viewBox="0 0 24 27">
+                  <path d="M2 2L21 16L12 17L8 25Z" stroke="white" stroke-width="2" fill="#10152b" />
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="tools">
+            <button id="moveBtn">
+              <svg><use href="#move" /></svg>Move window
+            </button>
+            <label><input id="skip" type="checkbox" role="switch" /><i></i>Skip “Saving…” state</label>
+            <button id="resetBtn" title="Reset playground" aria-label="Reset playground">
+              <svg><use href="#reset" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="runner">
+          <div id="methods" role="group" aria-label="Compare test approaches">
+            <button aria-pressed="true">Smart Vision</button
+            ><button aria-pressed="false">Coordinates</button
+            ><button aria-pressed="false">DOM locator</button>
+          </div>
+          <div id="editor">
+            <pre id="code" aria-label="Example test"></pre>
+            <button id="proof">Where does ‘save’ come from?</button>
+          </div>
+          <div class="outcome">
+            <div role="status" aria-live="polite">
+              <strong id="title"></strong><span id="hint"></span>
+            </div>
+            <button id="run">
+              <svg viewBox="0 0 16 16">
+                <path d="M3 2L14 8L3 14Z" fill="currentColor" stroke="none" /></svg
+              >Run test
+            </button>
+          </div>
+        </div>
+      </section>
+      <div class="caption">
+        <button id="explain">How the simulation works</button>
+        <a class="explore" href="?playground">Explore the playground</a>
+        <a
+          class="results"
+          data-file="benchmarks/results/notification-toast/README.md#which-assertion-distinguishes-saved-from-failed"
+          >See real test results</a
+        >
+      </div>
+      <dialog id="evidence">
+        <form method="dialog"><button aria-label="Close">×</button></form>
+        <h2 id="eTitle">Meet the save element</h2>
+        <p id="eIntro"></p>
+        <div id="crops"></div>
+        <p id="eText"></p>
+        <a data-file="docs/appearance-quickstart.md">Define your own variants</a>
+      </dialog>
+      <dialog id="about">
+        <form method="dialog"><button aria-label="Close">×</button></form>
+        <h2>What runs here?</h2>
+        <p>
+          This page draws a sample CRM inside one canvas. The simulation matches pixels against saved
+          images of labeled fields and button states. It draws the typing and click feedback locally. The
+          playground also illustrates DOM and coordinate lookups. No screenshots leave this page.
+        </p>
+        <p>
+          The code illustrates Playwright tests. The browser isn’t running Playwright or Smart Vision.
+          The real library uses OpenCV and OCR, with behavior that depends on your templates, rendering
+          and timing.
+        </p>
+        <a href="canvas.html" onclick="this.closest('dialog').close()">Run the real quickstart</a>
+      </dialog>
+      <section class="more" id="how">
+        <div>
+          <div class="eyebrow">HOW IT WORKS</div>
+          <h2>What if the UI changes?</h2>
+        </div>
+        <div class="answers">
+          <details>
+            <summary>Do I need new templates when a window moves?</summary>
+            <p>
+              Moving the window leaves the button’s pixels intact. Try <b>Move window</b> and run both
+              the coordinate and Smart Vision examples. A redesign can require new references. In the
+              Inventory trial, a renamed column broke a test, and changing its anchor fixed it without
+              changing the stock assertion.
+            </p>
+            <a data-file="benchmarks/results/inventory-maintenance/README.md"
+              >See the before and after</a
+            >
+          </details>
+          <details>
+            <summary>How do I know it found the right control?</summary>
+            <p>
+              A close visual match can be wrong. In one trial the same template matched both “Settings
+              saved” and “Settings failed”. Scope text to a nearby heading, check the actual value or
+              state, and verify what happened after the click.
+            </p>
+            <a
+              data-file="benchmarks/results/notification-toast/README.md#which-assertion-distinguishes-saved-from-failed"
+              >Compare real assertions</a
+            >
+          </details>
+          <details>
+            <summary>What do I have to maintain?</summary>
+            <p>
+              Keep named templates and their screen definitions with your tests. You can author them
+              yourself or have an agent draft them. Review changes before accepting new images. Use
+              synthetic records because templates, traces and local review notes can retain sensitive
+              data.
+            </p>
+            <a data-file="docs/template-manager.md">Review templates and edits</a>
+          </details>
+          <details>
+            <summary>When should I use regular Playwright?</summary>
+            <p>
+              Use Playwright locators for accessible controls. Add Smart Vision for regions where the
+              controls are only pixels, such as canvas apps and remote desktops inside a browser. Direct
+              native desktop control is outside its scope.
+            </p>
+            <a data-file="packages/core/README.md">Explore the API</a>
+          </details>
+        </div>
+      </section>
+      <div class="story">
+        <section id="workflow" aria-labelledby="steps-title">
+          <div class="eyebrow">How it works</div>
+          <h2 id="steps-title">From a screenshot to <em>save.click()</em></h2>
+          <ol class="steps">
+            <li>
+              <div class="drawing snapshot" aria-hidden="true">
+                <canvas id="capture" width="1200" height="752"></canvas>
+              </div>
+              <h3>Capture</h3>
+              <p>
+                Capture the empty form with Save disabled. Fill in both fields and capture it again with
+                Save enabled.
+              </p>
+            </li>
+            <li>
+              <div class="drawing define" aria-hidden="true">
+                <div class="selection"><canvas id="template" width="278" height="76"></canvas></div>
+                <code>save</code>
+              </div>
+              <h3>Define</h3>
+              <p>
+                In <a data-file="docs/template-manager.md">Template Manager</a>, name the button
+                <code>save</code>. Review the images you or an agent captured. Mark the locked state
+                <code>enabled: false</code> and the ready state <code>enabled: true</code>.
+              </p>
+            </li>
+            <li>
+              <div class="drawing example" aria-hidden="true">
+                <div>
+                  <code><b>const</b> save = crm.<u>element</u>(<span>'save'</span>);</code>
+                  <code><b>await</b> save.<u>toBeEnabled</u>();</code>
+                  <code><b>await</b> save.<u>click</u>();</code>
+                </div>
+              </div>
+              <h3>Test</h3>
+              <p>
+                Use the name in your Playwright test. Smart Vision finds the button on the current screen
+                before clicking it.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section id="evidence-trial" aria-labelledby="trial-title">
+          <div class="eyebrow">Customer form · Simulated examples</div>
+          <h2 id="trial-title">What happens when the UI changes?</h2>
+          <p class="trial-intro">
+            The same test still needs to find the button, click it and see <strong>Saved</strong>.
+          </p>
+          <div class="compare">
+            <div class="pair-labels" aria-hidden="true"><span>Before</span><span>After</span></div>
+            <article>
+              <div>
+                <h3>The window moves</h3>
+                <p>
+                  The button looks the same in its new position. No edits needed. Try dragging the form
+                  in the <a href="#demo">example above</a> and running it again.
+                </p>
+              </div>
+              <canvas
+                id="original"
+                width="1200"
+                height="752"
+                role="img"
+                aria-label="Before, the customer form in its original position"
+              ></canvas>
+              <canvas
+                id="moved"
+                width="1200"
+                height="752"
+                role="img"
+                aria-label="After, the same form moved down and right"
+              ></canvas>
+            </article>
+            <article>
+              <div>
+                <h3>The button label changes</h3>
+                <p>
+                  “Save customer” could be an alternative to “Save changes”, a replacement, or a mistake.
+                </p>
+              </div>
+              <canvas
+                id="oldLabel"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="Before, Save changes button"
+              ></canvas>
+              <canvas
+                id="newLabel"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="After, Save customer button"
+              ></canvas>
+              <section class="decision" aria-labelledby="decision-title">
+                <h4 id="decision-title">Which label is expected?</h4>
+                <div class="choices" role="group" aria-labelledby="decision-title">
+                  <button aria-pressed="true" aria-controls="both">Either label</button>
+                  <button aria-pressed="false" aria-controls="only-new">Only “Save customer”</button>
+                  <button aria-pressed="false" aria-controls="only-old">Only “Save changes”</button>
+                </div>
+                <div class="advice" aria-live="polite">
+                  <p id="both">
+                    The team is A/B testing the button text. Either label is valid, and both buttons save
+                    the same customer details. <strong>Keep both images</strong> under the
+                    <code>ready</code> variant.
+                  </p>
+                  <p hidden id="only-new">
+                    The experiment is over. The team rolled out “Save customer” to everyone.
+                    <strong>Replace the old image</strong> with the new one in the
+                    <code>ready</code> variant.
+                  </p>
+                  <p hidden id="only-old">
+                    The team ended the experiment and kept “Save changes”, but “Save customer” still
+                    appears in the app. <strong>Report the unexpected label</strong> and keep the
+                    original template.
+                  </p>
+                </div>
+                <p class="unchanged">
+                  In all three cases, <strong>the test code stays the same.</strong> It still calls
+                  <code>save.click()</code>.
+                </p>
+              </section>
+            </article>
+            <article>
+              <div>
+                <h3>The save fails</h3>
+                <p>
+                  The test waits for <code>saved</code>. You can see “Save failed” in the screenshot, but
+                  there’s no template for that message. Smart Vision reports <code>none</code> because
+                  none of the known states matched.
+                </p>
+              </div>
+              <canvas
+                id="success"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="Before, green Saved confirmation"
+              ></canvas>
+              <canvas
+                id="failure"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="After, red Save failed message"
+              ></canvas>
+              <figure class="error-sample">
+                <figcaption>Actual assertion output without a failure template</figcaption>
+                <code>await save.toHaveVariant('saved');</code>
+                <samp
+                  >Element "save" does not have variant "saved". Actual: <strong>"none"</strong>. Weak
+                  variant match: "disabled" scored 0.547 (minimum 0.8).<br />No confirmed appearance.
+                  Candidates: disabled / disabled.png (0.547) · saved / saved.png (0.544) · ready /
+                  ready.png (0.527)</samp
+                >
+              </figure>
+            </article>
+          </div>
+          <details class="guidance">
+            <summary>How does Smart Vision help me decide?</summary>
+            <p>
+              When a lookup fails, Smart Vision can show the saved image beside the closest match and
+              suggest a similar template already in your library. If the same text appears twice, it may
+              suggest checking nearby landmarks to narrow the search.
+            </p>
+            <p>
+              Sometimes there isn’t enough evidence to recommend a fix. Smart Vision leaves your
+              templates untouched. You decide whether the change belongs in the test or the app.
+            </p>
+            <p>
+              If the button gains a distinct state like <strong>Pending approval</strong>, give it its
+              own variant. A test that requires <strong>Saved</strong> should still fail while approval
+              is pending.
+            </p>
+            <a data-file="packages/core/README.md#when-the-best-candidate-looks-wrong"
+              >Read about lookup recommendations</a
+            >
+          </details>
+          <a data-file="benchmarks/results/inventory-maintenance/README.md"
+            >See recorded test runs from the Inventory demo</a
+          >
+        </section>
+
+        <ul class="facts" aria-label="Project facts">
+          <li>
+            <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z M14 3v6h5M9 15l2 2 4-5" /></svg
+            ><a data-file="LICENSE">MIT licensed</a>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="14" rx="2" />
+              <path d="M12 18v3m-5 0h10M8 9H6v4m10 0h2V9" /></svg
+            >Local image matching and OCR
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5" /></svg>No
+            AI service needed at runtime
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6m-2-15-4 18" /></svg>Works with
+            existing Playwright tests
+          </li>
+        </ul>
+      </div>
+      <section id="start" class="more">
+        <div>
+          <div class="eyebrow">QUICKSTART</div>
+          <h2>Run a real test.</h2>
+        </div>
+        <div class="answers">
+          <a data-file="docs/canvas-quickstart.md">Try the sample canvas project</a>
+          <a data-file="docs/existing-project-quickstart.md">Add to an existing Playwright project</a>
+          <a href="guide.html">Browse the documentation</a>
+          <a data-file="packages/core/README.md">Read the technical reference</a>
+        </div>
+      </section>
+    </main>
+    <script src="./art.js"></script>
+    <script src="./demo.js?v=availability1"></script>
+  </body>
+</html>
