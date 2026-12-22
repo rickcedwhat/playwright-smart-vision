@@ -306,7 +306,7 @@ async function run() {
       active(5);
       status('Checking Saving…', 'Checking the button image.');
       await pause(640);
-      $('proof').textContent = 'Compare expected and observed images →';
+      $('proof').textContent = 'Compare expected and observed images';
       if (!locate(saving))
         return fail(5, 'Expected “Saving…” · saw “Saved”', 'The app skipped the required state.');
       active(6);
