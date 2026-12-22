@@ -1321,7 +1321,7 @@ html:not(.playground) #start {
   }
   .choices {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
   .choices button {
     font-size: 13px;

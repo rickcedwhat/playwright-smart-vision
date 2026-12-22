@@ -265,8 +265,7 @@
               <div>
                 <h3>The button has a new label</h3>
                 <p>
-                  “Save changes” now says “Save customer”. Should you keep the old image? That depends on
-                  who still sees it.
+                  “Save customer” could be an alternative to “Save changes”, a replacement, or a mistake.
                 </p>
               </div>
               <canvas
@@ -284,32 +283,25 @@
                 aria-label="After, Save customer button"
               ></canvas>
               <section class="decision" aria-labelledby="decision-title">
-                <h4 id="decision-title">Which labels should users see?</h4>
+                <h4 id="decision-title">Which label is expected?</h4>
                 <div class="choices" role="group" aria-labelledby="decision-title">
-                  <button aria-pressed="true" aria-controls="both">Both labels</button>
-                  <button aria-pressed="false" aria-controls="only-new">Only the new one</button>
-                  <button aria-pressed="false" aria-controls="only-old">Only the original</button>
-                  <button aria-pressed="false" aria-controls="unsure">I’m not sure</button>
+                  <button aria-pressed="true" aria-controls="both">Either label</button>
+                  <button aria-pressed="false" aria-controls="only-new">Only “Save customer”</button>
+                  <button aria-pressed="false" aria-controls="only-old">Only “Save changes”</button>
                 </div>
                 <div class="advice" aria-live="polite">
                   <p id="both">
-                    <strong>Keep both images.</strong> During a rollout, either label can mean the button
-                    is ready. Add the new image to the same <code>ready</code> variant. The test still
-                    calls <code>save.click()</code>.
+                    <strong>Keep both images.</strong> Both labels mean the button is ready to save. Add
+                    the new image to the existing <code>ready</code> variant.
                   </p>
                   <p hidden id="only-new">
-                    <strong>Replace the old image.</strong> Once everyone sees “Save customer”, update
-                    the template for <code>save</code>. Keep the name and the test stays the same.
+                    <strong>Replace the old image.</strong> Update the template for
+                    <code>save</code> with a screenshot of “Save customer”. Your test can still call
+                    <code>save.click()</code>.
                   </p>
                   <p hidden id="only-old">
-                    <strong>Report the unexpected change.</strong> Keep the original image. If the
-                    wording matters, assert the label explicitly so a similar-looking button can’t pass
-                    on appearance alone.
-                  </p>
-                  <p hidden id="unsure">
-                    <strong>Pause before editing.</strong> Compare the saved image with the screenshot in
-                    the trace. Ask the feature owner whether a rollout explains the change before
-                    accepting the new label or filing a bug.
+                    <strong>Report the incorrect label.</strong> Keep the original template. If the exact
+                    wording is a requirement, check for “Save changes” explicitly in the test.
                   </p>
                 </div>
               </section>
