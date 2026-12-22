@@ -921,3 +921,10 @@ html:not(.playground) #editor {
   outline: 3px solid white;
   outline-offset: -5px;
 }
+
+/* Reserve room for wrapped status text so a run cannot shift the canvas. */
+@media (max-width: 425px) {
+  .outcome {
+    min-height: 86px;
+  }
+}

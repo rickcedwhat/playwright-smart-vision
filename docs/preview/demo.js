@@ -162,7 +162,7 @@ function clear() {
   $('pointer').hidden = $('target').hidden = true;
   active(-1);
   status(
-    'Simulated Playwright run',
+    'Playwright simulation',
     [
       $('skip').checked ? 'The app will skip the Saving state.' : 'Drag the form or run it as is.',
       'This click always lands at the original point.',
@@ -226,7 +226,7 @@ async function run() {
     evidence = grab();
     if (mode === 0) {
       active(5);
-      status('Checking Saving…', 'Comparing the button with its saved state images.');
+      status('Checking Saving…', 'Checking the button image.');
       await pause(640);
       $('proof').textContent = 'Compare expected and observed images →';
       if (!locate(saving))
@@ -242,7 +242,7 @@ async function run() {
     status(
       mode === 0 ? 'Test passed' : 'Click delivered',
       mode === 0
-        ? 'Found the button and verified Saving → Saved.'
+        ? 'Verified Saving → Saved.'
         : 'The test never checks whether saving succeeded.',
       '#087351',
     );
