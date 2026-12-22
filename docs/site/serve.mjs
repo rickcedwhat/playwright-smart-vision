@@ -11,9 +11,9 @@ const types = {
 };
 export function serve(port = 0) {
   const server = createServer(async (req, res) => {
-    const pathname = new URL(req.url, 'http://localhost').pathname;
-    const file = pathname.match(/^\/playwright-smart-vision\/([\w.-]*)$/)?.[1] ?? null;
     try {
+      const pathname = new URL(req.url, 'http://localhost').pathname;
+      const file = pathname.match(/^\/playwright-smart-vision\/([\w.-]*)$/)?.[1] ?? null;
       if (file === null || file.startsWith('.')) throw Error();
       const name = file || 'index.html';
       const bytes = await readFile('dist/' + name);

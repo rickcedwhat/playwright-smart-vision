@@ -15,6 +15,7 @@ test('add customer', async ({ vision }) => {
   const email = 'maya@example.com';
   await save.toBeDisabled();
   await crm.element('name').fill('Maya Chen');
+  await save.toBeDisabled();
   await crm.element('email').fill(email);
   await save.toBeEnabled();
   await save.click();

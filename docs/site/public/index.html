@@ -82,19 +82,21 @@
       <section class="stage" id="demo" aria-label="Interactive canvas simulation">
         <div class="app">
           <div class="scene">
-            <span class="chip">&lt;canvas&gt;</span>
-            <canvas
-              id="desktop"
-              tabindex="0"
-              width="1200"
-              height="752"
-              aria-label="Canvas CRM showing a customer form with name and email fields. Drag the form or use arrow keys to reposition it."
-            ></canvas>
-            <div id="target" hidden></div>
-            <div id="pointer" hidden>
-              <svg viewBox="0 0 24 27">
-                <path d="M2 2L21 16L12 17L8 25Z" stroke="white" stroke-width="2" fill="#10152b" />
-              </svg>
+            <div class="canvas-frame">
+              <span class="chip">&lt;canvas&gt;</span>
+              <canvas
+                id="desktop"
+                tabindex="0"
+                width="1200"
+                height="752"
+                aria-label="Canvas CRM showing a customer form with name and email fields. Drag the form or use arrow keys to reposition it."
+              ></canvas>
+              <div id="target" hidden></div>
+              <div id="pointer" hidden>
+                <svg viewBox="0 0 24 27">
+                  <path d="M2 2L21 16L12 17L8 25Z" stroke="white" stroke-width="2" fill="#10152b" />
+                </svg>
+              </div>
             </div>
           </div>
           <div class="tools">

@@ -32,6 +32,7 @@ const fillExample = [
   `  const email = '${fields[1].value}';`,
   `  await save.toBeDisabled();`,
   `  await crm.element('name').fill('${fields[0].value}');`,
+  `  await save.toBeDisabled();`,
   `  await crm.element('email').fill(email);`,
   `  await save.toBeEnabled();`,
   `  await save.click();`,
@@ -189,13 +190,13 @@ function marker(x, y, bad = false, width = btn.w, height = btn.h) {
   t.className = bad ? 'bad' : '';
   Object.assign(t.style, {
     left: (x - Math.floor(width / 2)) / 6 + '%',
-    top: canvas.offsetTop + ((y - height / 2) * canvas.clientHeight) / 376 + 'px',
+    top: ((y - height / 2) / 376) * 100 + '%',
     width: width / 6 + '%',
-    height: (height * canvas.clientHeight) / 376 + 'px',
+    height: (height / 376) * 100 + '%',
   });
   Object.assign(p.style, {
     left: x / 6 + '%',
-    top: canvas.offsetTop + (y * canvas.clientHeight) / 376 + 'px',
+    top: (y / 376) * 100 + '%',
   });
 }
 function status(t, desc, color = '#515b70') {
@@ -260,8 +261,7 @@ function fail(n, title, hint) {
   active(n, true);
   status(title, hint, '#bd293b');
 }
-async function checkAvailability(enabled) {
-  const line = enabled ? 7 : 4;
+async function checkAvailability(enabled, line, hint) {
   active(line);
   const hit = locate(enabled ? 'Save changes' : 'disabled');
   if (!hit)
@@ -272,17 +272,14 @@ async function checkAvailability(enabled) {
     );
   marker(...hit);
   $('pointer').hidden = true;
-  status(
-    enabled ? 'Save is enabled' : 'Save is disabled',
-    enabled ? 'Both fields are filled.' : 'The form is empty.',
-  );
+  status(enabled ? 'Save is enabled' : 'Save is disabled', hint);
   await pause(720);
   $('target').hidden = true;
   return true;
 }
 async function fillForm() {
   for (const [index, field] of fields.entries()) {
-    const line = 5 + index;
+    const line = 5 + index * 2;
     active(line);
     const hit = locate(field.key);
     if (!hit) return fail(line, 'Field not found', field.title);
@@ -308,6 +305,8 @@ async function fillForm() {
     values[field.key] = field.value;
     focusField = undefined;
     paint();
+    if (index === 0 && !(await checkAvailability(false, line + 1, 'Email is still empty.')))
+      return false;
   }
   return true;
 }
@@ -332,11 +331,11 @@ async function run() {
       );
     }
     if (!playground) {
-      if (!(await checkAvailability(false))) return;
+      if (!(await checkAvailability(false, 4, 'The form is empty.'))) return;
       if (!(await fillForm())) return;
-      if (!(await checkAvailability(true))) return;
+      if (!(await checkAvailability(true, 8, 'Both fields are filled.'))) return;
     }
-    const clickLine = playground ? (mode === 1 ? 2 : 4) : 8;
+    const clickLine = playground ? (mode === 1 ? 2 : 4) : 9;
     active(clickLine);
     if (!playground) status('Saving customer…', 'Finding the Save button.');
     const hit = mode === 1 ? anchor : locate('Save changes');
@@ -360,7 +359,7 @@ async function run() {
     $('pointer').hidden = true;
     evidence = grab();
     if (!playground) {
-      active(9);
+      active(10);
       status('Checking result…', 'Waiting for Saved.');
       await pause(480);
     } else if (mode === 0) {
@@ -376,7 +375,7 @@ async function run() {
     paint();
     await pause(300);
     if (mode === 0 && !locate(saved))
-      return fail(playground ? 6 : 9, 'Expected Saved', 'The final state did not match.');
+      return fail(playground ? 6 : 10, 'Expected Saved', 'The final state did not match.');
     active(playground ? 8 : fillExample.length);
     $('target').hidden = true;
     status(

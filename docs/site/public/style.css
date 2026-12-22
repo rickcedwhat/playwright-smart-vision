@@ -166,6 +166,10 @@ em {
   display: flex;
   align-items: center;
 }
+.canvas-frame {
+  position: relative;
+  width: 100%;
+}
 canvas {
   width: 100%;
   display: block;
