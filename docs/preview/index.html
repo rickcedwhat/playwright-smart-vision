@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=story1" />
+    <link rel="stylesheet" href="./style.css?v=customer2" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -209,8 +209,8 @@
               </div>
               <h3>Define</h3>
               <p>
-                Name the button <code>save</code> and keep its image with the screen definition. You can
-                do this yourself or review an agent’s draft.
+                In <a data-file="docs/template-manager.md">Template Manager</a>, name the button
+                <code>save</code> or review the image and name an agent picked for you.
               </p>
             </li>
             <li>
@@ -230,11 +230,10 @@
         </section>
 
         <section id="evidence-trial" aria-labelledby="trial-title">
-          <div class="eyebrow">Inventory demo · Recorded test runs</div>
+          <div class="eyebrow">Customer form · Simulated examples</div>
           <h2 id="trial-title">What happens when the UI changes?</h2>
           <p class="trial-intro">
-            The test expects <strong>24 units</strong> of Label Tape. We ran it three times after each
-            change.
+            The same test still needs to find the button, click it and see <strong>Saved</strong>.
           </p>
           <div class="compare">
             <div class="pair-labels" aria-hidden="true"><span>Before</span><span>After</span></div>
@@ -242,74 +241,74 @@
               <div>
                 <h3>The window moved</h3>
                 <p>
-                  All three runs passed. The test found the controls in their new positions without any
-                  template edits.
+                  The button looks the same in its new position. No edits needed. Try dragging the form
+                  in the <a href="#demo">example above</a> and running it again.
                 </p>
               </div>
-              <img
-                loading="lazy"
-                width="520"
-                height="240"
-                src="../../benchmarks/results/inventory-maintenance/baseline-position.png"
-                alt="Before, Warehouse Inventory near the upper left"
-              />
-              <img
-                loading="lazy"
-                width="520"
-                height="240"
-                src="../../benchmarks/results/inventory-maintenance/moved-position.png"
-                alt="After, the same window moved down and right"
-              />
+              <canvas
+                id="original"
+                width="1200"
+                height="752"
+                role="img"
+                aria-label="Before, the customer form in its original position"
+              ></canvas>
+              <canvas
+                id="moved"
+                width="1200"
+                height="752"
+                role="img"
+                aria-label="After, the same form moved down and right"
+              ></canvas>
             </article>
             <article>
               <div>
-                <h3>A column was renamed</h3>
+                <h3>The button was renamed</h3>
                 <p>
-                  All three runs failed when <code>SKU</code> became <code>Item code</code>. We switched
-                  the test to the neighboring <code>Item</code> heading. All three replays passed.
+                  If the new label is intentional, update the reference image for <code>save</code>. The
+                  test still calls <code>save.click()</code>.
                 </p>
               </div>
-              <img
-                loading="lazy"
-                width="205"
-                height="44"
-                src="../../benchmarks/results/inventory-maintenance/moved-header.png"
-                alt="Before, columns SKU and Item"
-              />
-              <img
-                loading="lazy"
-                width="205"
-                height="44"
-                src="../../benchmarks/results/inventory-maintenance/appearance-header.png"
-                alt="After, Item code and Item"
-              />
+              <canvas
+                id="oldLabel"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="Before, Save changes button"
+              ></canvas>
+              <canvas
+                id="newLabel"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="After, Save customer button"
+              ></canvas>
             </article>
-            <article class="stock">
+            <article>
               <div>
-                <h3>The stock count was wrong</h3>
+                <h3>The save failed</h3>
                 <p>
-                  The repaired test still expected <strong>24 units</strong>. It read
-                  <strong>0 units</strong> and caught the regression on all three runs.
+                  The button now says <strong>Save failed</strong>. Keep the expected
+                  <code>saved</code> variant. The test should fail until the app is fixed.
                 </p>
               </div>
-              <img
-                loading="lazy"
-                width="290"
-                height="78"
-                src="../../benchmarks/results/inventory-maintenance/appearance-stock.png"
-                alt="Before, Label Tape LT240 with 24 units"
-              />
-              <img
-                loading="lazy"
-                width="290"
-                height="78"
-                src="../../benchmarks/results/inventory-maintenance/regression-stock.png"
-                alt="After, Label Tape LT240 with 0 units"
-              />
+              <canvas
+                id="success"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="Before, green Saved confirmation"
+              ></canvas>
+              <canvas
+                id="failure"
+                width="620"
+                height="294"
+                role="img"
+                aria-label="After, red Save failed message"
+              ></canvas>
             </article>
           </div>
           <a data-file="benchmarks/results/inventory-maintenance/README.md"
-            >Inspect the screenshots, test changes and results</a
+            >See recorded test runs from the Inventory demo</a
           >
         </section>
 
@@ -347,6 +346,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=story1"></script>
+    <script src="./demo.js?v=customer2"></script>
   </body>
 </html>

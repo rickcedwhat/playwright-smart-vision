@@ -7,6 +7,7 @@ const fields = [
   { key: 'name', title: 'Full name', y: 65, value: 'Maya Chen' },
   { key: 'email', title: 'Email address', y: 135, value: 'maya@example.com' },
 ];
+const customer = Object.fromEntries(fields.map((f) => [f.key, f.value]));
 let values = {},
   focusField;
 const tabs = [...$('methods').children],
@@ -62,30 +63,34 @@ const snippets = [
     `});`,
   ],
 ];
-function box(x, y, w, h, r, fill, line) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (line) {
-    ctx.strokeStyle = line;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-}
-function label(s, x, y, size, color = '#1c2434', weight = 500, align = 'left') {
-  ctx.fillStyle = color;
-  ctx.font = weight + ' ' + size + 'px -apple-system,BlinkMacSystemFont,Arial';
-  ctx.textAlign = align;
-  ctx.fillText(s, x, y);
-}
 function paint() {
   document.querySelector('.chip').hidden = at.x < 85 && at.y < 40;
+  drawCustomer(ctx, at, state, playground ? customer : values, focusField);
+}
+
+function drawCustomer(ctx, position, buttonText, content, focus) {
+  function box(x, y, w, h, r, fill, line) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (line) {
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  function label(s, x, y, size, color = '#1c2434', weight = 500, align = 'left') {
+    ctx.fillStyle = color;
+    ctx.font = weight + ' ' + size + 'px -apple-system,BlinkMacSystemFont,Arial';
+    ctx.textAlign = align;
+    ctx.fillText(s, x, y);
+  }
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(bg, 0, 0);
   ctx.save();
-  ctx.translate(at.x, at.y);
+  ctx.translate(position.x, position.y);
   ctx.shadowColor = '#0c103e6b';
   ctx.shadowBlur = 36;
   ctx.shadowOffsetY = 18;
@@ -95,16 +100,23 @@ function paint() {
   box(0, 24, w, 13, 0, '#f3f4f7');
   for (let i = 0; i < 3; i++) box(14 + 15 * i, 14, 9, 9, 5, ['#fb6d66', '#ffc050', '#45c579'][i]);
   label('Customer details', 155, 23, 13, '#3c4251', 600, 'center');
-  for (const { key, title, y, value } of fields) {
-    const text = playground ? value : values[key] || '';
+  for (const { key, title, y } of fields) {
+    const text = content[key] || '';
     label(title, 20, y, 13, '#3e4558', 600);
-    box(20, y + 9, 270, 36, 6, '#fff', focusField === key ? blue : '#d1d5df');
+    box(20, y + 9, 270, 36, 6, '#fff', focus === key ? blue : '#d1d5df');
     label(text, 31, y + 32, 14);
-    if (focusField === key) box(32 + ctx.measureText(text).width, y + 19, 1, 17, 0, blue);
+    if (focus === key) box(32 + ctx.measureText(text).width, y + 19, 1, 17, 0, blue);
   }
   box(0, 191, 310, 1, 0, '#e7e8ee');
-  box(btn.x, btn.y, btn.w, btn.h, 7, state === saved ? '#097654' : blue);
-  label(state, btn.x + btn.w / 2, 230, 14, '#fff', 600, 'center');
+  box(
+    btn.x,
+    btn.y,
+    btn.w,
+    btn.h,
+    7,
+    buttonText === saved ? '#097654' : buttonText === 'Save failed' ? '#b52b42' : blue,
+  );
+  label(buttonText, btn.x + btn.w / 2, 230, 14, '#fff', 600, 'center');
   ctx.restore();
 }
 const grab = () => ctx.getImageData(2 * (at.x + btn.x), 2 * (at.y + btn.y), btn.w * 2, btn.h * 2);
@@ -444,4 +456,15 @@ if (playground) {
 if (!playground) {
   $('capture').getContext('2d').drawImage(canvas, 0, 0);
   $('template').getContext('2d').putImageData(templates['Save changes'], 0, 0);
+  drawCustomer($('original').getContext('2d'), home, 'Save changes', customer);
+  drawCustomer($('moved').getContext('2d'), { x: 264, y: 97 }, 'Save changes', customer);
+  // Show the bottom of the same form, including the email for context.
+  for (const [id, text] of Object.entries({
+    oldLabel: 'Save changes',
+    newLabel: 'Save customer',
+    success: saved,
+    failure: 'Save failed',
+  })) {
+    drawCustomer($(id).getContext('2d'), { x: 0, y: -115 }, text, customer);
+  }
 }

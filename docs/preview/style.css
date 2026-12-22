@@ -1119,23 +1119,17 @@ html:not(.playground) #editor {
 .compare article:nth-child(2) {
   border-top: 1px solid var(--rule);
 }
-.compare img {
-  display: block;
+.compare canvas {
   width: 100%;
   height: auto;
   border-radius: 8px;
   border: 1px solid #dcdfe7;
+  cursor: default;
 }
-.compare article:nth-child(3) img {
-  object-fit: scale-down;
-  background: #f5f7fa;
-}
-.compare .stock img {
-  object-fit: scale-down;
-  background: white;
-}
-.compare .stock img:last-child {
-  border-color: #d48a89;
+.story .steps a,
+#evidence-trial p a {
+  color: var(--blue);
+  font: inherit;
 }
 #evidence-trial a {
   color: var(--blue);
