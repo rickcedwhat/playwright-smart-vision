@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Playwright Smart Vision · Canvas playground</title>
-    <link rel="stylesheet" href="./style.css?v=links1" />
+    <link rel="stylesheet" href="./style.css?v=story1" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -42,7 +42,7 @@
           ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
         >
         <a href="?playground" class="demoNav">Playground</a
-        ><a class="learn" href="?playground#how">How it works</a>
+        ><a class="learn" href="#workflow">How it works</a>
         <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
           ><svg><use href="#git" /></svg> GitHub</a
         >
@@ -187,6 +187,153 @@
           </details>
         </div>
       </section>
+      <div class="story">
+        <section id="workflow" aria-labelledby="steps-title">
+          <div class="eyebrow">How it works</div>
+          <h2 id="steps-title">From a screenshot to <em>save.click()</em></h2>
+          <ol class="steps">
+            <li>
+              <div class="drawing snapshot" aria-hidden="true">
+                <canvas id="capture" width="1200" height="752"></canvas>
+              </div>
+              <h3>Capture</h3>
+              <p>
+                Take a screenshot of the customer form. A single image gives you a starting point for all
+                three controls.
+              </p>
+            </li>
+            <li>
+              <div class="drawing define" aria-hidden="true">
+                <div class="selection"><canvas id="template" width="278" height="76"></canvas></div>
+                <code>save</code>
+              </div>
+              <h3>Define</h3>
+              <p>
+                Name the button <code>save</code> and keep its image with the screen definition. You can
+                do this yourself or review an agent’s draft.
+              </p>
+            </li>
+            <li>
+              <div class="drawing example" aria-hidden="true">
+                <div>
+                  <code><b>const</b> save = crm.<u>element</u>(<span>'save'</span>);</code>
+                  <code><b>await</b> save.<u>click</u>();</code>
+                </div>
+              </div>
+              <h3>Test</h3>
+              <p>
+                Use the name in your Playwright test. Smart Vision finds the button on the current screen
+                before clicking it.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section id="evidence-trial" aria-labelledby="trial-title">
+          <div class="eyebrow">Inventory demo · Recorded test runs</div>
+          <h2 id="trial-title">What happens when the UI changes?</h2>
+          <p class="trial-intro">
+            The test expects <strong>24 units</strong> of Label Tape. We ran it three times after each
+            change.
+          </p>
+          <div class="compare">
+            <div class="pair-labels" aria-hidden="true"><span>Before</span><span>After</span></div>
+            <article>
+              <div>
+                <h3>The window moved</h3>
+                <p>
+                  All three runs passed. The test found the controls in their new positions without any
+                  template edits.
+                </p>
+              </div>
+              <img
+                loading="lazy"
+                width="520"
+                height="240"
+                src="../../benchmarks/results/inventory-maintenance/baseline-position.png"
+                alt="Before, Warehouse Inventory near the upper left"
+              />
+              <img
+                loading="lazy"
+                width="520"
+                height="240"
+                src="../../benchmarks/results/inventory-maintenance/moved-position.png"
+                alt="After, the same window moved down and right"
+              />
+            </article>
+            <article>
+              <div>
+                <h3>A column was renamed</h3>
+                <p>
+                  All three runs failed when <code>SKU</code> became <code>Item code</code>. We switched
+                  the test to the neighboring <code>Item</code> heading. All three replays passed.
+                </p>
+              </div>
+              <img
+                loading="lazy"
+                width="205"
+                height="44"
+                src="../../benchmarks/results/inventory-maintenance/moved-header.png"
+                alt="Before, columns SKU and Item"
+              />
+              <img
+                loading="lazy"
+                width="205"
+                height="44"
+                src="../../benchmarks/results/inventory-maintenance/appearance-header.png"
+                alt="After, Item code and Item"
+              />
+            </article>
+            <article class="stock">
+              <div>
+                <h3>The stock count was wrong</h3>
+                <p>
+                  The repaired test still expected <strong>24 units</strong>. It read
+                  <strong>0 units</strong> and caught the regression on all three runs.
+                </p>
+              </div>
+              <img
+                loading="lazy"
+                width="290"
+                height="78"
+                src="../../benchmarks/results/inventory-maintenance/appearance-stock.png"
+                alt="Before, Label Tape LT240 with 24 units"
+              />
+              <img
+                loading="lazy"
+                width="290"
+                height="78"
+                src="../../benchmarks/results/inventory-maintenance/regression-stock.png"
+                alt="After, Label Tape LT240 with 0 units"
+              />
+            </article>
+          </div>
+          <a data-file="benchmarks/results/inventory-maintenance/README.md"
+            >Inspect the screenshots, test changes and results</a
+          >
+        </section>
+
+        <ul class="facts" aria-label="Project facts">
+          <li>
+            <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z M14 3v6h5M9 15l2 2 4-5" /></svg
+            ><a data-file="LICENSE">MIT licensed</a>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="14" rx="2" />
+              <path d="M12 18v3m-5 0h10M8 9H6v4m10 0h2V9" /></svg
+            >Local image matching and OCR
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5" /></svg>No
+            AI service needed at runtime
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6m-2-15-4 18" /></svg>Works with
+            existing Playwright tests
+          </li>
+        </ul>
+      </div>
       <section id="start" class="more">
         <div>
           <div class="eyebrow">QUICKSTART</div>
@@ -200,6 +347,6 @@
       </section>
     </main>
     <script src="./art.js"></script>
-    <script src="./demo.js?v=links1"></script>
+    <script src="./demo.js?v=story1"></script>
   </body>
 </html>

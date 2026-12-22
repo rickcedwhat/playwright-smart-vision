@@ -440,3 +440,8 @@ if (playground) {
   document.querySelector('.demoNav').href = './';
   document.querySelector('.learn').href = '#how';
 }
+
+if (!playground) {
+  $('capture').getContext('2d').drawImage(canvas, 0, 0);
+  $('template').getContext('2d').putImageData(templates['Save changes'], 0, 0);
+}

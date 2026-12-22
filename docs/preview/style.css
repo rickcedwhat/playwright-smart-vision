@@ -925,3 +925,358 @@ html:not(.playground) #editor {
     min-height: 86px;
   }
 }
+
+/* The opening simulation and playground keep their original layout. */
+.playground .story {
+  display: none;
+}
+.story {
+  margin-top: 82px;
+}
+.story section {
+  padding: 70px 0 76px;
+  border-top: 1px solid var(--rule);
+}
+.story .eyebrow {
+  text-transform: uppercase;
+}
+.story h2 {
+  font-size: clamp(34px, 3.5vw, 48px);
+  margin: 14px 0 34px;
+  line-height: 1.1;
+}
+.story h3 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  margin: 0 0 10px;
+}
+.story p {
+  color: var(--grey);
+  font-size: 16px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+}
+.story p strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.story p code {
+  font:
+    0.9em Menlo,
+    monospace;
+  color: #283453;
+  background: #eaecef;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.story ul,
+.story ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3%;
+  counter-reset: step;
+}
+.steps li {
+  counter-increment: step;
+  min-width: 0;
+}
+.steps h3:before {
+  content: counter(step, decimal-leading-zero);
+  font:
+    500 15px Menlo,
+    monospace;
+  color: var(--blue);
+  margin-right: 12px;
+  vertical-align: 2px;
+}
+.drawing {
+  height: clamp(150px, 15vw, 194px);
+  border-radius: 12px;
+  background-color: #eceffa;
+  background-image: radial-gradient(#cdd4ed 0.85px, transparent 0.9px);
+  background-size: 12px 12px;
+  background-position: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  margin-bottom: 22px;
+}
+.drawing canvas {
+  cursor: default;
+}
+.snapshot canvas {
+  width: auto;
+  height: 76%;
+  max-width: 90%;
+  object-fit: contain;
+  border-radius: 7px;
+  box-shadow: 0 5px 11px #2830612b;
+}
+.define {
+  flex-direction: column;
+  gap: 17px;
+  padding-top: 19px;
+}
+.define code {
+  font:
+    14px Menlo,
+    monospace;
+  color: var(--blue);
+  background: #fff;
+  border: 1px solid #c4d0fb;
+  border-radius: 5px;
+  padding: 4px 9px;
+}
+.selection {
+  position: relative;
+  border: 1px solid var(--blue);
+  padding: 9px;
+  background: #fff;
+}
+.selection canvas {
+  width: 139px;
+}
+.selection:before,
+.selection:after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: white;
+  border: 1.5px solid var(--blue);
+  top: -4px;
+  left: -4px;
+  box-shadow:
+    159px 0 0 -1px white,
+    159px 0 0 0 var(--blue);
+}
+.selection:after {
+  top: auto;
+  bottom: -4px;
+}
+.example > div {
+  padding: 16px 14px;
+  background: #fff;
+  border: 1px solid #d4d9e9;
+  border-radius: 8px;
+  box-shadow: 0 4px 8px #28306112;
+}
+.example code {
+  display: block;
+  font:
+    clamp(11px, 1vw, 14px)/2 Menlo,
+    monospace;
+  color: #29334b;
+  letter-spacing: -0.03em;
+}
+.example b {
+  font-weight: 400;
+  color: #8b39aa;
+}
+.example u {
+  color: #1258ce;
+  text-decoration: none;
+}
+.example span {
+  color: #06704d;
+}
+#evidence-trial h2 {
+  margin-bottom: 14px;
+}
+.trial-intro {
+  max-width: 690px;
+}
+.compare {
+  margin: 32px 0 24px;
+}
+.compare article,
+.pair-labels {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  column-gap: 3%;
+  align-items: center;
+}
+.pair-labels {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--grey);
+  margin-bottom: 10px;
+}
+.pair-labels span:first-child {
+  grid-column: 2;
+}
+.compare article {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.compare article:nth-child(2) {
+  border-top: 1px solid var(--rule);
+}
+.compare img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid #dcdfe7;
+}
+.compare article:nth-child(3) img {
+  object-fit: scale-down;
+  background: #f5f7fa;
+}
+.compare .stock img {
+  object-fit: scale-down;
+  background: white;
+}
+.compare .stock img:last-child {
+  border-color: #d48a89;
+}
+#evidence-trial a {
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 550;
+}
+.story a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.story .facts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 30px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+}
+.facts li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.facts svg {
+  width: 21px;
+  height: 21px;
+  color: var(--blue);
+  flex-shrink: 0;
+}
+html:not(.playground) #start {
+  margin-top: 0;
+}
+@media (max-width: 1100px) {
+  .story .facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .compare article,
+  .pair-labels {
+    grid-template-columns: 1.35fr 1fr 1fr;
+  }
+  .example > div {
+    padding: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .story {
+    margin-top: 58px;
+  }
+  .story section {
+    padding: 48px 0;
+  }
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 19px;
+  }
+  .steps li {
+    display: grid;
+    grid-template-columns: 46% 1fr;
+    column-gap: 20px;
+    align-content: center;
+  }
+  .steps h3 {
+    align-self: end;
+  }
+  .drawing {
+    grid-row: span 2;
+    margin: 0;
+  }
+  .compare article {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 18px;
+  }
+  .compare article div {
+    grid-column: 1/-1;
+  }
+  .pair-labels {
+    display: none;
+  }
+  .compare article div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 3%;
+  }
+  .compare article div > * {
+    grid-column: 1/-1;
+  }
+  .compare article div:before,
+  .compare article div:after {
+    grid-row: 3;
+    margin: 14px 0 -11px;
+    color: var(--grey);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .compare article div:before {
+    content: 'Before';
+    grid-column: 1;
+  }
+  .compare article div:after {
+    content: 'After';
+    grid-column: 2;
+  }
+  .compare {
+    margin-top: 20px;
+  }
+}
+@media (max-width: 610px) {
+  .story section {
+    padding: 40px 0;
+  }
+  .story h2 {
+    font-size: 32px;
+    margin-bottom: 24px;
+  }
+  .story p {
+    font-size: 15px;
+  }
+  .story h3 {
+    font-size: 20px;
+  }
+  .steps li {
+    display: block;
+  }
+  .steps {
+    gap: 28px;
+  }
+  .drawing {
+    height: 165px;
+    margin-bottom: 16px;
+  }
+  .example code {
+    font-size: 12px;
+  }
+  .story .facts {
+    grid-template-columns: 1fr;
+  }
+  .compare article {
+    padding: 22px 0;
+  }
+}
