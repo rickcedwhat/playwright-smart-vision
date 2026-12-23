@@ -1,0 +1,110 @@
+{
+  "name": "customer",
+  "sections": [],
+  "elements": [
+    {
+      "name": "name",
+      "filename": "name.png",
+      "type": "field",
+      "x": 130,
+      "y": 106,
+      "width": 281,
+      "height": 65,
+      "boxIds": [
+        3
+      ],
+      "labelIds": [
+        1
+      ],
+      "ocrRect": {
+        "x": 6,
+        "y": 24,
+        "width": 269,
+        "height": 35
+      },
+      "authoring": {
+        "layout": "{\"width\":281,\"height\":65,\"fields\":[{\"x\":4,\"y\":22,\"width\":273,\"height\":39}],\"labels\":[{\"x\":6,\"y\":4,\"width\":59,\"height\":10}],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 6,
+          "y": 24,
+          "width": 269,
+          "height": 35
+        }
+      }
+    },
+    {
+      "name": "email",
+      "filename": "email.png",
+      "type": "field",
+      "x": 130,
+      "y": 176,
+      "width": 281,
+      "height": 65,
+      "boxIds": [
+        4
+      ],
+      "labelIds": [
+        2
+      ],
+      "ocrRect": {
+        "x": 6,
+        "y": 24,
+        "width": 269,
+        "height": 35
+      },
+      "authoring": {
+        "layout": "{\"width\":281,\"height\":65,\"fields\":[{\"x\":4,\"y\":22,\"width\":273,\"height\":39}],\"labels\":[{\"x\":6,\"y\":4,\"width\":87,\"height\":10}],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 6,
+          "y": 24,
+          "width": 269,
+          "height": 35
+        }
+      }
+    },
+    {
+      "name": "save",
+      "type": "button",
+      "x": 264,
+      "y": 259,
+      "width": 144,
+      "height": 43,
+      "boxIds": [
+        5
+      ],
+      "ocrRect": {
+        "x": 2,
+        "y": 2,
+        "width": 140,
+        "height": 39
+      },
+      "authoring": {
+        "layout": "{\"width\":144,\"height\":43,\"fields\":[{\"x\":0,\"y\":0,\"width\":144,\"height\":43}],\"labels\":[],\"extra\":[],\"parts\":[]}",
+        "generatedParts": [],
+        "generatedOcrRect": {
+          "x": 2,
+          "y": 2,
+          "width": 140,
+          "height": 39
+        }
+      },
+      "variants": {
+        "disabled": {
+          "filename": "save/disabled.png",
+          "enabled": false
+        },
+        "ready": {
+          "filename": "save/ready.png",
+          "enabled": true
+        },
+        "saved": {
+          "filename": "save/saved.png",
+          "enabled": false
+        }
+      }
+    }
+  ],
+  "appliedAt": 1798064340766
+}

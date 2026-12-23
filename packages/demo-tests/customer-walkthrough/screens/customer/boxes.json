@@ -1,0 +1,61 @@
+{
+  "width": 600,
+  "height": 376,
+  "boxes": [
+    {
+      "id": 1,
+      "x": 115,
+      "y": 55,
+      "width": 311,
+      "height": 38
+    },
+    {
+      "id": 2,
+      "x": 442,
+      "y": 74,
+      "width": 77,
+      "height": 62
+    },
+    {
+      "id": 3,
+      "x": 134,
+      "y": 128,
+      "width": 273,
+      "height": 39
+    },
+    {
+      "id": 4,
+      "x": 134,
+      "y": 198,
+      "width": 273,
+      "height": 39
+    },
+    {
+      "id": 5,
+      "x": 264,
+      "y": 259,
+      "width": 144,
+      "height": 43
+    }
+  ],
+  "labels": [
+    {
+      "id": 1,
+      "x": 136,
+      "y": 110,
+      "width": 59,
+      "height": 10,
+      "text": "Full name",
+      "confidence": 96
+    },
+    {
+      "id": 2,
+      "x": 136,
+      "y": 180,
+      "width": 87,
+      "height": 10,
+      "text": "Email address",
+      "confidence": 95
+    }
+  ]
+}

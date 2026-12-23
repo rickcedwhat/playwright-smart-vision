@@ -217,3 +217,35 @@ article footer {
     font-size: 16px;
   }
 }
+
+article video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #151924;
+}
+article img {
+  vertical-align: middle;
+}
+article table img {
+  display: block;
+  background: #272e3d;
+  border: none;
+  border-radius: 0;
+}
+
+article em {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-family: inherit;
+  letter-spacing: normal;
+}
+article p:has(video) + p > em:only-child {
+  display: block;
+  font-size: 14px;
+  line-height: 1.5;
+  font-style: normal;
+  color: var(--grey);
+}

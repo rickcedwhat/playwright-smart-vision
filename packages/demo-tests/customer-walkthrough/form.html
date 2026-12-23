@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Customer details</title>
+<style>
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+    width: 600px;
+    height: 376px;
+    outline: none;
+  }
+</style>
+<canvas width="1200" height="752" tabindex="0"></canvas>
+<script src="../../../docs/site/public/art.js"></script>
+<script src="../../../docs/site/public/customer.js"></script>
+<script>
+  const canvas = document.querySelector('canvas');
+  const values = {};
+  let active, result;
+  function render() {
+    drawCustomer(
+      canvas.getContext('2d'),
+      home,
+      result || 'Save changes',
+      values,
+      active && { key: active, text: values[active] || '' },
+    );
+  }
+  canvas.onclick = (event) => {
+    const x = event.offsetX - home.x,
+      y = event.offsetY - home.y;
+    active = fields.find((f) => x >= 20 && x < 290 && y >= f.y + 9 && y < f.y + 45)?.key;
+    if (x >= btn.x && x < btn.x + btn.w && y >= btn.y && y < btn.y + btn.h && complete(values)) {
+      result = location.search === '?failure' ? 'Save failed' : saved;
+    }
+    render();
+  };
+  canvas.onkeydown = (event) => {
+    if (!active || event.metaKey || event.ctrlKey || event.altKey) return;
+    const text = values[active] || '';
+    if (event.key.length === 1) values[active] = text + event.key;
+    else if (event.key === 'Backspace') values[active] = text.slice(0, -1);
+    else return;
+    result = undefined;
+    render();
+  };
+  render();
+</script>

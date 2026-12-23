@@ -5,11 +5,12 @@ import GithubSlugger from 'github-slugger';
 import hljs from 'highlight.js';
 
 const repo = 'https://github.com/rickcedwhat/playwright-smart-vision/blob/main/';
-const groups = { 0: 'Get started', 3: 'Guides', 6: 'Reference' };
+const groups = { 0: 'Get started', 3: 'Guides', 7: 'Reference' };
 const pages = [
   ['guide', 'Is it a good fit?', 'docs/guide.md'],
   ['canvas', 'Try the sample CRM', 'docs/canvas-quickstart.md'],
   ['existing', 'Use your own project', 'docs/existing-project-quickstart.md'],
+  ['customer', 'Customer walkthrough', 'docs/customer-walkthrough.md'],
   ['templates', 'Template Manager', 'docs/template-manager.md'],
   ['lab', 'Appearance Lab', 'docs/appearance-quickstart.md'],
   [
@@ -35,13 +36,13 @@ function link(href, source = '') {
     if (suffix === '#interactive-example') return './';
     if (suffix === '#playground') return './?playground';
   }
-  if (target.endsWith('.png')) {
+  if (/\.(png|mp4|vtt)$/.test(target)) {
     out = path.basename(target);
     copyFileSync('../../' + target, 'dist/' + out);
   }
   return out + suffix;
 }
-for (const file of ['art.js', 'demo.js', 'style.css', 'guide.css', 'guide.js'])
+for (const file of ['art.js', 'customer.js', 'demo.js', 'style.css', 'guide.css', 'guide.js'])
   copyFileSync('public/' + file, 'dist/' + file);
 const home = readFileSync('public/index.html', 'utf8').replace(
   /data-file="([^"]+)"/g,
@@ -65,6 +66,16 @@ for (const [index, [slug, label, src]] of pages.entries()) {
         return `<h${depth} id="${id}">${title}</h${depth}>`;
       },
       link(token) {
+        // A linked screenshot stays usable on GitHub and becomes a player here.
+        const poster = token.tokens[0];
+        if (token.href.endsWith('.mp4') && poster?.type === 'image') {
+          const video = link(token.href, src);
+          const captions = link(token.href.replace(/\.mp4$/, '.vtt'), src);
+          const label = escape(poster.text).replaceAll('"', '&quot;');
+          return `<video controls playsinline preload="none" poster="${link(poster.href, src)}" aria-label="${label}" src="${video}">
+            <track kind="captions" src="${captions}" srclang="en" label="English">
+            ${label}</video>`;
+        }
         token.href = link(token.href, src);
         return false;
       },

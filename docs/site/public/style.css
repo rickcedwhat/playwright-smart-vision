@@ -1390,3 +1390,11 @@ html:not(.playground) #start {
     padding: 10px;
   }
 }
+
+.walkthrough {
+  display: inline-block;
+  margin-top: 24px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.walkthrough:hover { text-decoration: underline; }
