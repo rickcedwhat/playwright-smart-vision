@@ -1,0 +1,84 @@
+name: Publish docs and previews
+on:
+  workflow_run:
+    workflows: [Documentation site]
+    types: [completed]
+
+# Only this default-branch workflow can publish. Never execute a PR's build output.
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'pull_request' ||
+        (github.event.workflow_run.head_branch == 'main' &&
+         contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+    concurrency:
+      group: docs-pages
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node docs/site/preview/plan.mjs
+      - uses: actions/download-artifact@v5
+        if: steps.plan.outputs.action == 'preview' || steps.plan.outputs.action == 'production'
+        with:
+          name: docs-site
+          path: incoming
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Update the combined site
+        if: steps.plan.outputs.action
+        env:
+          ACTION: ${{ steps.plan.outputs.action }}
+          PR: ${{ steps.plan.outputs.pr }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            git worktree add -B gh-pages published origin/gh-pages
+          else
+            git worktree add --orphan -b gh-pages published
+          fi
+          node docs/site/preview/stage.mjs
+          git -C published add --all
+          if ! git -C published diff --cached --quiet; then
+            git -C published -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Docs $ACTION $PR at $SHA"
+            git -C published push origin HEAD:gh-pages
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.plan.outputs.action
+        with:
+          path: published
+      - uses: actions/deploy-pages@v4
+        id: deploy
+        if: steps.plan.outputs.action
+      - name: Update the PR comment
+        if: steps.plan.outputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.plan.outputs.pr }}
+          ACTION: ${{ steps.plan.outputs.action }}
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: node docs/site/preview/comment.mjs
