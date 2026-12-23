@@ -1,12 +1,18 @@
 name: Documentation site
+run-name: ${{ github.event_name == 'pull_request' && format('Docs PR {0}', github.event.number) || 'Docs production' }}
 on:
   pull_request:
-    paths:
+    types: [opened, synchronize, reopened, closed]
+    paths: &docs
       - 'docs/**'
       - 'packages/demo-tests/customer-walkthrough/**'
       - 'packages/core/README.md'
       - 'packages/core/skills/psv-test-writing/references/appearances.md'
       - '.github/workflows/docs.yml'
+      - '.github/workflows/docs-publish.yml'
+  push:
+    branches: [main]
+    paths: *docs
   workflow_dispatch:
 
 permissions:
@@ -14,6 +20,7 @@ permissions:
 
 jobs:
   check:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -29,22 +36,17 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm test
-      - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
+          name: docs-site
           path: docs/site/dist
+          if-no-files-found: error
+          retention-days: 3
 
-  publish:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: check
+  # A closed PR needs cleanup even when its merged commit cannot be built.
+  closed:
+    if: github.event.action == 'closed'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - run: echo "Remove the preview for this PR"
