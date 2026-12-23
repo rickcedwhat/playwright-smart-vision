@@ -75,9 +75,15 @@ try {
   assert(walkthrough.includes(example), 'Customer walkthrough and guide examples differ');
   const spec = readFileSync('../../packages/demo-tests/customer-walkthrough/customer.spec.mjs', 'utf8');
   assert(spec.includes(example), 'The executable customer test differs from the walkthrough');
-  await p.locator('article a', { hasText: 'interactive example' }).click();
-  assert.equal(p.url(), base);
-  assert.equal(await p.evaluate(() => fillExample.join('\n')), example);
+  const lines = p.locator('#code > div');
+  async function openDemo(linkText, url) {
+    await p.locator('article a', { hasText: linkText }).click();
+    // The HTML controls exist before the demo script renders the code and binds the buttons.
+    await lines.first().waitFor();
+    assert.equal(p.url(), url);
+  }
+  await openDemo('interactive example', base);
+  assert.equal((await lines.allTextContents()).join('\n'), example);
   async function run(expected) {
     await p.locator('#run').click();
     await p.locator('#run:enabled').waitFor();
@@ -85,8 +91,7 @@ try {
   }
   await run('Test passed');
   await p.goto(base + 'guide.html');
-  await p.locator('article a', { hasText: 'playground' }).click();
-  assert.equal(p.url(), base + '?playground');
+  await openDemo('playground', base + '?playground');
   await p.getByRole('button', { name: 'Coordinates', exact: true }).click();
   for (const width of [1280, 375, 1024]) {
     await p.setViewportSize({ width, height: 800 });
