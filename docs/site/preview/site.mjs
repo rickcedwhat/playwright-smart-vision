@@ -62,8 +62,21 @@ export function stage(root, incoming, action, pr) {
     copyFileSync(join(incoming, entry.name), join(dest, entry.name));
   }
   if (!existsSync(join(dest, 'index.html'))) throw Error('Missing homepage');
-  if (production) return [];
-  const rows = changedPages(root, dest);
+  if (!production) return refreshComparison(root, dest);
+
+  const previews = join(root, 'pr-preview');
+  if (existsSync(previews)) {
+    for (const entry of readdirSync(previews, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^pr-[1-9]\d*$/.test(entry.name)) {
+        refreshComparison(root, join(previews, entry.name));
+      }
+    }
+  }
+  return [];
+}
+
+function refreshComparison(root, dest) {
+  const rows = changedPages(root, dest).filter(({ file }) => file !== 'compare.html');
   const compare = readFileSync(new URL('./compare.html', import.meta.url), 'utf8');
   const common = pages(dest).filter((file) => existsSync(join(root, file)));
   const files = [

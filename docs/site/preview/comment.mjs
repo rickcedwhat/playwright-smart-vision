@@ -17,7 +17,8 @@ const id = api(
 const pull = JSON.parse(api(`repos/${repo}/pulls/${pr}`));
 if (pull.state === 'closed') {
   if (id) api('-X', 'DELETE', `repos/${repo}/issues/comments/${id}`);
-} else if (pull.head.sha === sha) {
+} else if (process.env.ACTION === 'preview') {
+  // A newer push can arrive during deployment. Report the build now live at this URL.
   const body = message(site, pr, sha, JSON.parse(readFileSync('changes.json')));
   api(
     '-X',

@@ -64,3 +64,23 @@ test('reject unexpected artifact entries and invalid PR folders', (t) => {
   symlinkSync('index.html', join(src, 'link.html'));
   assert.throws(() => stage(root, src, 'preview', '9'), /Unexpected/);
 });
+
+test('production refreshes the shared pages of every retained preview', (t) => {
+  const { root, src, put } = fixture(t);
+  put('new.html', 'preview');
+  const comparisons = ['7', '8'].map((pr) => {
+    stage(root, src, 'preview', pr);
+    return () => readFileSync(join(root, 'pr-preview', 'pr-' + pr, 'compare.html'), 'utf8');
+  });
+  for (const html of comparisons) {
+    assert.match(html(), /"guide\.html"/);
+    assert.doesNotMatch(html(), /"new\.html"/);
+  }
+  rmSync(join(src, 'guide.html'));
+  put('new.html', 'production');
+  stage(root, src, 'production');
+  for (const html of comparisons) {
+    assert.doesNotMatch(html(), /"guide\.html"/);
+    assert.match(html(), /"new\.html"/);
+  }
+});

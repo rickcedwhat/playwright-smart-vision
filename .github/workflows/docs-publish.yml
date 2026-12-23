@@ -79,5 +79,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.plan.outputs.pr }}
+          ACTION: ${{ steps.plan.outputs.action }}
           SITE: ${{ steps.deploy.outputs.page_url }}
         run: node docs/site/preview/comment.mjs
