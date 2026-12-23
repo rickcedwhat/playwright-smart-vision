@@ -1,0 +1,48 @@
+{
+  "screen": {
+    "name": "customer"
+  },
+  "elements": [
+    {
+      "name": "name",
+      "type": "field",
+      "boxIds": [
+        3
+      ],
+      "labelIds": [
+        1
+      ]
+    },
+    {
+      "name": "email",
+      "type": "field",
+      "boxIds": [
+        4
+      ],
+      "labelIds": [
+        2
+      ]
+    },
+    {
+      "name": "save",
+      "type": "button",
+      "boxIds": [
+        5
+      ],
+      "variants": {
+        "disabled": {
+          "filename": "save/disabled.png",
+          "enabled": false
+        },
+        "ready": {
+          "filename": "save/ready.png",
+          "enabled": true
+        },
+        "saved": {
+          "filename": "save/saved.png",
+          "enabled": false
+        }
+      }
+    }
+  ]
+}

@@ -23,6 +23,8 @@ test('add customer', async ({ vision }) => {
 });
 ```
 
+Watch the [same customer form run under Playwright](customer-walkthrough.md) and see how a loose crop hid a failed save.
+
 This excerpt assumes the form is open and the project already defines the `customer` screen. The homepage simulates the steps in your browser. The [canvas quickstart](canvas-quickstart.md) runs a real Playwright test against a separate CRM demo and reads a field back with OCR.
 
 **What does “enabled” mean here?** A canvas has no disabled attribute for this button. You save images of its locked and ready states and set `enabled` to false or true on those variants. The assertion checks the state it recognizes. The click and confirmation test the behavior. To prove the record persisted, reopen it and verify the data.

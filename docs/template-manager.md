@@ -5,6 +5,8 @@ review proposed screen changes, and tune how a field is read. The
 [canvas Quick Start](canvas-quickstart.md) provides a CRM screenshot and a test
 that reads the Last Name field.
 
+[Watch a customer form review](customer-walkthrough.md) to see how to pick targets and check the Save button against a real failure.
+
 ## Open the screen library used by your tests
 
 Use the screens directory configured in `test.use({ storageRoot: ... })`.

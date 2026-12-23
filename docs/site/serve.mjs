@@ -7,6 +7,8 @@ const types = {
   '.html': 'text/html',
   '.css': 'text/css',
   '.js': 'text/javascript',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt',
   '.png': 'image/png',
 };
 export function serve(port = 0) {
