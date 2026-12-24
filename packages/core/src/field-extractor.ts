@@ -15,7 +15,7 @@ export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
 
 type Peak = Pick<MatchResult, 'confidence' | 'rect'> & { file: string };
-// Text scopes reject close rivals. Strict actions reject any other visible placement.
+// Text scopes carry the landmark label. Actions carry the screen for diagnostics.
 type PlacementScope = string | { screen: string };
 export type ExtractionOptions = {
   locateOnly?: boolean;
@@ -27,16 +27,26 @@ type ElementOptions = ExtractionOptions & {
   onRead?: (evidence: FieldReadEvidence) => void;
 };
 
-function requireUniquePlacement(scope: PlacementScope, name: string, best: Peak, peaks: Peak[], origin?: Rect) {
-  // A second actionable control matters even if its score trails the winner.
-  const other = peaks.find(p => (typeof scope === 'string' ? competingScore(best.confidence, p.confidence)
-    : best.confidence >= VISIBLE_CONFIDENCE && p.confidence >= VISIBLE_CONFIDENCE) && !samePlacement(best.rect, p.rect));
+function requireUniquePlacement(scope: PlacementScope, name: string, best: Peak, peaks: Peak[],
+  vision: VisionUtil, image: any, origin?: Rect, value?: Rect) {
+  // A tie must still block input when both scores are below the state confidence floor.
+  const floor = typeof scope === 'string' ? confidenceFloor : VISIBLE_CONFIDENCE;
+  let similarity: number | undefined;
+  const other = peaks.find(p => {
+    if (p.confidence < floor || samePlacement(best.rect, p.rect)) return false;
+    similarity = undefined;
+    if (competingScore(best.confidence, p.confidence, floor)) return true;
+    if (typeof scope === 'string' || p.file !== best.file) return false;
+    // Values and font rasterization can separate two copies of the same control.
+    similarity = vision.placementSimilarity(image, best.rect, p.rect, value);
+    return similarity !== undefined && competingScore(1, similarity);
+  });
   if (!other) return;
   const bounds = [best, other].map(p => origin ? addOrigin(p.rect, origin) : p.rect);
   if (typeof scope !== 'string') {
     throw new AmbiguousPlacementError(`${scope.screen}.${name}`, [best, other].map((p, i) => ({
       rect: bounds[i]!, confidence: p.confidence, file: path.basename(p.file),
-    })));
+    })), similarity);
   }
   throw new AmbiguousTextError(`Ambiguous landmark "${name}" in ${scope}. Candidate bounds (screenshot pixels): ${JSON.stringify(bounds)}. Choose a more distinctive template.`);
 }
@@ -637,7 +647,7 @@ export class FieldExtractor {
       }
       const match = this.visionUtil.matchTemplate(image, section, undefined, !!scope);
       if (scope && match.second) requireUniquePlacement(scope, config.name + ' section',
-        { ...match, file: config.sectionTemplatePath }, [{ ...match.second, file: config.sectionTemplatePath }]);
+        { ...match, file: config.sectionTemplatePath }, [{ ...match.second, file: config.sectionTemplatePath }], this.visionUtil, image);
       if (strictSection && (!(match.confidence >= 0.7) || section.data.every((v: number) => v === section.data[0]))) return;
       const origin = match.rect;
       const crop = this.visionUtil.extractROI(image, origin);
@@ -733,7 +743,8 @@ export class FieldExtractor {
       }
     }
     if (!best) return;
-    if (scope) requireUniquePlacement(scope, config.name, { ...best.peak, file: best.choice.file }, peaks, origin);
+    if (scope) requireUniquePlacement(scope, config.name, { ...best.peak, file: best.choice.file }, peaks,
+      this.visionUtil, image, origin, config.type === ElementType.FIELD ? config.ocrRect : undefined);
     // Evidence from another image of the same state must not validate a
     // different winning location.
     const confirmed = pixelMatches.has(best.choice)

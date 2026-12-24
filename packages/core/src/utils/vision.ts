@@ -141,6 +141,35 @@ export class VisionUtil {
     }
   }
 
+  /** Recheck two live peaks without searching the screen again. A small blur
+   * tolerates subpixel text rendering at different horizontal positions. */
+  placementSimilarity(image: any, a: Rect, b: Rect, value?: Rect): number | undefined {
+    if (a.width !== b.width || a.height !== b.height) return;
+    const first = this.extractROI(image, a);
+    const second = this.extractROI(image, b);
+    const left = new cv.Mat();
+    const right = new cv.Mat();
+    try {
+      if (value && value.x >= 0 && value.y >= 0 && value.width > 0 && value.height > 0 &&
+          value.x + value.width <= a.width && value.y + value.height <= a.height &&
+          [value.x, value.y, value.width, value.height].every(Number.isInteger)) {
+        return this.matchOutsideValue(first, second, value)?.confidence;
+      }
+      const kernel = new cv.Size(3, 3);
+      cv.GaussianBlur(first, left, kernel, 0);
+      cv.GaussianBlur(second, right, kernel, 0);
+      // Normalized correlation returns 1 for a constant needle.
+      const { minVal, maxVal } = cv.minMaxLoc(right);
+      if (minVal === maxVal) return;
+      return this.matchTemplate(left, right).confidence;
+    } finally {
+      first.delete();
+      second.delete();
+      left.delete();
+      right.delete();
+    }
+  }
+
   /** Match detail outside a changing field value. A common rectangular outline
    * can overwhelm the label in grayscale, even with the value masked out. */
   matchOutsideValue(source: any, template: any, rect: Rect, findSecond = false): MatchResult | undefined {

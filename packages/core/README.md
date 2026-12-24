@@ -434,30 +434,39 @@ Omitting the strategy keeps the keyboard default.
 
 ### Require a single template placement
 
-If a second customer form could appear, guard the action itself.
+Named template actions automatically check for competing locations on the
+same screenshot. There is no flag to enable or disable this check.
 
 ```ts
 const crm = vision.screen('customer');
-await crm.element('save').click({ strict: true, timeout: 5000 });
+await crm.element('save').click();
 ```
-
-A normal click uses the best match. With `strict: true`, PSV looks for another
-location in the same screenshot using the existing template scores.
 
 - **One location.** The action runs once. Overlapping images of the same
   control count once. Use `toBeEnabled()` or `toHaveVariant()` separately
   when the state matters.
-- **Two locations.** A second distinct match at the visibility threshold
-  (0.7) or higher throws `AmbiguousPlacementError` before dispatch, even if
-  one score is better. Playwright attaches the frame and both crops. The
+- **Competing locations.** If a second distinct match scores at least 0.70
+  and is within 0.05 of the best score, PSV throws `AmbiguousPlacementError`
+  before dispatch. Playwright attaches the frame and both crops. The
   error lists filenames, scores and bounds in screenshot pixels.
 - **No location.** PSV retries under the usual action timeout (15 seconds by
   default). The deadline limits new attempts. A capture or match already in
   progress can finish later.
 
-This option works on live template-backed `click`, `dblclick`, `hover`, `fill`,
+Two Save buttons scoring 0.98 and 0.96 stop the click. A First Name field
+scoring 0.96 and a similar Last Name field scoring 0.79 leave one clear
+match. Scores measure image similarity.
+
+**What if the same field contains different values?** When two visible
+matches of the same template score farther apart, PSV also compares the
+two live crops. For a field with a value box inside the crop it ignores
+that box. Otherwise it softens small text-rendering differences. A crop
+similarity of 0.95 or higher also blocks the action. A second control can
+still escape detection if it looks substantially different.
+
+The check applies to live template-backed `click`, `dblclick`, `hover`, `fill`,
 `check`, `uncheck` and `selectOption` calls. For parts it checks the parent.
-A saved section must also be unique. Custom matchers cannot use this check.
+A saved section must also be unique. Custom matchers choose their own target.
 
 A unique match can still belong to the wrong person. If two forms are
 expected, use a distinctive landmark. For example, when Maya is the last
@@ -470,7 +479,7 @@ await save.click();
 ```
 
 This second example uses [strict OCR](#require-a-single-ocr-target).
-A strict template action never falls back to searching for text.
+Template actions never fall back to searching for text.
 
 ## Handle an unexpected notification
 

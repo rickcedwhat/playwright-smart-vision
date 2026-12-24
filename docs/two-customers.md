@@ -75,7 +75,7 @@ await save.click();
 
 **What strict means here.** It checks how many matches OCR recognized. It cannot count words OCR missed. On our first layout with smaller white text, OCR missed both labels. We used larger dark text and a scoped search for this example. See [strict text lookup](../packages/core/README.md#require-a-single-ocr-target) for the limits.
 
-**What if you saved the button as a template?** On the original customer form, `await crm.element('save').click({ strict: true })` stops if it sees two matching buttons and shows both crops in the Playwright report. That [placement check](../packages/core/README.md#require-a-single-template-placement) can catch a duplicate. The heading above tells us which customer we want.
+**What if you saved the button as a template?** On the original customer form, `await crm.element('save').click()` automatically stops if it sees two equally plausible buttons and shows both crops in the Playwright report. That [placement check](../packages/core/README.md#require-a-single-template-placement) can catch a duplicate. The heading above tells us which customer we want.
 
 ## Check both records
 

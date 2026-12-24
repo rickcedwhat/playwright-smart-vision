@@ -394,15 +394,16 @@ export class ScreenResult {
   }
 
   /** Observe only the requested control. Never dispatch input inside the retry loop. */
-  async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false, strict = false) {
+  async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false) {
     const host = this.host;
     if (!host) throw new Error('Live input requires a bound screen.');
     const generation = this[scaleRevision];
     const config = extractionConfigs(host).find(item => item.name === name);
     if (!config) throw new Error(`Unknown element "${name}" in screen "${host.screen.name}"`);
     const deadline = Date.now() + timeout;
-    if (strict && (config.customMatcher || !host.extractor.supportsStrictPlacement || !host.extractor.extractElements)) {
-      throw new Error('Strict placement requires a live template-backed element.');
+    const templateBacked = !config.customMatcher;
+    if (templateBacked && (!host.extractor.supportsStrictPlacement || !host.extractor.extractElements)) {
+      throw new Error('Named actions require an extractor that checks for competing template placements.');
     }
     const locateOnly = !readValue && !config.customMatcher && config.type !== 'checkbox' && !config.isCheckbox;
     let confidence = 0;
@@ -417,7 +418,7 @@ export class ScreenResult {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
             try {
               return await extractComparison(host, shot, [config], {
-                locateOnly, strictSection: true, ...(strict && { placement: { screen: host.screen.name } }),
+                locateOnly, strictSection: true, ...(templateBacked && { placement: { screen: host.screen.name } }),
               });
             } catch (error) {
               if (error instanceof AmbiguousPlacementError) await attachPlacements(error, frame.image);

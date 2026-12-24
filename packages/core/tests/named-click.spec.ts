@@ -118,9 +118,9 @@ test('a section-scoped action never redirects to an exact match outside its sect
       copy.style.left = '0';
       section.after(copy);
     });
-    await expect(screen.element('approval').click({ strict: true })).rejects.toThrow(/orders.approval section/);
+    await expect(screen.element('approval').click()).rejects.toThrow(/orders.approval section/);
     await page.locator('section').last().evaluate(section => section.remove());
-    await screen.element('approval').click({ strict: true });
+    await screen.element('approval').click();
     await expect(page.locator('section button')).toHaveText('Sent');
     await expect(page.locator('body > button').first()).toHaveText('Approve');
     await page.locator('section').evaluate(section => section.remove());
@@ -186,11 +186,11 @@ test('strict actions count placements across appearances independently of state'
         { name: 'single', type: ElementType.BUTTON, templatePath: approve },
       ],
     }, info.outputDir);
-    await screen.element('same').click({ strict: true });
-    await screen.element('state').click({ strict: true });
-    await expect(screen.element('either').click({ strict: true })).rejects.toThrow(/Ambiguous placement/);
+    await screen.element('same').click();
+    await screen.element('state').click();
+    await expect(screen.element('either').click()).rejects.toThrow(/Ambiguous placement/);
     await page.getByText('Reject').evaluate(button => { button.textContent = 'Approve'; });
-    await expect(screen.element('single').click({ strict: true })).rejects.toThrow(/Ambiguous placement/);
+    await expect(screen.element('single').click()).rejects.toThrow(/Ambiguous placement/);
     expect(await page.evaluate(() => Reflect.get(window, 'hits'))).toEqual(['Approve', 'Approve']);
   } finally {
     extractor.cleanup();

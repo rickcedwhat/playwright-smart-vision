@@ -40,7 +40,7 @@ for (const scale of [1, 2]) {
       test('blocks duplicate buttons with ' + first + ' first', async ({ page, vision }, info) => {
         await showCards(page, [first, first === 'Leo' ? 'Maya' : 'Leo']);
         const crm = vision.screen('customer', { scale });
-        const failure = await crm.element('save').click({ strict: true }).catch(error => error);
+        const failure = await crm.element('save').click().catch(error => error);
         expect(failure).toBeInstanceOf(AmbiguousPlacementError);
         expect(failure.message).toContain('customer.save');
         const rows = failure.candidates.map(c => c.rect.y).sort((a, b) => a - b);
@@ -48,7 +48,7 @@ for (const scale of [1, 2]) {
         const crops = info.attachments.filter(a => a.name.startsWith('customer.save candidate'));
         expect(crops).toHaveLength(2);
         expect(crops.every(c => c.body?.length > 100)).toBe(true);
-        await expect(crm.element('name').fill('Wrong', { strict: true })).rejects.toThrow(AmbiguousPlacementError);
+        await expect(crm.element('name').fill('Wrong')).rejects.toThrow(AmbiguousPlacementError);
         expect(await page.evaluate(() => window.hits)).toEqual([]);
       });
     }
@@ -56,7 +56,7 @@ for (const scale of [1, 2]) {
     test('clicks a moved form once', async ({ page, vision }) => {
       await showCards(page, ['Maya'], 128);
       const crm = vision.screen('customer', { scale });
-      await crm.element('save').click({ strict: true, timeout: 2000 });
+      await crm.element('save').click({ timeout: 2000 });
       expect(await page.evaluate(() => window.hits)).toEqual(['Maya']);
     });
   });
@@ -66,7 +66,7 @@ test('missing button waits for the action timeout', async ({ page, vision }) => 
   await showCards(page, []);
   const save = vision.screen('customer').element('save');
   const start = Date.now();
-  await expect(save.click({ strict: true, timeout: 350 })).rejects.toThrow(/not visible within 350ms/);
+  await expect(save.click({ timeout: 350 })).rejects.toThrow(/not visible within 350ms/);
   expect(Date.now() - start).toBeGreaterThanOrEqual(350);
   expect(await page.evaluate(() => window.hits)).toEqual([]);
 });

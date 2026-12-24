@@ -13,6 +13,7 @@ function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   let frame='',captures=0,active=0,maxActive=0,fail=false,hidden=false;
   const element=(name:string,value:string):ElementResult=>({name,value,isEmpty:false,confidence:1,location:{x:10,y:10,width:100,height:20}});
   const extractor:ScreenExtractor={
+    supportsStrictPlacement: true,
     async loadForms(_blank,shot){active++;maxActive=Math.max(maxActive,active);frame=await fs.promises.readFile(shot,'utf8');},
     async extractElements(cs){
       const start=frame;
@@ -388,4 +389,13 @@ test('an exhausted OCR fallback cannot prove scoped text is hidden', async () =>
     read.mockRestore();
     f.close();
   }
+});
+
+test('a legacy extractor cannot silently opt out of placement checks', async () => {
+  const f = fixture([{ name: 'save' }]);
+  try {
+    Object.assign(f.extractor, { supportsStrictPlacement: false });
+    await expect(f.bind().element('save').click()).rejects.toThrow(/competing template placements/);
+    expect(f.clicks).toEqual([]);
+  } finally { f.close(); }
 });

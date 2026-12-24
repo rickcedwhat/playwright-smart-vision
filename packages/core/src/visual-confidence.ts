@@ -8,8 +8,8 @@ export const ambiguityMargin = 0.05;
 
 type VariantDecision = Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates'>;
 
-export function competingScore(best: number, other: number): boolean {
-  return other >= confidenceFloor && best - other <= ambiguityMargin + Number.EPSILON;
+export function competingScore(best: number, other: number, floor = confidenceFloor): boolean {
+  return other >= floor && best - other <= ambiguityMargin + Number.EPSILON;
 }
 
 export function decideVariant(
