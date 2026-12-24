@@ -39,8 +39,8 @@ For a real run with deliberate defects, follow [Appearance Lab](appearance-quick
 
 - **A screen definition and small images.** Capture a stable label or outline. Keep changing values out of the match and check them separately. Review proposed crops in [Template Manager](template-manager.md).
 - **A decision when the design changes.** Moving the same pixels usually needs no edit. If two labels are valid, keep both appearances for the same state. If a redesign replaces the old one, retire the old image. If a change is unexpected, investigate before accepting it.
-- **A reproducible environment.** Check browser scale, fonts and theme in CI. Two identical controls can look equally convincing. Verify the result of an action and [inspect a failed lookup](../packages/core/README.md#debug-a-failed-lookup) before lowering a threshold.
-- **A policy for screenshots.** Use synthetic data. Check templates, traces, screenshots and review notes before sharing. Matching runs locally. An optional coding agent may send whatever you share to its provider.
+- **A reproducible environment.** Check browser scale, fonts and theme in CI. If two Save buttons look alike, verify which record changed. A button that says Saved can still belong to the wrong form. Verify the result of an action and [inspect a failed lookup](../packages/core/README.md#debug-a-failed-lookup) before lowering a threshold.
+- **A policy for screenshots.** Use synthetic data. Check templates, traces and screenshots before sharing. [Review notes keep their own PNGs](template-manager.md#where-feedback-lives) even after you delete a template. Matching runs locally. An optional coding agent may send whatever you share to its provider.
 
 ## Where to start
 

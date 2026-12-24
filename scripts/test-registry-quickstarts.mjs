@@ -109,12 +109,13 @@ async function canvas(origin) {
   for (const name of ['desktop', 'crm-system']) {
     await fs.cp(path.join(root, 'packages/demo-tests/screens', name), path.join(cwd, 'screens', name), { recursive: true });
   }
-  const [spec, detect, apply] = snippets(guide);
-  await collect(cwd, spec.replace('http://127.0.0.1:49319', origin));
+  const [setup, capture, detect, apply, verify] = snippets(guide);
+  const header = setup.replace('http://127.0.0.1:49319', origin);
+  await collect(cwd, header + capture);
   await fs.writeFile(path.join(cwd, 'detect.mjs'), detect);
   await fs.writeFile(path.join(cwd, 'apply.mjs'), apply);
   const test = ['playwright', 'test', 'quickstart.spec.mjs'];
-  await run(cwd, 'npx', test, { CAPTURE_FORM: '1' });
+  await run(cwd, 'npx', test);
   await run(cwd, 'node', ['detect.mjs']);
   // Follow the guide's manual label check. Detect IDs can vary with platform fonts.
   const { boxes, labels } = await json(path.join(cwd, 'screens/customer-form/boxes.json'));
@@ -125,7 +126,8 @@ async function canvas(origin) {
     .sort((a, b) => a.x - b.x)[0];
   assert(field, 'No detected field beside Last Name');
   await run(cwd, 'node', ['apply.mjs', String(field.id), String(label.id)]);
-  await run(cwd, 'npx', [...test, '--trace', 'on'], { CAPTURE_FORM: '0' });
+  await collect(cwd, header + verify);
+  await run(cwd, 'npx', [...test, '--trace', 'on']);
   console.log('Canvas capture, Detect, Apply and Ada OCR passed');
 
   // A fixed legacy version keeps the negative control meaningful when latest catches up.
