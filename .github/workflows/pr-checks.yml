@@ -180,6 +180,8 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @playwright-smart-vision/demo-tests exec playwright install --with-deps chromium
       - run: pnpm --filter @playwright-smart-vision/demo-tests test:e2e --retries=0 --reporter=line
+      - name: Check strict placement on the customer canvas
+        run: pnpm --filter @playwright-smart-vision/demo-tests exec playwright test -c customer-walkthrough placement.spec.mjs --workers=1 --output=test-results/placement
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

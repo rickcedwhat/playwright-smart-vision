@@ -93,6 +93,11 @@ Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe
 retains the legacy unverified keyboard behavior.
 
+If a named control should appear only once, guard the action with
+`await form.element('save').click({ strict: true })`. Two visible placements
+fail before dispatch. When repetition is expected, use a distinctive landmark
+to identify the record. Avoid retrying without the guard.
+
 For dynamic text, prefer a strict scoped lookup and the returned element's
 `click()` over a separate OCR helper and `page.mouse.click()`. Built-in OCR
 can retry small text at 2× on the same capture. Keep the full identifier.

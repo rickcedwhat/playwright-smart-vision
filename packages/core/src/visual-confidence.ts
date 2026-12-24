@@ -1,5 +1,7 @@
 import type { ElementResult } from './types.js';
 
+export const VISIBLE_CONFIDENCE = 0.7;
+
 // Use the same evidence thresholds as probeElement. Visibility is independent.
 export const confidenceFloor = 0.8;
 export const ambiguityMargin = 0.05;

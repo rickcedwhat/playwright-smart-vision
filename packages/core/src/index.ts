@@ -1,5 +1,6 @@
 export type { OcrLocator, OcrLocatorSession, OcrLocateRequest } from './ocr-locator.js';
 export type { OcrReader, OcrReaderSession, OcrReadRequest } from './ocr-reader.js';
+export { AmbiguousPlacementError } from './types.js';
 export { saveScreen } from './configure.js';
 export { addScreenHandler, removeScreenHandler } from './screen-handler.js';
 export type { ScreenHandlerOptions } from './screen-handler.js';

@@ -1,3 +1,4 @@
+import { VISIBLE_CONFIDENCE } from './visual-confidence.js';
 import { scaleRevision } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
@@ -20,7 +21,13 @@ import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrateg
 import { cssInputRect, getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
 export const hasLocationOverride = Symbol('hasLocationOverride');
-export const VISIBLE_CONFIDENCE = 0.7;
+export { VISIBLE_CONFIDENCE };
+
+type ActionOptions = {
+  timeout?: number;
+  /** Require a single visible template placement on the live action frame. */
+  strict?: boolean;
+};
 
 export type MatchOptions = {
   swaps?: OcrSwaps;
@@ -58,7 +65,7 @@ export type LiveScreen = {
   readonly [scaleRevision]?: number;
   [hasLocationOverride]?(name: string): boolean;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
-  locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
+  locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean, strict?: boolean): Promise<{
     result: ElementResult;
     deviceScale: number;
     locateOnly: boolean;
@@ -702,9 +709,9 @@ export class ScreenElement {
    * Click the element at its center
    * Requires page to be provided
    */
-  async click(options?: { timeout?: number; strategy?: ClickStrategy }): Promise<void> {
+  async click(options?: ActionOptions & { strategy?: ClickStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').click()`, async () => {
-      const currentRect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options);
       await this.withOverlay(async () => {
         await this.clickRect(currentRect(), options?.strategy);
         this.live?.markDirty();
@@ -717,9 +724,9 @@ export class ScreenElement {
    * Clicks the value box (ocrRect), not the label crop, then types.
    * Requires page to be provided
    */
-  async fill(text: string, options?: { timeout?: number; strategy?: FillStrategy }): Promise<void> {
+  async fill(text: string, options?: ActionOptions & { strategy?: FillStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').fill(${JSON.stringify(text)})`, async () => {
-      const currentRect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options);
       await this.withOverlay(async () => {
         await (options?.strategy ?? getFillStrategy(this.page, this.live?.actionStrategies?.())).fill(this.page!, currentRect(), text);
         this.live?.markDirty();
@@ -727,16 +734,16 @@ export class ScreenElement {
     });
   }
 
-  async check(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').check()`, () => this.setCheckboxState('checked', options?.timeout));
+  async check(options?: ActionOptions): Promise<void> {
+    return ocrStep(`element('${this.label}').check()`, () => this.setCheckboxState('checked', options));
   }
 
-  async uncheck(options?: { timeout?: number }): Promise<void> {
-    return ocrStep(`element('${this.label}').uncheck()`, () => this.setCheckboxState('unchecked', options?.timeout));
+  async uncheck(options?: ActionOptions): Promise<void> {
+    return ocrStep(`element('${this.label}').uncheck()`, () => this.setCheckboxState('unchecked', options));
   }
 
-  private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
-    const currentRect = await this.actionRect(timeout, true);
+  private async setCheckboxState(state: 'checked' | 'unchecked', options?: ActionOptions): Promise<void> {
+    const currentRect = await this.actionRect(options, true);
     try {
       if (this.value() === state) return;
       await this.withOverlay(() => this.clickRect(currentRect()));
@@ -746,12 +753,12 @@ export class ScreenElement {
     }
   }
 
-  async selectOption(value: string, options?: { timeout?: number; strategy?: SelectOptionStrategy }): Promise<void> {
+  async selectOption(value: string, options?: ActionOptions & { strategy?: SelectOptionStrategy }): Promise<void> {
     return ocrStep(`element('${this.label}').selectOption(${JSON.stringify(value)})`, async () => {
       if (!this.page) throw new Error('Page not provided. Cannot select option.');
       const page = this.page;
       const strategy = options?.strategy ?? getSelectOptionStrategy(page, this.live?.actionStrategies?.());
-      const currentRect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options);
       if (strategy) {
         const match = this.resolvedMatch();
         if (match.ocrSource !== 'live' || match.read === 'clipboard' || !this.result.ocrLocation) {
@@ -782,9 +789,9 @@ export class ScreenElement {
     });
   }
 
-  async dblclick(options?: { timeout?: number }): Promise<void> {
+  async dblclick(options?: ActionOptions): Promise<void> {
     return ocrStep(`element('${this.label}').dblclick()`, async () => {
-      const currentRect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options);
       await this.withOverlay(async () => {
         const rect = currentRect();
         if (!this.page) throw new Error('Page not provided. Cannot double-click element.');
@@ -800,9 +807,9 @@ export class ScreenElement {
     });
   }
 
-  async hover(options?: { timeout?: number }): Promise<void> {
+  async hover(options?: ActionOptions): Promise<void> {
     return ocrStep(`element('${this.label}').hover()`, async () => {
-      const currentRect = await this.actionRect(options?.timeout);
+      const currentRect = await this.actionRect(options);
       const rect = currentRect();
       if (!this.page) throw new Error('Page not provided. Cannot hover element.');
       const strategy = getHoverStrategy(this.page, this.live?.actionStrategies?.());
@@ -816,15 +823,16 @@ export class ScreenElement {
 
   // Check the scale again at dispatch. An overlay or a delayed menu strategy
   // can yield after the lookup, even while another action reuses this handle.
-  private async actionRect(timeout?: number, readValue = false): Promise<() => Rect> {
+  private async actionRect({ timeout, strict = false }: ActionOptions = {}, readValue = false): Promise<() => Rect> {
     if (!this.live?.locateForAction) {
+      if (strict) throw new Error('Strict placement requires a live screen.');
       if (this.live && this.isLocated()) await this.live.ensureFresh();
       await this.ensureLocated(timeout);
       return () => this.result.ocrLocation ?? this.result.location;
     }
     const generation = this.live[scaleRevision];
     const { result, deviceScale, locateOnly } = await this.live.locateForAction(
-      this.rootName, this.partName, timeout, readValue,
+      this.rootName, this.partName, timeout, readValue, strict,
     );
     const rect = cssInputRect(result.ocrLocation ?? result.location, deviceScale);
     const currentRect = () => {
@@ -943,7 +951,7 @@ export class ScreenElement {
       throw new Error(`element('${this.label}') clipboard read requires a page`);
     }
     await this.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    const currentRect = await this.actionRect(timeout);
+    const currentRect = await this.actionRect(timeout === undefined ? {} : { timeout });
     await this.highlight();
     await this.clickRect(currentRect());
     await this.page.keyboard.press('ControlOrMeta+A');

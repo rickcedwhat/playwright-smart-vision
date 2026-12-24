@@ -113,7 +113,14 @@ test('a section-scoped action never redirects to an exact match outside its sect
     });
     await page.locator('section').screenshot({ path: sectionTemplatePath });
     await page.locator('section').evaluate(section => { section.style.left = '230px'; });
-    await screen.element('approval').click();
+    await page.locator('section').evaluate(section => {
+      const copy = section.cloneNode(true) as HTMLElement;
+      copy.style.left = '0';
+      section.after(copy);
+    });
+    await expect(screen.element('approval').click({ strict: true })).rejects.toThrow(/orders.approval section/);
+    await page.locator('section').last().evaluate(section => section.remove());
+    await screen.element('approval').click({ strict: true });
     await expect(page.locator('section button')).toHaveText('Sent');
     await expect(page.locator('body > button').first()).toHaveText('Approve');
     await page.locator('section').evaluate(section => section.remove());
@@ -149,6 +156,42 @@ test('checking a parent appearance keeps part bounds on the current frame', asyn
     await button.evaluate(node => node.remove());
     await screen.refresh();
     await expect(inner.toHaveValue('', { timeout: 0 })).rejects.toThrow(/confirmed live section/);
+  } finally {
+    extractor.cleanup();
+  }
+});
+
+test('strict actions count placements across appearances independently of state', async ({ page }, info) => {
+  await page.setContent(`
+    <button>Approve</button> <button>Reject</button>
+    <script>window.hits = []; document.onclick = e => window.hits.push(e.target.textContent)</script>
+  `);
+  const blankScreenPath = info.outputPath('blank.png');
+  const approve = info.outputPath('approve.png');
+  const copy = info.outputPath('approve-copy.png');
+  const reject = info.outputPath('reject.png');
+  await page.screenshot({ path: blankScreenPath });
+  await page.getByText('Approve').screenshot({ path: approve });
+  await page.getByText('Approve').screenshot({ path: copy });
+  await page.getByText('Reject').screenshot({ path: reject });
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'orders', blankScreenPath,
+      elementConfigs: [
+        { name: 'same', type: ElementType.BUTTON, templatePath: [approve, copy] },
+        { name: 'either', type: ElementType.BUTTON, templatePath: [approve, reject] },
+        { name: 'state', type: ElementType.BUTTON, variants: { ready: { template: approve }, busy: { template: copy } } },
+        { name: 'single', type: ElementType.BUTTON, templatePath: approve },
+      ],
+    }, info.outputDir);
+    await screen.element('same').click({ strict: true });
+    await screen.element('state').click({ strict: true });
+    await expect(screen.element('either').click({ strict: true })).rejects.toThrow(/Ambiguous placement/);
+    await page.getByText('Reject').evaluate(button => { button.textContent = 'Approve'; });
+    await expect(screen.element('single').click({ strict: true })).rejects.toThrow(/Ambiguous placement/);
+    expect(await page.evaluate(() => Reflect.get(window, 'hits'))).toEqual(['Approve', 'Approve']);
   } finally {
     extractor.cleanup();
   }

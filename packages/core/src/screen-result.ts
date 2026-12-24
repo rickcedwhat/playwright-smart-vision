@@ -1,13 +1,14 @@
+import type { ExtractionOptions } from './field-extractor.js';
 import { scaleRevision, scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
-import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
+import { attachPlacements, lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
 import { cssInputRect, type ActionStrategies } from './strategies.js';
-import { ScreenHandlerError, ValueReadConfigurationError } from './types.js';
+import { AmbiguousPlacementError, ScreenHandlerError, ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
@@ -27,11 +28,12 @@ import { createTable, type Table } from './table/index.js';
 import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
+  readonly supportsStrictPlacement?: boolean;
   loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void>;
   locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean; textScope?: string }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
-    options?: { locateOnly?: boolean; strictSection?: boolean },
+    options?: ExtractionOptions,
   ): Promise<ScreenComparison>;
   extractFields?(
     configs: readonly ElementConfig[] | ElementConfig[],
@@ -85,7 +87,7 @@ async function extractComparison(
   host: ScreenHost,
   shot: string,
   configs: readonly ElementConfig[] | ElementConfig[],
-  options?: { locateOnly?: boolean; strictSection?: boolean },
+  options?: ExtractionOptions,
 ): Promise<ScreenComparison> {
   const { extractor } = host;
   if (extractor.extractElements) {
@@ -392,13 +394,16 @@ export class ScreenResult {
   }
 
   /** Observe only the requested control. Never dispatch input inside the retry loop. */
-  async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false) {
+  async locateForAction(name: string, part: string | undefined, timeout = 15_000, readValue = false, strict = false) {
     const host = this.host;
     if (!host) throw new Error('Live input requires a bound screen.');
     const generation = this[scaleRevision];
     const config = extractionConfigs(host).find(item => item.name === name);
     if (!config) throw new Error(`Unknown element "${name}" in screen "${host.screen.name}"`);
     const deadline = Date.now() + timeout;
+    if (strict && (config.customMatcher || !host.extractor.supportsStrictPlacement || !host.extractor.extractElements)) {
+      throw new Error('Strict placement requires a live template-backed element.');
+    }
     const locateOnly = !readValue && !config.customMatcher && config.type !== 'checkbox' && !config.isCheckbox;
     let confidence = 0;
     let lastError: unknown;
@@ -410,7 +415,14 @@ export class ScreenResult {
           this.requireScale(generation);
           const comparison = await withExtractorFrame(host.extractor, async () => {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
-            return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
+            try {
+              return await extractComparison(host, shot, [config], {
+                locateOnly, strictSection: true, ...(strict && { placement: { screen: host.screen.name } }),
+              });
+            } catch (error) {
+              if (error instanceof AmbiguousPlacementError) await attachPlacements(error, frame.image);
+              throw error;
+            }
           });
           const root = comparison.elements.find(item => item.name === name);
           const result = part ? root?.parts?.find(item => item.name === part) : root;
@@ -427,6 +439,7 @@ export class ScreenResult {
         // The deadline gates new attempts. A completed match is still usable.
         if (observation) return observation;
       } catch (error) {
+        if (error instanceof AmbiguousPlacementError) throw error;
         if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
         lastError = error;
         // Navigation or a partial frame can interrupt an observation. Input runs outside this loop.

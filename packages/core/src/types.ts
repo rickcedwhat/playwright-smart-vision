@@ -7,6 +7,13 @@ export class LiveValueUnavailableError extends Error {
 
 export class AmbiguousTextError extends Error {}
 
+export class AmbiguousPlacementError extends Error {
+  constructor(public readonly target: string, public readonly candidates: { rect: Rect; confidence: number; file: string }[]) {
+    super(`Ambiguous placement for "${target}". No action dispatched. Candidates (screenshot pixels): ${JSON.stringify(candidates)}. Choose a more distinctive landmark.`);
+    this.name = 'AmbiguousPlacementError';
+  }
+}
+
 // Handler failures must escape capture retry loops, including text assertions.
 export class ScreenHandlerError extends Error {}
 
