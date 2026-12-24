@@ -110,7 +110,7 @@ Follow the [customer walkthrough setup](customer-walkthrough.md#run-it-locally).
 pnpm exec playwright test -c customer-walkthrough accounts.spec.mjs
 ```
 
-Expect five passes. Three are negative controls that verify the exact bad values each simulated defect produces. To see the normal test fail, run one of these commands in a POSIX shell.
+Expect six passes. Three are negative controls that verify the exact bad values each simulated defect produces. To see the normal test fail, run one of these commands in a POSIX shell.
 
 ```sh
 SAVE_FAULT=discard pnpm exec playwright test -c customer-walkthrough -g 'only Maya'

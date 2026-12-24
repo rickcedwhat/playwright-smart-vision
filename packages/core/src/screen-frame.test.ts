@@ -458,3 +458,51 @@ test('strict OCR refuses weak hits and incomplete checks, even after one strong 
     f.close();
   }
 });
+
+test('strict hidden polling accepts one weak read only after a complete observation', async () => {
+  const f = fixture([]);
+  const engine = new ocr.OCRUtil();
+  const provider = vi.spyOn(ocr, 'getOCRUtil').mockResolvedValue(engine);
+  const hit = { text: 'Saved', x: 20, y: 50, width: 70, height: 20, confidence: 96 };
+  const read = vi.spyOn(engine, 'extractPageWords').mockResolvedValue([]);
+  const retry = vi.spyOn(scaled, 'scaledWords').mockResolvedValue([{ ...hit, confidence: 40 }]);
+  try {
+    read.mockResolvedValueOnce([hit]);
+    const saved = await f.bind().getByText('Saved', { strict: true, timeout: 0 });
+    await saved.toBeHidden({ timeout: 0 });
+    await expect(saved.toBeVisible({ timeout: 0 })).rejects.toThrow(/not visible/);
+    await expect(saved.click()).rejects.toThrow(/Weak OCR/);
+    expect(f.clicks).toEqual([]);
+    retry.mockRejectedValueOnce(new Error('interrupted'));
+    await expect(saved.toBeHidden({ timeout: 0 })).rejects.toThrow(/not hidden/);
+    read.mockResolvedValueOnce([hit, { ...hit, y: 100 }]);
+    await expect(saved.toBeHidden({ timeout: 0 })).rejects.toThrow(/2 matches/);
+  } finally {
+    retry.mockRestore();
+    read.mockRestore();
+    provider.mockRestore();
+    f.close();
+  }
+});
+
+test('three shifted reads identify the same occurrence regardless of confidence order', async () => {
+  const f = fixture([]);
+  const engine = new ocr.OCRUtil();
+  const provider = vi.spyOn(ocr, 'getOCRUtil').mockResolvedValue(engine);
+  const word = (x: number, confidence: number) => ({ text: 'OK', x, y: 20, width: 10, height: 10, confidence });
+  const read = vi.spyOn(engine, 'extractPageWords');
+  const retry = vi.spyOn(scaled, 'scaledWords').mockResolvedValue([word(17, 60)]);
+  try {
+    const screen = f.bind();
+    for (const [sparse, auto] of [[50, 96], [96, 50]] as const) {
+      read.mockResolvedValueOnce([word(20, sparse)]).mockResolvedValueOnce([word(23, auto)]);
+      const ok = await screen.getByText('OK', { strict: true, timeout: 0 });
+      expect(ok.bounds().x).toBe(auto > sparse ? 23 : 20);
+    }
+  } finally {
+    retry.mockRestore();
+    read.mockRestore();
+    provider.mockRestore();
+    f.close();
+  }
+});

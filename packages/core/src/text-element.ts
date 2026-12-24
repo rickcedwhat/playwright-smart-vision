@@ -142,21 +142,21 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: Mat
 
 const TEXT_VISIBLE_CONFIDENCE = VISIBLE_CONFIDENCE;
 
-// Each OCR pass is independent. Never merge two hits from the same pass or
-// assemble a phrase from words that were never recognized together.
-export function combineTextReads(first: TextMatch[], next: TextMatch[]): TextMatch[] {
-  // The caller stops at ambiguity, so only one prior result needs corroboration.
+function overlapsOccurrence(a: Rect, b: Rect): boolean {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  const overlap = Math.max(width, 0) * Math.max(height, 0);
+  const union = a.width * a.height + b.width * b.height - overlap;
+  return overlap >= union / 2;
+}
+
+// A stronger read can change the returned box without changing which boxes
+// corroborate the occurrence. Merge at most one hit from each independent pass.
+export function combineTextReads(first: TextMatch[], next: TextMatch[], evidence = first): TextMatch[] {
   if (!first.length) return next;
   if (first.length > 1 || !next.length) return first;
   const prior = first[0]!;
-  const a = prior.location;
-  const index = next.findIndex(({ location: b }) => {
-    const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-    const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-    const overlap = Math.max(width, 0) * Math.max(height, 0);
-    const union = a.width * a.height + b.width * b.height - overlap;
-    return overlap >= union / 2;
-  });
+  const index = next.findIndex(hit => evidence.some(read => overlapsOccurrence(read.location, hit.location)));
   if (index < 0) return [prior, ...next];
   if (next[index]!.confidence > prior.confidence) return next;
   return next.map((hit, i) => i === index ? prior : hit);
@@ -196,7 +196,7 @@ export async function matchPageText(
     checkBudget();
     const { scaledWords } = await import('./utils/scaled-ocr.js');
     const words = await scaledWords(image, { x: 0, y: 0, width, height }, ocr, checkBudget, 'mixed');
-    return combineTextReads(native, findAllMatches(words.filter(include), query, options));
+    return combineTextReads(native, findAllMatches(words.filter(include), query, options), [...sparse, ...auto]);
   }
   if (sparse.length || !canReadAgain()) return sparse;
   // Sparse segmentation can omit entire blocks of light text on dark controls.
@@ -255,7 +255,7 @@ export class TextElement {
     private screenName?: string,
     private unhover?: boolean,
     private actions?: ActionStrategies,
-    private refreshMatches?: (deadline?: number) => Promise<TextMatch[]>,
+    private refreshMatches?: (deadline?: number, purpose?: 'absence') => Promise<TextMatch[]>,
     private assertCurrentScale?: () => void,
     // Preserve ordinary text handles' cached click behavior. Only route
     // actual polling captures through the owning screen and its handlers.
@@ -394,8 +394,8 @@ export class TextElement {
     return this.toBeVisible(options);
   }
 
-  private async currentMatches(deadline?: number): Promise<TextMatch[]> {
-    if (this.refreshMatches) return this.refreshMatches(deadline);
+  private async currentMatches(deadline?: number, purpose?: 'absence'): Promise<TextMatch[]> {
+    if (this.refreshMatches) return this.refreshMatches(deadline, purpose);
     if (this.pollMatches) return this.pollMatches();
     return captureTextMatches(this.page!, this.shotDir!, this.screenName ?? 'screen', this.query, this.unhover);
   }
@@ -417,7 +417,7 @@ export class TextElement {
       }
       firstCapture = false;
       try {
-        const found = await this.currentMatches(timeout > 0 ? deadline : undefined);
+        const found = await this.currentMatches(timeout > 0 ? deadline : undefined, wantVisible ? undefined : 'absence');
         lastConf = found[0]?.confidence ?? 0;
         if (found[0]) this.match = found[0];
         this.assertCurrentScale?.();

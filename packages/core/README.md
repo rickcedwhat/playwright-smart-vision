@@ -694,7 +694,9 @@ second button. This adds time and memory to both lookup and click.
 PSV compares phrase bounds in the original screenshot. Overlapping reads of
 one phrase count once. Separate occurrences fail immediately, even when
 different passes found them. A lone result below 70% confidence triggers
-a retry. If the shared deadline prevents a required pass, the incomplete
+a retry during lookup and cannot authorize a click. For `toBeHidden()`, one
+weak result counts as hidden after all required passes finish. If the
+shared deadline prevents a required pass, the incomplete
 result cannot authorize a click. A strict click repeats the check on a
 fresh screenshot before sending input.
 
