@@ -447,8 +447,8 @@ await crm.element('save').click();
   when the state matters.
 - **Competing locations.** If a second distinct match scores at least 0.70
   and is within 0.05 of the best score, PSV throws `AmbiguousPlacementError`
-  before dispatch. Playwright attaches the frame and both crops. The
-  error lists filenames, scores and bounds in screenshot pixels.
+  before dispatch. The error lists filenames, scores and bounds in
+  screenshot pixels.
 - **No location.** PSV retries under the usual action timeout (15 seconds by
   default). The deadline limits new attempts. A capture or match already in
   progress can finish later.
@@ -463,6 +463,17 @@ two live crops. For a field with a value box inside the crop it ignores
 that box. Otherwise it softens small text-rendering differences. A crop
 similarity of 0.95 or higher also blocks the action. A second control can
 still escape detection if it looks substantially different.
+
+PSV checks lower-ranked locations even when the runner-up is a lookalike.
+It examines up to 64 locations per template. If that leaves the search
+incomplete, the action stops and asks for a more distinctive template.
+
+**Report privacy.** By default PSV attaches the two candidate crops to
+Playwright, even if you catch the error. These can include entered values.
+Use `vision.screen('customer', { placementCrops: false })` to omit those
+images while keeping the placement check. This setting only affects these
+attachments. Local screenshots, trace settings and other diagnostics are
+separate.
 
 The check applies to live template-backed `click`, `dblclick`, `hover`, `fill`,
 `check`, `uncheck` and `selectOption` calls. For parts it checks the parent.

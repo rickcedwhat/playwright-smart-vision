@@ -104,3 +104,33 @@ test('interpolated value edges never contribute to the scaled landmark', async (
     }
   } finally { extractor.cleanup(); await cleanupOCR(); }
 });
+
+test('an invalid placeholder cannot hide a lower-ranked valid field beside a filled one', async ({}, info) => {
+  const hint = info.outputPath('hint.png');
+  const plain = info.outputPath('plain.png');
+  const screenshot = info.outputPath('screen.png');
+  writeFileSync(hint, sample(0, false));
+  writeFileSync(plain, sample(255));
+  const frame = new PNG({ width: 120, height: 24 });
+  frame.data.fill(255);
+  const decoy = PNG.sync.read(sample(0, false));
+  // Two missing pixels spoil the hint while preserving a high overall score.
+  decoy.data.fill(255, 4 * (32 * value.y + value.x), 4 * (32 * value.y + value.x + 2));
+  const valid = PNG.sync.read(sample(0, false));
+  // Five pixels outside the hint reduce the overall score but preserve the hint.
+  valid.data.fill(0, 4 * (32 * 2 + 2), 4 * (32 * 2 + 7));
+  for (const [i, field] of [decoy, valid, PNG.sync.read(sample(255))].entries()) {
+    PNG.bitblt(field, frame, 0, 0, 32, 24, i * 44, 0);
+  }
+  writeFileSync(screenshot, PNG.sync.write(frame));
+  const extractor = await createOcrExtractor();
+  try {
+    await extractor.loadForms(plain, screenshot);
+    await expect(extractor.extractElements([{
+      name: 'name', type: ElementType.FIELD, templatePath: [plain, hint], ocrSource: 'live',
+      ocrRect: value, valueMask: { placeholder: 'hint.png' },
+    }], { locateOnly: true, placement: { screen: 'cards' } })).rejects.toMatchObject({
+      name: 'AmbiguousPlacementError', candidates: [{ rect: { x: 44 } }, { rect: { x: 88 } }],
+    });
+  } finally { extractor.cleanup(); await cleanupOCR(); }
+});

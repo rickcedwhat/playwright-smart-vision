@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as ocr from './utils/ocr.js';
 import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
-import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
+import { AmbiguousPlacementError, ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
 
 function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-frame-'));
@@ -399,3 +399,29 @@ test('a legacy extractor cannot silently opt out of placement checks', async () 
     expect(f.clicks).toEqual([]);
   } finally { f.close(); }
 });
+
+for (const operation of ['copyFileSync', 'rmSync'] as const) {
+  test(`a placement refusal survives ${operation} failure without retrying`, async () => {
+    const f = fixture([{ name: 'save' }]);
+    const refused = new AmbiguousPlacementError('same-screen.save', []);
+    const original = f.extractor.extractElements!;
+    let calls = 0;
+    f.extractor.extractElements = async (...args) => {
+      if (++calls > 1) return original(...args);
+      if (operation === 'copyFileSync') {
+        fs.mkdirSync(path.join(f.root, 'same-screen-live.png'));
+      } else {
+        const shot = path.join(f.root, fs.readdirSync(f.root)[0]!);
+        fs.unlinkSync(shot);
+        fs.mkdirSync(shot);
+      }
+      throw refused;
+    };
+    try {
+      await expect(f.bind().element('save').click({ timeout: 500 })).rejects.toBe(refused);
+      expect(f.counts().captures).toBe(1);
+      expect(f.clicks).toEqual([]);
+      if (operation === 'copyFileSync') expect(fs.readdirSync(f.root)).toEqual(['same-screen-live.png']);
+    } finally { f.close(); }
+  });
+}

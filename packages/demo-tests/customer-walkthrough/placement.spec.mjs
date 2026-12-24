@@ -47,6 +47,7 @@ for (const scale of [1, 2]) {
         expect(rows[1] - rows[0]).toBeCloseTo(376 * scale, -1);
         const crops = info.attachments.filter(a => a.name.startsWith('customer.save candidate'));
         expect(crops).toHaveLength(2);
+        expect(info.attachments.map(a => a.name)).not.toContain('customer.save placements');
         expect(crops.every(c => c.body?.length > 100)).toBe(true);
         await expect(crm.element('name').fill('Wrong')).rejects.toThrow(AmbiguousPlacementError);
         expect(await page.evaluate(() => window.hits)).toEqual([]);
@@ -68,5 +69,13 @@ test('missing button waits for the action timeout', async ({ page, vision }) => 
   const start = Date.now();
   await expect(save.click({ timeout: 350 })).rejects.toThrow(/not visible within 350ms/);
   expect(Date.now() - start).toBeGreaterThanOrEqual(350);
+  expect(await page.evaluate(() => window.hits)).toEqual([]);
+});
+
+test('sensitive screens can omit placement images without allowing the click', async ({ page, vision }, info) => {
+  await showCards(page, ['Leo', 'Maya']);
+  const crm = vision.screen('customer', { placementCrops: false });
+  await expect(crm.element('save').click()).rejects.toThrow(AmbiguousPlacementError);
+  expect(info.attachments.filter(a => a.contentType === 'image/png')).toEqual([]);
   expect(await page.evaluate(() => window.hits)).toEqual([]);
 });

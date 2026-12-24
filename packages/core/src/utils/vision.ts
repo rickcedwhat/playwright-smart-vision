@@ -1,5 +1,6 @@
 // @ts-ignore - @techstark/opencv-js doesn't have complete type definitions
 import cvModule from '@techstark/opencv-js';
+import { VISIBLE_CONFIDENCE } from '../visual-confidence.js';
 import { PNG } from 'pngjs';
 import { ValueReadConfigurationError } from '../types.js';
 
@@ -66,8 +67,8 @@ export function samePlacement(a: Rect, b: Rect): boolean {
 }
 
 // Reuse the correlation map. Ignore nearby responses to the same occurrence.
-function withSecondPeak(scores: any, match: MatchResult): MatchResult {
-  const { x, y, width, height } = match.rect;
+function nextPeak(scores: any, rect: Rect) {
+  const { x, y, width, height } = rect;
   const rx = Math.floor(width / 2);
   const ry = Math.floor(height / 2);
   const left = Math.max(0, x - rx);
@@ -78,12 +79,41 @@ function withSecondPeak(scores: any, match: MatchResult): MatchResult {
   }
   const { maxLoc, maxVal } = cv.minMaxLoc(scores);
   if (Number.isFinite(maxVal) && maxVal > 0) {
-    match.second = { confidence: Math.min(1, maxVal), rect: { x: maxLoc.x, y: maxLoc.y, width, height } };
+    return { confidence: Math.min(1, maxVal), rect: { x: maxLoc.x, y: maxLoc.y, width, height } };
   }
+}
+
+// Text landmarks and offline probes only need the runner-up. Named actions
+// also compare live crops, so a weak lookalike cannot end the search.
+type PeakSearch = boolean | 'placements';
+function withPeaks(scores: any, match: MatchResult, search: PeakSearch): MatchResult {
+  if (!search) return match;
+  if (search === true) {
+    const second = nextPeak(scores, match.rect);
+    if (second) match.second = second;
+    return match;
+  }
+  if (match.confidence < VISIBLE_CONFIDENCE) return match;
+  const others: NonNullable<MatchResult['others']> = [];
+  let previous = match.rect;
+  // Bound repeated full-map scans for tiny or repetitive templates.
+  while (true) {
+    const peak = nextPeak(scores, previous);
+    if (!peak || peak.confidence < VISIBLE_CONFIDENCE) break;
+    if (others.length === 63) {
+      match.incomplete = true;
+      break;
+    }
+    others.push(peak);
+    previous = peak.rect;
+  }
+  match.others = others;
   return match;
 }
 
 export interface MatchResult {
+  others?: { rect: Rect; confidence: number }[];
+  incomplete?: boolean;
   second?: { rect: Rect; confidence: number };
   location: Point;
   confidence: number;
@@ -121,7 +151,7 @@ export class VisionUtil {
     source: any,
     template: any,
     method: number = cv.TM_CCOEFF_NORMED,
-    findSecond = false,
+    findSecond: PeakSearch = false,
   ): MatchResult {
     const result = new cv.Mat();
     const mask = new cv.Mat();
@@ -134,7 +164,7 @@ export class VisionUtil {
         confidence: maxVal,
         rect: { x: maxLoc.x, y: maxLoc.y, width: template.cols, height: template.rows },
       };
-      return findSecond ? withSecondPeak(result, match) : match;
+      return withPeaks(result, match, findSecond);
     } finally {
       result.delete();
       mask.delete();
@@ -172,7 +202,7 @@ export class VisionUtil {
 
   /** Match detail outside a changing field value. A common rectangular outline
    * can overwhelm the label in grayscale, even with the value masked out. */
-  matchOutsideValue(source: any, template: any, rect: Rect, findSecond = false): MatchResult | undefined {
+  matchOutsideValue(source: any, template: any, rect: Rect, findSecond: PeakSearch = false): MatchResult | undefined {
     const width = template.cols;
     const height = template.rows;
     const mask = new cv.Mat(height, width, cv.CV_8UC1);
@@ -219,7 +249,7 @@ export class VisionUtil {
       const location = { x: best % scores.cols, y: Math.floor(best / scores.cols) };
       const match = { location, confidence: Math.min(1, confidence),
         rect: { ...location, width: template.cols, height: template.rows } };
-      return findSecond ? withSecondPeak(scores, match) : match;
+      return withPeaks(scores, match, findSecond);
     } finally {
       kernel.delete();
       needle.delete();

@@ -81,6 +81,7 @@ export type ScreenHost = {
   /** init()-level read override — wins over index.json, loses to call site. */
   initRead?: FieldRead;
   actions?: ActionStrategies;
+  placementCrops?: boolean;
 };
 
 async function extractComparison(
@@ -192,7 +193,7 @@ export class ScreenResult {
     extractor: ScreenExtractor,
     screen: ScreenConfig,
     shotDir: string,
-    options: { atScale?: (scale: number) => ScreenConfig; locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
+    options: { atScale?: (scale: number) => ScreenConfig; locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies; placementCrops?: boolean } = {},
   ): ScreenResult {
     return new ScreenResult({
       elements: [],
@@ -201,6 +202,7 @@ export class ScreenResult {
       emptyElements: 0,
     }, page, {
       extractor,
+      placementCrops: options.placementCrops ?? true,
       ...(options.atScale && { atScale: options.atScale }),
       ...(options.locator && { locator: options.locator }),
       screen,
@@ -421,7 +423,7 @@ export class ScreenResult {
                 locateOnly, strictSection: true, ...(templateBacked && { placement: { screen: host.screen.name } }),
               });
             } catch (error) {
-              if (error instanceof AmbiguousPlacementError) await attachPlacements(error, frame.image);
+              if (error instanceof AmbiguousPlacementError && host.placementCrops) await attachPlacements(error, frame.image);
               throw error;
             }
           });
@@ -542,15 +544,26 @@ export class ScreenResult {
     const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
+    let completed = false;
     try {
       const capture = await this.captureLive(shot, captureScale);
       this.requireScale(generation);
       const result = await read(shot, { ...frame, ...capture });
       this.requireScale(generation);
+      completed = true;
       return result;
     } finally {
-      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}${kind ? '-text' : ''}-live.png`));
-      fs.rmSync(shot, {force:true});
+      // Always attempt removal. Neither diagnostic operation may replace a
+      // refusal with a retryable filesystem error.
+      try {
+        try {
+          if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}${kind ? '-text' : ''}-live.png`));
+        } finally {
+          fs.rmSync(shot, { force: true });
+        }
+      } catch (error) {
+        if (completed) throw error;
+      }
     }
   }
 

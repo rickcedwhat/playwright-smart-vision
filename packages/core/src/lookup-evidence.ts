@@ -32,7 +32,6 @@ export async function attachPlacements(error: AmbiguousPlacementError, image: Bu
   if (!info) return;
   try {
     const source = PNG.sync.read(image);
-    await info.attach(error.target + ' placements', { body: image, contentType: 'image/png' });
     for (const [i, candidate] of error.candidates.entries()) {
       const crop = cropRegion(source, candidate.rect);
       if (crop) await info.attach(`${error.target} candidate ${i + 1} (${candidate.file})`, {

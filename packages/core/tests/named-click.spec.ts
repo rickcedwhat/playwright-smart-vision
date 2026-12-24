@@ -196,3 +196,53 @@ test('strict actions count placements across appearances independently of state'
     extractor.cleanup();
   }
 });
+
+test('a higher-scoring lookalike cannot hide a third matching placement', async ({ page }, info) => {
+  await page.setContent('<canvas width="360" height="64"></canvas>');
+  // The middle control changes the large shapes. The third keeps the shapes
+  // but adds high-frequency detail that disappears during crop comparison.
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!;
+    const context = canvas.getContext('2d')!;
+    for (let i = 0; i < 3; i++) {
+      for (let x = 0; x < 96; x++) for (let y = 0; y < 64; y++) {
+        const stripe = Math.floor(x / 16) % 2;
+        const base = stripe ? 180 : 76;
+        const change = i === 1 ? (y < 32 ? 24 : -24) : i === 2 ? ((x + y) % 2 ? 36 : -36) : 0;
+        const v = base + change;
+        context.fillStyle = 'rgb(' + [v, v, v].join(',') + ')';
+        context.fillRect(i * 132 + x, y, 1, 1);
+      }
+    }
+    canvas.onclick = () => { document.title = 'clicked'; };
+  });
+  const blankScreenPath = info.outputPath('three.png');
+  const templatePath = info.outputPath('stripe.png');
+  await page.screenshot({ path: blankScreenPath });
+  await page.screenshot({ path: templatePath, clip: { x: 8, y: 8, width: 96, height: 64 } });
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'cards', blankScreenPath, elementConfigs: [{ name: 'save', templatePath, type: ElementType.BUTTON }],
+    }, info.outputDir);
+    await expect(screen.element('save').click()).rejects.toMatchObject({
+      name: 'AmbiguousPlacementError', candidates: [{ rect: { x: 8 } }, { rect: { x: 272 } }],
+    });
+    expect(await page.title()).toBe('');
+
+    // Keep one winner and fill the rest with the non-competing middle crop.
+    // A bounded search must refuse input if more visible peaks remain.
+    await page.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      const ctx = canvas.getContext('2d')!;
+      const first = ctx.getImageData(0, 0, 96, 64);
+      const other = ctx.getImageData(132, 0, 96, 64);
+      canvas.width = 9 * 124;
+      canvas.height = 8 * 84;
+      for (let i = 0; i < 65; i++) ctx.putImageData(i ? other : first, (i % 9) * 124, Math.floor(i / 9) * 84);
+    });
+    await expect(screen.element('save').click()).rejects.toThrow(/more than 64 possible locations/);
+    expect(await page.title()).toBe('');
+  } finally { extractor.cleanup(); }
+});

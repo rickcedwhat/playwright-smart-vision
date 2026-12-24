@@ -93,9 +93,13 @@ Enter, or supply a custom recipe. Set `actionStrategies.selectOption` to reuse
 a recipe per fixture, or use a screen or call override. Omitting a recipe
 retains the legacy unverified keyboard behavior.
 
-Named template actions such as `await form.element('save').click()` automatically
-reject competing placements. On `AmbiguousPlacementError`, inspect both crops.
-Choose a more distinctive template or narrow the search with a record landmark.
+Named actions such as `await form.element('save').click()` check for competing
+placements, but can miss a second control. A single match doesn't establish
+which record owns the control. When records repeat, narrow the search with
+a distinctive record landmark and verify the result on the intended record.
+On `AmbiguousPlacementError`, inspect both candidate crops if available.
+For sensitive screens, use `vision.screen('customer', { placementCrops: false })`
+to omit these attachments.
 The `strict` option below belongs to text lookup.
 
 For dynamic text, prefer a strict scoped lookup and the returned element's

@@ -27,6 +27,15 @@ type ElementOptions = ExtractionOptions & {
   onRead?: (evidence: FieldReadEvidence) => void;
 };
 
+function peakSearch(scope?: PlacementScope) {
+  return typeof scope === 'object' ? 'placements' as const : !!scope;
+}
+
+function requireCompleteSearch(name: string, incomplete: boolean) {
+  if (incomplete) throw new ValueReadConfigurationError(
+    `Element "${name}" has more than 64 possible locations. Cannot verify placement. Use a more distinctive template.`);
+}
+
 function requireUniquePlacement(scope: PlacementScope, name: string, best: Peak, peaks: Peak[],
   vision: VisionUtil, image: any, origin?: Rect, value?: Rect) {
   // A tie must still block input when both scores are below the state confidence floor.
@@ -645,9 +654,14 @@ export class FieldExtractor {
         if (strictSection) return;
         return this.scoreTemplates(image, config, choices, scope);
       }
-      const match = this.visionUtil.matchTemplate(image, section, undefined, !!scope);
-      if (scope && match.second) requireUniquePlacement(scope, config.name + ' section',
-        { ...match, file: config.sectionTemplatePath }, [{ ...match.second, file: config.sectionTemplatePath }], this.visionUtil, image);
+      const match = this.visionUtil.matchTemplate(image, section, undefined, peakSearch(scope));
+      if (scope) {
+        const file = config.sectionTemplatePath;
+        const others = match.others ?? (match.second ? [match.second] : []);
+        requireUniquePlacement(scope, config.name + ' section', { ...match, file },
+          others.map(peak => ({ ...peak, file })), this.visionUtil, image);
+        requireCompleteSearch(config.name + ' section', !!match.incomplete);
+      }
       if (strictSection && (!(match.confidence >= 0.7) || section.data.every((v: number) => v === section.data[0]))) return;
       const origin = match.rect;
       const crop = this.visionUtil.extractROI(image, origin);
@@ -663,6 +677,7 @@ export class FieldExtractor {
   // Score every appearance on the same frame. Keep declaration order on ties.
   private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[], scope?: PlacementScope, origin?: Rect) {
     const peaks: Peak[] = [];
+    let incomplete = false;
     // Keep only the strongest score per state. Two copies of the same
     // appearance must never compete with each other.
     const candidates: AppearanceCandidate[] = [];
@@ -697,23 +712,32 @@ export class FieldExtractor {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
           }
         }
-        const match = config.valueMask && !choice.placeholder
+        const response = config.valueMask && !choice.placeholder
           ? this.visionUtil.matchOutsideValue(image, template,
-            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, !!scope)
-          : this.visionUtil.matchTemplate(image, needle, undefined, !!scope);
-        if (choice.placeholder && match && !this.samePlaceholder(image, template, config.ocrRect!, match.rect)) {
-          candidate.skipped = 'placeholder pixels differ';
-          continue;
-        }
-        if (!match || !Number.isFinite(match.confidence)) {
+            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, peakSearch(scope))
+          : this.visionUtil.matchTemplate(image, needle, undefined, peakSearch(scope));
+        if (!response || !Number.isFinite(response.confidence)) {
           candidate.skipped = 'no finite score';
           continue;
         }
+        incomplete ||= !!response.incomplete;
+        // A higher whole-image score can still have the wrong placeholder.
+        // Validate each placement independently, retaining score order.
+        const valid = (peak: Pick<MatchResult, 'rect'>) =>
+          !choice.placeholder || this.samePlaceholder(image, template, config.ocrRect!, peak.rect);
+        let match: MatchResult | undefined = valid(response) ? response : undefined;
         if (scope) {
-          peaks.push({ ...match, file: choice.file });
-          if (match.second && (!choice.placeholder || this.samePlaceholder(image, template, config.ocrRect!, match.second.rect))) {
-            peaks.push({ ...match.second, file: choice.file });
+          if (match) peaks.push({ ...match, file: choice.file });
+          const others = response.others ?? (match && response.second ? [response.second] : []);
+          for (const peak of others) {
+            if (!valid(peak)) continue;
+            peaks.push({ ...peak, file: choice.file });
+            match ??= { ...peak, location: { x: peak.rect.x, y: peak.rect.y } };
           }
+        }
+        if (!match) {
+          candidate.skipped = 'placeholder pixels differ';
+          continue;
         }
         delete candidate.skipped;
         candidate.confidence = match.confidence;
@@ -742,9 +766,13 @@ export class FieldExtractor {
         template.delete();
       }
     }
-    if (!best) return;
+    if (!best) {
+      requireCompleteSearch(config.name, incomplete);
+      return;
+    }
     if (scope) requireUniquePlacement(scope, config.name, { ...best.peak, file: best.choice.file }, peaks,
       this.visionUtil, image, origin, config.type === ElementType.FIELD ? config.ocrRect : undefined);
+    requireCompleteSearch(config.name, incomplete);
     // Evidence from another image of the same state must not validate a
     // different winning location.
     const confirmed = pixelMatches.has(best.choice)
