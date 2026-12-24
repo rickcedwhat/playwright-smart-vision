@@ -2,12 +2,14 @@
 
 Visual matching and OCR assertions for Playwright canvas/remote-desktop testing.
 
+[Documentation](https://rickcedwhat.github.io/playwright-smart-vision/) · [Try the playground](https://rickcedwhat.github.io/playwright-smart-vision/?playground) · [Watch a real test](https://rickcedwhat.github.io/playwright-smart-vision/customer.html)
+
 ## Quick Start
 
-[Run the canvas CRM walkthrough](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/canvas-quickstart.md)
+[Run the canvas CRM walkthrough](https://rickcedwhat.github.io/playwright-smart-vision/canvas.html)
 to author a template and run your first visual test in a clean npm project.
 
-[Add Smart Vision to an existing project](https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/existing-project-quickstart.md)
+[Add Smart Vision to an existing project](https://rickcedwhat.github.io/playwright-smart-vision/existing.html)
 to use it with your own app and review the first test in Template Manager.
 
 ## Discover templates in a hand-authored screen

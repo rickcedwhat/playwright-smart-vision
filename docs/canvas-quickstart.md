@@ -35,12 +35,10 @@ data.
 
 ## 2. Capture the empty customer form
 
-Create `quickstart.spec.mjs`. The test uses screenshots and Smart Vision
-templates to navigate, then either captures the blank form or fills it.
-Use the `.mjs` extension so it works in a default `npm init` project.
+Create `quickstart.spec.mjs` with this setup. It opens the customer form
+before each test. Keep it in place for both capture and verification.
 
 ```js
-import { mkdir } from 'node:fs/promises';
 import { createFixture, Strategies } from '@rickcedwhat/playwright-smart-vision';
 
 const test = createFixture();
@@ -51,7 +49,7 @@ test.use({
   actionStrategies: { fill: Strategies.Fill.clearAndType() },
 });
 
-test('reads a name entered in the canvas customer form', async ({ page, vision }) => {
+test.beforeEach(async ({ page, vision }) => {
   await page.goto('http://127.0.0.1:49319');
   const desktop = vision.screen('desktop');
   await desktop.waitFor();
@@ -60,25 +58,20 @@ test('reads a name entered in the canvas customer form', async ({ page, vision }
   const crm = vision.screen('crm-system');
   await crm.waitFor();
   await crm.element('newCustomer').click();
+});
+```
 
-  if (process.env.CAPTURE_FORM === '1') {
-    await mkdir('screens/customer-form', { recursive: true });
-    await page.screenshot({ path: 'screens/customer-form/blank.png' });
-    return;
-  }
+Append this **one-time setup** to the file. A pass here means you captured
+the blank screen. Step 4 replaces this block with the actual assertion.
 
-  const form = vision.screen('customer-form');
-  await form.waitFor();
-  const lastName = form.element('lastName');
-  await lastName.fill('Ada');
-  // Move the canvas caret out of the field before running OCR.
-  await page.keyboard.press('Tab');
-  await lastName.toHaveValue('Ada');
+```js
+test('capture the empty customer form', async ({ page }) => {
+  await page.screenshot({ path: 'screens/customer-form/blank.png' });
 });
 ```
 
 ```sh
-CAPTURE_FORM=1 npx playwright test quickstart.spec.mjs
+npx playwright test quickstart.spec.mjs
 ```
 
 Open `screens/customer-form/blank.png` to confirm the empty Customer
@@ -154,6 +147,22 @@ capture, detection output, and authored definition with the templates so
 someone else can review and regenerate them.
 
 ## 4. Run the test and inspect a failure
+
+In `quickstart.spec.mjs`, keep the setup through `test.beforeEach` and
+**replace** the capture test with the following test. This version never
+rewrites the reference image. Use this version in CI.
+
+```js
+test('reads a name entered in the canvas customer form', async ({ page, vision }) => {
+  const form = vision.screen('customer-form');
+  await form.waitFor();
+  const lastName = form.element('lastName');
+  await lastName.fill('Ada');
+  // Move the canvas caret out of the field before running OCR.
+  await page.keyboard.press('Tab');
+  await lastName.toHaveValue('Ada');
+});
+```
 
 ```sh
 npx playwright test quickstart.spec.mjs --trace on

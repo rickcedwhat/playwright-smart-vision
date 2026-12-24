@@ -6,7 +6,7 @@ That includes a desktop streamed into a browser. Playwright controls the browser
 
 ## What the homepage test checks
 
-The [interactive example](site/README.md#interactive-example) draws a customer form. A locked Save button should stay disabled until both fields are filled. Clicking it should produce a visible confirmation.
+The [interactive example](https://rickcedwhat.github.io/playwright-smart-vision/) draws a customer form. A locked Save button should stay disabled until both fields are filled. Clicking it should produce a visible confirmation.
 
 ```ts
 test('add customer', async ({ vision }) => {
@@ -31,7 +31,7 @@ This excerpt assumes the form is open and the project already defines the `custo
 
 ## Try to break it
 
-In the [playground](site/README.md#playground), move the window and compare Smart Vision with a fixed click. Then select **Skip “Saving…” state** and run Smart Vision again. The last frame still says Saved. The test fails because this example explicitly requires a progress indicator. Only assert that intermediate state if your product promises it.
+In the [playground](https://rickcedwhat.github.io/playwright-smart-vision/?playground), move the window and compare Smart Vision with a fixed click. Then select **Skip “Saving…” state** and run Smart Vision again. The last frame still says Saved. The test fails because this example explicitly requires a progress indicator. Only assert that intermediate state if your product promises it.
 
 For a real run with deliberate defects, follow [Appearance Lab](appearance-quickstart.md).
 
@@ -39,8 +39,8 @@ For a real run with deliberate defects, follow [Appearance Lab](appearance-quick
 
 - **A screen definition and small images.** Capture a stable label or outline. Keep changing values out of the match and check them separately. Review proposed crops in [Template Manager](template-manager.md).
 - **A decision when the design changes.** Moving the same pixels usually needs no edit. If two labels are valid, keep both appearances for the same state. If a redesign replaces the old one, retire the old image. If a change is unexpected, investigate before accepting it.
-- **A reproducible environment.** Check browser scale, fonts and theme in CI. Two identical controls can look equally convincing. Verify the result of an action and [inspect a failed lookup](../packages/core/README.md#debug-a-failed-lookup) before lowering a threshold.
-- **A policy for screenshots.** Use synthetic data. Check templates, traces, screenshots and review notes before sharing. Matching runs locally. An optional coding agent may send whatever you share to its provider.
+- **A reproducible environment.** Check browser scale, fonts and theme in CI. If two Save buttons look alike, verify which record changed. A button that says Saved can still belong to the wrong form. Verify the result of an action and [inspect a failed lookup](../packages/core/README.md#debug-a-failed-lookup) before lowering a threshold.
+- **A policy for screenshots.** Use synthetic data. Check templates, traces and screenshots before sharing. [Review notes keep their own PNGs](template-manager.md#where-feedback-lives) even after you delete a template. Matching runs locally. An optional coding agent may send whatever you share to its provider.
 
 ## Where to start
 
