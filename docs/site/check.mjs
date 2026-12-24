@@ -54,6 +54,18 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(ids.size + ' pages checked for local links, anchors, media and overflow');
+  await p.goto(base + 'records.html');
+  for (const [name, image] of [
+    ['Discarded', 'discard'],
+    ['Wrong customer', 'wrong'],
+    ['Both changed', 'both'],
+    ['Correct', 'reloaded'],
+  ]) {
+    await p.getByRole('button', { name, exact: true }).click();
+    const visible = p.locator('.outcomes img:visible');
+    assert.equal(await visible.count(), 1);
+    assert.equal(await visible.getAttribute('src'), 'accounts-' + image + '.png');
+  }
   await p.goto(base + 'customer.html');
   const videos = await p
     .locator('article video')
