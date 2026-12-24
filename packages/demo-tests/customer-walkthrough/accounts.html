@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Customer accounts</title>
+<style>
+  body {
+    margin: 0;
+    background: #eef1f8;
+  }
+  canvas {
+    display: block;
+    outline: none;
+  }
+</style>
+<canvas width="640" height="510" tabindex="0" aria-label="Customer accounts"></canvas>
+<script>
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const mode = location.search.slice(1);
+  const customers = ['Leo Park', 'Maya Chen'];
+  const cities = JSON.parse(sessionStorage.getItem('cities') || '["Austin","Boston"]');
+  const drafts = [...cities];
+  const targets = [];
+  let editing, confirmed, selectAll;
+  function panel(x, y, width, height, radius, fill, border) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (border) {
+      ctx.strokeStyle = border;
+      ctx.stroke();
+    }
+  }
+  function label(text, x, y, color = '#162344', size = 20, weight = 500) {
+    ctx.font = weight + ' ' + size + 'px Arial';
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+  function render() {
+    ctx.fillStyle = '#eef1f8';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    targets.length = 0;
+    customers.forEach((name, i) => {
+      const y = 18 + i * 244;
+      panel(28, y, 584, 230, 14, 'white', '#d8dfeb');
+      label(name, 58, y + 44, '#192744', 24, 700);
+      const field = { x: 58, y: y + 65, w: 524, h: 54 };
+      const button = { x: 384, y: y + 148, w: 198, h: 55 };
+      targets.push({ i, ...field }, { i, ...button, save: true });
+      panel(field.x, field.y, field.w, field.h, 7, '#fafbfe', editing === i ? '#214dec' : '#bec8db');
+      label('City: ' + drafts[i], 74, y + 100);
+      if (editing === i) {
+        ctx.fillStyle = '#254de4';
+        ctx.fillRect(76 + ctx.measureText('City: ' + drafts[i]).width, y + 81, 2, 24);
+      }
+      const saved = confirmed === i;
+      panel(
+        button.x,
+        button.y,
+        button.w,
+        button.h,
+        7,
+        saved ? '#d9f6ec' : '#ecf1ff',
+        saved ? '#097654' : '#254de4',
+      );
+      label(
+        saved ? 'Saved' : 'Save changes',
+        saved ? 453 : 412,
+        y + 183,
+        saved ? '#097654' : '#123bbf',
+        20,
+        600,
+      );
+    });
+  }
+  canvas.onclick = (e) => {
+    const t = targets.find(
+      (t) => e.offsetX >= t.x && e.offsetX < t.x + t.w && e.offsetY >= t.y && e.offsetY < t.y + t.h,
+    );
+    editing = undefined;
+    selectAll = false;
+    if (t?.save) {
+      const i = t.i;
+      if (mode !== 'discard') {
+        cities[mode === 'wrong' ? 1 - i : i] = drafts[i];
+        if (mode === 'both') cities[1 - i] = drafts[i];
+        sessionStorage.setItem('cities', JSON.stringify(cities));
+      }
+      confirmed = i;
+    } else if (t) editing = t.i;
+    render();
+  };
+  canvas.onkeydown = (e) => {
+    if (editing === undefined) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === 'a') {
+        selectAll = true;
+        e.preventDefault();
+      }
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      editing = undefined;
+    } else if (e.key === 'Backspace' || e.key.length === 1) {
+      const value = selectAll ? '' : drafts[editing];
+      drafts[editing] = e.key === 'Backspace' ? value.slice(0, -1) : value + e.key;
+      selectAll = false;
+      confirmed = undefined;
+    } else return;
+    render();
+  };
+  render();
+</script>

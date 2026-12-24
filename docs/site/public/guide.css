@@ -249,3 +249,22 @@ article p:has(video) + p > em:only-child {
   font-style: normal;
   color: var(--grey);
 }
+
+.outcomes [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.outcomes button {
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #ebedf3;
+}
+.outcomes button[aria-pressed="true"] {
+  color: white;
+  background: var(--blue);
+}
+.outcomes summary[hidden] { display: none; }
+.outcomes details { border: none; }
+.outcomes details p { padding: 0; color: inherit; font-size: 16px; }

@@ -83,6 +83,8 @@ There’s no template for the error, so `none` means no known state matched. Kee
 
 **Repeat this check after a redesign.** Ask the agent to show the revised images against both a successful and a failed save. A passing test alone would have missed this mistake.
 
+What if the button says Saved but the change went to the wrong record? [Compare four runs with two customers](two-customers.md).
+
 ## Run it locally
 
 From a checkout of the repository with Node 22 and pnpm installed, use the included [canvas fixture](../packages/demo-tests/customer-walkthrough/form.html) and reviewed templates. This example uses the workspace build. We recorded it on macOS. Font differences on another system may require recapturing the images.
@@ -92,13 +94,13 @@ pnpm install --frozen-lockfile
 pnpm build
 pnpm --filter @playwright-smart-vision/demo-tests exec playwright install chromium
 cd packages/demo-tests
-pnpm exec playwright test -c customer-walkthrough
+pnpm exec playwright test -c customer-walkthrough customer.spec.mjs
 ```
 
 Run the negative control separately. Expect the final `saved` assertion to fail. An earlier failure means the test never reached the check.
 
 ```sh
-SAVE_FAILURE=1 pnpm exec playwright test -c customer-walkthrough
+SAVE_FAILURE=1 pnpm exec playwright test -c customer-walkthrough customer.spec.mjs
 ```
 
 To inspect the same files, stay in this directory and start Template Manager. Open the printed URL and select **customer**.

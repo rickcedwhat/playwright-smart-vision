@@ -1,0 +1,23 @@
+{
+  "name": "accounts",
+  "elements": [
+    {
+      "name": "leo",
+      "type": "label",
+      "filename": "leo.png",
+      "x": 54,
+      "y": 36,
+      "width": 144,
+      "height": 35
+    },
+    {
+      "name": "maya",
+      "type": "label",
+      "filename": "maya.png",
+      "x": 54,
+      "y": 280,
+      "width": 144,
+      "height": 35
+    }
+  ]
+}

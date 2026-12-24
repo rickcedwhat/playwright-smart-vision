@@ -6,12 +6,13 @@ import hljs from 'highlight.js';
 
 const repo = 'https://github.com/rickcedwhat/playwright-smart-vision/blob/main/';
 const site = 'https://rickcedwhat.github.io/playwright-smart-vision/';
-const groups = { 0: 'Get started', 3: 'Guides', 7: 'Reference' };
+const groups = { 0: 'Get started', 3: 'Guides', 8: 'Reference' };
 const pages = [
   ['guide', 'Is it a good fit?', 'docs/guide.md'],
   ['canvas', 'Try the sample CRM', 'docs/canvas-quickstart.md'],
   ['existing', 'Use your own project', 'docs/existing-project-quickstart.md'],
   ['customer', 'Customer walkthrough', 'docs/customer-walkthrough.md'],
+  ['records', 'Two customers', 'docs/two-customers.md'],
   ['templates', 'Template Manager', 'docs/template-manager.md'],
   ['lab', 'Appearance Lab', 'docs/appearance-quickstart.md'],
   [
