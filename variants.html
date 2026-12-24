@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>States and appearances · Playwright Smart Vision</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script></head>
+<body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="mark" viewBox="0 0 36 36">
+        <path
+          d="M2 12V4h8m16 0h8v8M2 24v8h8m16 0h8v-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <path d="M3 18Q18-1 33 18Q18 37 3 18" fill="currentColor" stroke="none" />
+        <circle cx="18" cy="18" r="5.5" fill="white" />
+        <circle cx="18" cy="18" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m10 10 0 0M9 19l3 3 3-3m4-10 3 3-3 3" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.2 3.2.92.1-.71.39-1.2.71-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.29 3.03 1.13a10.65 10.65 0 0 1 5.51 0c2.1-1.42 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.15-5.02 5.43.4.35.75 1.01.75 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
+        >
+        <a href="./?playground" class="demoNav">Playground</a
+        ><a class="learn" href="./#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
+        <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
+          ><svg><use href="#git" /></svg> GitHub</a
+        >
+        <a class="start" href="canvas.html">Quickstart</a>
+      </nav>
+    </header>
+    
+<main class="reader">
+<aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" aria-current="page">States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a></aside>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" aria-current="page">States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#pick-the-smallest-check-that-would-catch-the-bug">Pick the smallest check that would catch the bug</a><a href="#before-and-after-a-wording-change">Before and after a wording change</a><a href="#try-it-in-appearance-lab">Try it in Appearance Lab</a><a href="#read-a-failure-before-changing-the-library">Read a failure before changing the library</a><a href="#migrate-an-existing-screen">Migrate an existing screen</a></details>
+<article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; States and appearances</div>
+<h1 id="when-save-changes-what-should-the-test-prove">When Save changes, what should the test prove?</h1><p>A customer clicks <em>Save</em>. One release displays <em>Saving…</em>, another displays
+<em>Saving now…</em>. Both then disable the button. A test that checks only the
+final disabled state also passes if the app skips the progress indicator.
+Check the transition while it happens.</p>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Check</th>
+<th>What can still go wrong?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A recognizable Save control is present</td>
+<td><code>await save.toBeVisible()</code></td>
+<td>The button can still say <em>Save</em> when you expected <em>Saving…</em>.</td>
+</tr>
+<tr>
+<td>The control can be used according to its visual state</td>
+<td><code>await save.toBeEnabled()</code></td>
+<td>The application can still ignore the click. Check its effect.</td>
+</tr>
+<tr>
+<td>Progress appeared in either approved wording</td>
+<td><code>await save.toHaveVariant(&#39;loading&#39;)</code></td>
+<td>A grayscale match can miss the wrong color.</td>
+</tr>
+<tr>
+<td>The Modern design rendered correctly</td>
+<td><code>await save.toHaveAppearance(&#39;modern&#39;)</code></td>
+<td>A font change or a single pixel outside RGB tolerance can fail the check.</td>
+</tr>
+<tr>
+<td>The connection badge contains green</td>
+<td><code>await badge.toHaveColors([&#39;#008b69&#39;], { minPixels: 50 })</code></td>
+<td>Green anywhere in the matched crop counts.</td>
+</tr>
+<tr>
+<td>Both the heading and field switched together</td>
+<td><code>await preview.toHaveTheme(&#39;dark&#39;)</code></td>
+<td>Only declared landmarks are checked.</td>
+</tr>
+<tr>
+<td>The entered name is correct</td>
+<td><code>await firstName.toHaveValue(&#39;Ada&#39;)</code></td>
+<td>A label match alone tells you nothing about the value.</td>
+</tr>
+</tbody></table>
+<h2 id="pick-the-smallest-check-that-would-catch-the-bug">Pick the smallest check that would catch the bug</h2><p>Suppose <em>Save</em> stays on screen after a click. Visibility passes. If progress
+matters, check <code>toHaveVariant(&#39;loading&#39;)</code> immediately. Now suppose progress
+appears, but switching to Modern leaves <em>Saving…</em> instead of <em>Saving now…</em>.
+The variant passes because both labels are approved. Only a design test
+needs to pin that spelling and rendering with <code>toHaveAppearance(&#39;modern&#39;)</code>.</p>
+<p>A red <em>Connected</em> badge can still match the shape of the green one.
+Inspect <code>await badge.getColors()</code> to see the live pixel counts. Choose a
+minimum from a known-good capture and try the wrong color as a control.
+The example requires 50 exact green pixels. The defaults are one pixel
+and zero tolerance. <code>tolerance</code> allows a difference per RGB channel.
+Use a tight template so green elsewhere cannot satisfy the assertion.</p>
+<p>Each awaited assertion can see a different frame. The Lab holds its state
+while you compare checks. For a fleeting message, go straight to the
+required assertion. A message that appears and disappears between
+screenshots can be missed.</p>
+<h2 id="before-and-after-a-wording-change">Before and after a wording change</h2><p><strong>Before</strong> — one approved image in a hand-written <code>defineScreen</code> element.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> variants = {
+  <span class="hljs-attr">loading</span>: { <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;loading.classic.png&#x27;</span>, <span class="hljs-attr">enabled</span>: <span class="hljs-literal">false</span> },
+}</code></pre></div><p><strong>After</strong> — keep the state and the business assertion. Add the second
+file under the screen&#39;s <code>templates/</code> directory and change just that entry.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> variants = {
+  <span class="hljs-attr">loading</span>: { <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;loading.classic.png&#x27;</span>, <span class="hljs-string">&#x27;loading.modern.png&#x27;</span>], <span class="hljs-attr">enabled</span>: <span class="hljs-literal">false</span> },
+}</code></pre></div><p>If the old wording was retired, replace that file instead. If <em>Locked</em>
+means something different, give it a separate variant. Both states may
+declare <code>enabled: false</code>. Use <code>toHaveVariant([&#39;loading&#39;, &#39;locked&#39;])</code> only
+when the requirement accepts either state. The list shares one timeout.</p>
+<p>If nobody has confirmed the change, show the old image, the live crop and
+the failing assertion. Ask whether the new image replaces the old one,
+coexists with it or shows a defect. Keep the baseline until that is clear.
+A passing click can still hide a stale template when labels look alike.</p>
+<h2 id="try-it-in-appearance-lab">Try it in Appearance Lab</h2><p>This Playwright spec uses the demo&#39;s prepared 1280 × 800 screenshots.
+Run from the consumer root with the demo as Playwright&#39;s <code>baseURL</code>.
+The Lab lets us choose a state directly. In a workflow, click the actual
+Save button and assert the transient state immediately afterward.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-comment">// appearance-lab.spec.ts</span>
+<span class="hljs-keyword">import</span> { createFixture, defineScreen, <span class="hljs-title class_">ElementType</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision&#x27;</span>
+
+<span class="hljs-keyword">const</span> test = <span class="hljs-title function_">createFixture</span>()
+<span class="hljs-keyword">const</span> desktop = <span class="hljs-title function_">defineScreen</span>({
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;desktop&#x27;</span>, <span class="hljs-attr">baseDir</span>: <span class="hljs-string">&#x27;./screens/desktop&#x27;</span>,
+  <span class="hljs-attr">elements</span>: [{ <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;appearanceLab&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;lab.png&#x27;</span> }],
+})
+<span class="hljs-keyword">const</span> lab = <span class="hljs-title function_">defineScreen</span>({
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;lab&#x27;</span>, <span class="hljs-attr">baseDir</span>: <span class="hljs-string">&#x27;./screens/lab&#x27;</span>,
+  <span class="hljs-attr">elements</span>: [
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;chooseLoading&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;loading.png&#x27;</span> },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;chooseModern&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;modern.png&#x27;</span> },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;chooseDark&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;dark.png&#x27;</span> },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;connection&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;green.png&#x27;</span> },
+    {
+      <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;save&#x27;</span>, <span class="hljs-attr">type</span>: <span class="hljs-title class_">ElementType</span>.<span class="hljs-property">BUTTON</span>,
+      <span class="hljs-attr">variants</span>: {
+        <span class="hljs-attr">ready</span>: { <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;ready.png&#x27;</span>, <span class="hljs-attr">enabled</span>: <span class="hljs-literal">true</span> },
+        <span class="hljs-attr">loading</span>: { <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;loading.classic.png&#x27;</span>, <span class="hljs-string">&#x27;loading.modern.png&#x27;</span>], <span class="hljs-attr">enabled</span>: <span class="hljs-literal">false</span> },
+      },
+    },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;heading&#x27;</span>, <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;heading.light.png&#x27;</span>, <span class="hljs-string">&#x27;heading.dark.png&#x27;</span>] },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;projectName&#x27;</span>, <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;project.light.png&#x27;</span>, <span class="hljs-string">&#x27;project.dark.png&#x27;</span>] },
+  ],
+  <span class="hljs-attr">themes</span>: { <span class="hljs-attr">dark</span>: { <span class="hljs-attr">heading</span>: <span class="hljs-string">&#x27;dark&#x27;</span>, <span class="hljs-attr">projectName</span>: <span class="hljs-string">&#x27;dark&#x27;</span> } },
+})
+
+<span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;Save shows progress in both designs&#x27;</span>, <span class="hljs-title function_">async</span> ({ page, vision }) =&gt; {
+  <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">goto</span>(<span class="hljs-string">&#x27;/&#x27;</span>)
+  <span class="hljs-keyword">await</span> vision.<span class="hljs-title function_">screen</span>(desktop).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;appearanceLab&#x27;</span>).<span class="hljs-title function_">dblclick</span>()
+  <span class="hljs-keyword">const</span> preview = vision.<span class="hljs-title function_">screen</span>(lab)
+  <span class="hljs-keyword">const</span> badge = preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;connection&#x27;</span>)
+  <span class="hljs-keyword">await</span> badge.<span class="hljs-title function_">toBeVisible</span>()
+  <span class="hljs-keyword">await</span> badge.<span class="hljs-title function_">toHaveColors</span>([<span class="hljs-string">&#x27;#008b69&#x27;</span>], { <span class="hljs-attr">minPixels</span>: <span class="hljs-number">50</span> })
+
+  <span class="hljs-keyword">const</span> save = preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>)
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeEnabled</span>()
+  <span class="hljs-keyword">await</span> preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;chooseLoading&#x27;</span>).<span class="hljs-title function_">click</span>()
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeVisible</span>()
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>)
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeDisabled</span>()
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveAppearance</span>(<span class="hljs-string">&#x27;classic&#x27;</span>)
+
+  <span class="hljs-keyword">await</span> preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;chooseModern&#x27;</span>).<span class="hljs-title function_">click</span>()
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>)
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveAppearance</span>(<span class="hljs-string">&#x27;modern&#x27;</span>)
+
+  <span class="hljs-keyword">await</span> preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;chooseDark&#x27;</span>).<span class="hljs-title function_">click</span>()
+  <span class="hljs-keyword">await</span> preview.<span class="hljs-title function_">toHaveTheme</span>(<span class="hljs-string">&#x27;dark&#x27;</span>)
+})</code></pre></div><p>The test asks two separate questions after switching designs. Did the
+button stay in the loading state? Did the approved Modern image render?
+Checking Classic first catches a UI stuck on Modern. Omit both specific
+appearance checks in flows where either design is acceptable.</p>
+<h2 id="read-a-failure-before-changing-the-library">Read a failure before changing the library</h2><ul>
+<li><strong>Wrong state.</strong> Inspect <code>save.info().appearance</code> and
+<code>save.info().variantRejection</code> on the same element. <code>save.variant()</code>
+returns the last observation. <code>await save.getVariant()</code> takes a new one
+and may see a later state. A transient state can end between screenshots.</li>
+<li><strong>Wrong image.</strong> <code>loading.modern.png</code> gives the case-sensitive name
+<code>modern</code>. Use the unique filename if that suffix is ambiguous. After
+grayscale location, the RGB check allows at most eight levels of
+difference per channel at every pixel. Alpha is ignored. Review the
+expected PNG and actual crop when available before sharing attachments.</li>
+<li><strong>Partial theme.</strong> A dark heading with a light field must fail. Every
+required landmark must match on one screenshot per attempt. The test
+switches the UI itself. Reuse unchanged assets and include only the
+landmarks that matter. The demo field has fixed text. Choose a stable
+region when real data varies.</li>
+</ul>
+<h2 id="migrate-an-existing-screen">Migrate an existing screen</h2><ol>
+<li>Keep single-image strings. In code that consumes template paths, handle
+arrays too. For hand-written screens, use <code>template</code>. Apply-managed
+screens still use one <code>filename</code> per state. Keep those assets in their
+authoring workflow. Do not run template discovery over Apply output.</li>
+<li>Declare <code>enabled</code> explicitly on variants where the product defines
+availability. Names like <code>disabled</code> no longer supply a flag. Omission
+means unknown. An enabled flag describes your interpretation of the
+pixels and never prevents a click.</li>
+<li>Replace polling over synonyms with one variant and several templates.
+A negated variant assertion now requires a confirmed different state.
+For absence, use <code>toBeHidden()</code>. Weak or ambiguous evidence can fail
+older tests even with one image per state. Review the competing crops.</li>
+<li>Rerun both approved designs and a deliberately broken example. Remove
+progress or leave one field light. Confirm the failure names the
+intended state or landmark. Preserve that check during maintenance.</li>
+</ol>
+
+<footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/skills/psv-test-writing/references/appearances.md">View source on GitHub</a><a href="api.html">Next · API and troubleshooting</a></footer>
+</article>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#pick-the-smallest-check-that-would-catch-the-bug">Pick the smallest check that would catch the bug</a><a href="#before-and-after-a-wording-change">Before and after a wording change</a><a href="#try-it-in-appearance-lab">Try it in Appearance Lab</a><a href="#read-a-failure-before-changing-the-library">Read a failure before changing the library</a><a href="#migrate-an-existing-screen">Migrate an existing screen</a></aside>
+</main></body></html>
