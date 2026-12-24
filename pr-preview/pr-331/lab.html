@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appearance Lab · Playwright Smart Vision</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script></head>
+<body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="mark" viewBox="0 0 36 36">
+        <path
+          d="M2 12V4h8m16 0h8v8M2 24v8h8m16 0h8v-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <path d="M3 18Q18-1 33 18Q18 37 3 18" fill="currentColor" stroke="none" />
+        <circle cx="18" cy="18" r="5.5" fill="white" />
+        <circle cx="18" cy="18" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m10 10 0 0M9 19l3 3 3-3m4-10 3 3-3 3" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.2 3.2.92.1-.71.39-1.2.71-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.29 3.03 1.13a10.65 10.65 0 0 1 5.51 0c2.1-1.42 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.15-5.02 5.43.4.35.75 1.01.75 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
+        >
+        <a href="./?playground" class="demoNav">Playground</a
+        ><a class="learn" href="./#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
+        <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
+          ><svg><use href="#git" /></svg> GitHub</a
+        >
+        <a class="start" href="canvas.html">Quickstart</a>
+      </nav>
+    </header>
+    
+<main class="reader">
+<aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="templates.html" >Template Manager</a><a href="lab.html" aria-current="page">Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a></aside>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="templates.html" >Template Manager</a><a href="lab.html" aria-current="page">Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#prepare-the-consumer">Prepare the consumer</a><a href="#see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</a></details>
+<article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; Appearance Lab</div>
+<h1 id="try-a-visual-state-a-specific-design-and-a-theme">Try a visual state, a specific design and a theme</h1><p>In Appearance Lab, the <em>Save</em> button has two approved progress labels.
+Run the same test against a working demo, then introduce one defect at a time.
+See <a href="variants.html">the packaged guide</a>
+for the complete test and migration examples.</p>
+<p>Use a checkout containing this guide, Node.js 22 and pnpm. The commands
+below use a POSIX shell. They pack local core and tools into a disposable
+consumer with Playwright 1.63.0. This exercise makes no assumptions about
+which features are available under npm tags.</p>
+<h2 id="prepare-the-consumer">Prepare the consumer</h2><p>From the repository root, run the following in one terminal. Keep it
+running to serve the demo on loopback.</p>
+<div class="snippet"><pre tabindex="0"><code>pnpm install <span class="hljs-attr">--frozen-lockfile</span>
+pnpm build:all
+node benchmarks/appearances/serve.mjs baseline 4361</code></pre></div><p>In a second terminal at the repository root, copy the saved screenshots
+and extract the spec from the <strong>installed</strong> package. The original agent&#39;s
+tests and screen definitions stay in the checkout.</p>
+<div class="snippet"><pre tabindex="0"><code>consumer=$(node benchmarks/appearances/prepare.mjs lab empty)
+<span class="hljs-built_in">cp</span> <span class="hljs-attr">-R</span> benchmarks/results/appearance-trials-001/lab/created/screens/desktop <span class="hljs-string">&quot;<span class="hljs-variable">$consumer</span>/screens/&quot;</span>
+<span class="hljs-built_in">cp</span> <span class="hljs-attr">-R</span> benchmarks/results/appearance-trials-001/lab/created/screens/lab <span class="hljs-string">&quot;<span class="hljs-variable">$consumer</span>/screens/&quot;</span>
+<span class="hljs-built_in">cd</span> <span class="hljs-string">&quot;<span class="hljs-variable">$consumer</span>&quot;</span>
+guide=node_modules/@rickcedwhat/playwright-smart-vision/skills/psv-test-writing/references/appearances.md
+awk <span class="hljs-string">&#x27;/^\/\/ appearance-lab.spec.ts$/{copy=1} copy &amp;&amp; /^```$/{exit} copy&#x27;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$guide</span>&quot;</span> &gt; tests/appearance-lab.spec.ts
+pnpm <span class="hljs-built_in">exec</span> playwright install chromium
+DEMO_URL=http://127.0.0.1:4361 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span></code></pre></div><p>Expect one pass. Open <code>tests/appearance-lab.spec.ts</code>. The same
+<code>toHaveVariant(&#39;loading&#39;)</code> accepts both labels. The two
+<code>toHaveAppearance</code> checks catch a design switch that did nothing. The final
+<code>toHaveTheme(&#39;dark&#39;)</code> checks the heading and field on one frame.</p>
+<h2 id="see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</h2><p>Stop the baseline server with Ctrl+C. Choose one row and restart the
+server from the repository root, replacing <code>red</code> with the deployment
+you want. Keep the same consumer and saved images throughout.</p>
+<div class="snippet"><pre tabindex="0"><code>node benchmarks/appearances/serve.mjs red 4361</code></pre></div><p>In the consumer terminal, rerun the unchanged test.</p>
+<div class="snippet"><pre tabindex="0"><code>DEMO_URL=http://127.0.0.1:4361 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span></code></pre></div><table>
+<thead>
+<tr>
+<th>Deployment</th>
+<th>What changed</th>
+<th>Still passes</th>
+<th>First expected failure</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>red</code></td>
+<td>The green connection dot turns red</td>
+<td>Badge visibility</td>
+<td><code>toHaveColors</code> finds fewer than 50 green pixels</td>
+</tr>
+<tr>
+<td><code>noLoading</code></td>
+<td>Save never displays progress</td>
+<td>Button visibility</td>
+<td><code>toHaveVariant(&#39;loading&#39;)</code></td>
+</tr>
+<tr>
+<td><code>stuckClassic</code></td>
+<td>Modern keeps showing <em>Saving…</em></td>
+<td><code>toHaveVariant(&#39;loading&#39;)</code></td>
+<td><code>toHaveAppearance(&#39;modern&#39;)</code></td>
+</tr>
+<tr>
+<td><code>partial</code></td>
+<td>The heading turns dark but the field stays light</td>
+<td>Both loading designs</td>
+<td><code>toHaveTheme(&#39;dark&#39;)</code> names <code>projectName</code></td>
+</tr>
+</tbody></table>
+<p>A failure opening the Lab proves none of these things. Check the failing
+line before editing any template. Stop the server when finished. Only
+the temporary project contains the extracted test.</p>
+
+<footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/appearance-quickstart.md">View source on GitHub</a><a href="variants.html">Next · States and appearances</a></footer>
+</article>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#prepare-the-consumer">Prepare the consumer</a><a href="#see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</a></aside>
+</main></body></html>
