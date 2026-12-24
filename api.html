@@ -397,6 +397,49 @@ option in the changed panel and verifies the selected value using the field&#39;
 authored live OCR region. Detached or delayed menus may need a custom strategy.
 <code>visualMenu(region)</code> still accepts bounds relative to the live value.
 Omitting the strategy keeps the keyboard default.</p>
+<h3 id="require-a-single-template-placement">Require a single template placement</h3><p>Named template actions automatically check for competing locations on the
+same screenshot. There is no flag to enable or disable this check.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> crm = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;customer&#x27;</span>);
+<span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>).<span class="hljs-title function_">click</span>();</code></pre></div><ul>
+<li><strong>One location.</strong> The action runs once. Overlapping images of the same
+control count once. Use <code>toBeEnabled()</code> or <code>toHaveVariant()</code> separately
+when the state matters.</li>
+<li><strong>Competing locations.</strong> If a second distinct match scores at least 0.70
+and is within 0.05 of the best score, PSV throws <code>AmbiguousPlacementError</code>
+before dispatch. The error lists filenames, scores and bounds in
+screenshot pixels.</li>
+<li><strong>No location.</strong> PSV retries under the usual action timeout (15 seconds by
+default). The deadline limits new attempts. A capture or match already in
+progress can finish later.</li>
+</ul>
+<p>Two Save buttons scoring 0.98 and 0.96 stop the click. A First Name field
+scoring 0.96 and a similar Last Name field scoring 0.79 leave one clear
+match. Scores measure image similarity.</p>
+<p><strong>What if the same field contains different values?</strong> When two visible
+matches of the same template score farther apart, PSV also compares the
+two live crops. For a field with a value box inside the crop it ignores
+that box. Otherwise it softens small text-rendering differences. A crop
+similarity of 0.95 or higher also blocks the action. A second control can
+still escape detection if it looks substantially different.</p>
+<p>PSV checks lower-ranked locations even when the runner-up is a lookalike.
+It examines up to 64 locations per template. If that leaves the search
+incomplete, the action stops and asks for a more distinctive template.</p>
+<p><strong>Report privacy.</strong> By default PSV attaches the two candidate crops to
+Playwright, even if you catch the error. These can include entered values.
+Use <code>vision.screen(&#39;customer&#39;, { placementCrops: false })</code> to omit those
+images while keeping the placement check. This setting only affects these
+attachments. Local screenshots, trace settings and other diagnostics are
+separate.</p>
+<p>The check applies to live template-backed <code>click</code>, <code>dblclick</code>, <code>hover</code>, <code>fill</code>,
+<code>check</code>, <code>uncheck</code> and <code>selectOption</code> calls. For parts it checks the parent.
+A saved section must also be unique. Custom matchers choose their own target.</p>
+<p>A unique match can still belong to the wrong person. If two forms are
+expected, use a distinctive landmark. For example, when Maya is the last
+customer on the screen, explicitly search for text below her heading.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> accounts = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;accounts&#x27;</span>);
+<span class="hljs-keyword">const</span> save = <span class="hljs-keyword">await</span> accounts.<span class="hljs-title function_">below</span>(<span class="hljs-string">&#x27;maya&#x27;</span>).<span class="hljs-title function_">getByText</span>(<span class="hljs-string">&#x27;Save changes&#x27;</span>, { <span class="hljs-attr">strict</span>: <span class="hljs-literal">true</span> });
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">click</span>();</code></pre></div><p>This second example uses <a href="#require-a-single-ocr-target">strict OCR</a>.
+Template actions never fall back to searching for text.</p>
 <h2 id="handle-an-unexpected-notification">Handle an unexpected notification</h2><p>With <code>createFixture()</code>, register a handler at the start of your test or in
 <code>beforeEach</code>. Playwright removes the test&#39;s handlers during teardown, even
 when the notice never appears. The original PSV operation resumes after
