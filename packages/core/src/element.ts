@@ -1,3 +1,4 @@
+import { VISIBLE_CONFIDENCE } from './visual-confidence.js';
 import { scaleRevision } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
@@ -20,7 +21,7 @@ import type { ActionStrategies, ClickStrategy, FillStrategy, SelectOptionStrateg
 import { cssInputRect, getClickStrategy, getFillStrategy, getHoverStrategy, getDblClickStrategy, getSelectOptionStrategy, Strategies } from './strategies.js';
 
 export const hasLocationOverride = Symbol('hasLocationOverride');
-export const VISIBLE_CONFIDENCE = 0.7;
+export { VISIBLE_CONFIDENCE };
 
 export type MatchOptions = {
   swaps?: OcrSwaps;

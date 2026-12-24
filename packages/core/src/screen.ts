@@ -32,6 +32,8 @@ import {
 } from './strategies.js';
 
 export interface BindOcrScreenOptions {
+  /** Attach competing control crops to Playwright reports. Defaults to true. */
+  placementCrops?: boolean;
   /** Known ratio of live screenshot pixels to authored pixels. Does not change browser zoom. */
   scale?: number;
   shotDir?: string;
@@ -81,6 +83,7 @@ export function bindOcrScreen(
   const atScale = (scale: number) => scaleScreen(config, resizeReference, scale);
   return ScreenResult.bind(page, extractor, atScale(options.scale === undefined ? 1 : options.scale), shotDir, {
     atScale,
+    placementCrops: options.placementCrops ?? true,
     ...(locator && { locator }),
     ...(options.overlay !== undefined && { overlay: options.overlay }),
     ...(options.unhover !== undefined && { unhover: options.unhover }),

@@ -6,13 +6,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as ocr from './utils/ocr.js';
 import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
-import { ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
+import { AmbiguousPlacementError, ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
 
 function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-frame-'));
   let frame='',captures=0,active=0,maxActive=0,fail=false,hidden=false;
   const element=(name:string,value:string):ElementResult=>({name,value,isEmpty:false,confidence:1,location:{x:10,y:10,width:100,height:20}});
   const extractor:ScreenExtractor={
+    supportsStrictPlacement: true,
     async loadForms(_blank,shot){active++;maxActive=Math.max(maxActive,active);frame=await fs.promises.readFile(shot,'utf8');},
     async extractElements(cs){
       const start=frame;
@@ -389,3 +390,38 @@ test('an exhausted OCR fallback cannot prove scoped text is hidden', async () =>
     f.close();
   }
 });
+
+test('a legacy extractor cannot silently opt out of placement checks', async () => {
+  const f = fixture([{ name: 'save' }]);
+  try {
+    Object.assign(f.extractor, { supportsStrictPlacement: false });
+    await expect(f.bind().element('save').click()).rejects.toThrow(/competing template placements/);
+    expect(f.clicks).toEqual([]);
+  } finally { f.close(); }
+});
+
+for (const operation of ['copyFileSync', 'rmSync'] as const) {
+  test(`a placement refusal survives ${operation} failure without retrying`, async () => {
+    const f = fixture([{ name: 'save' }]);
+    const refused = new AmbiguousPlacementError('same-screen.save', []);
+    const original = f.extractor.extractElements!;
+    let calls = 0;
+    f.extractor.extractElements = async (...args) => {
+      if (++calls > 1) return original(...args);
+      if (operation === 'copyFileSync') {
+        fs.mkdirSync(path.join(f.root, 'same-screen-live.png'));
+      } else {
+        const shot = path.join(f.root, fs.readdirSync(f.root)[0]!);
+        fs.unlinkSync(shot);
+        fs.mkdirSync(shot);
+      }
+      throw refused;
+    };
+    try {
+      await expect(f.bind().element('save').click({ timeout: 500 })).rejects.toBe(refused);
+      expect(f.counts().captures).toBe(1);
+      expect(f.clicks).toEqual([]);
+      if (operation === 'copyFileSync') expect(fs.readdirSync(f.root)).toEqual(['same-screen-live.png']);
+    } finally { f.close(); }
+  });
+}

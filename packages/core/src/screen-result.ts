@@ -1,13 +1,14 @@
+import type { ExtractionOptions } from './field-extractor.js';
 import { scaleRevision, scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { PNG } from 'pngjs';
 import { appearanceFrame, themeTargets, checkAppearance, type AppearanceFrame, type AppearanceCheck } from './appearance-check.js';
 import { templateFiles } from './template-files.js';
 import { ReadGeometryError, attachReadGeometry } from './read-geometry.js';
 import { LocatorError, type LocatorScope } from './ocr-locator.js';
-import { lookupFeedback, type LookupMiss } from './lookup-evidence.js';
+import { attachPlacements, lookupFeedback, type LookupMiss } from './lookup-evidence.js';
 import { getGlobalConfig } from './configure.js';
 import { cssInputRect, type ActionStrategies } from './strategies.js';
-import { ScreenHandlerError, ValueReadConfigurationError } from './types.js';
+import { AmbiguousPlacementError, ScreenHandlerError, ValueReadConfigurationError } from './types.js';
 import { withExtractorFrame } from './extractor-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ElementConfig, ElementResult, Rect, ScreenComparison } from './types.js';
@@ -27,11 +28,12 @@ import { createTable, type Table } from './table/index.js';
 import type { VisualTableDefinition } from './table/vision.js';
 
 export type ScreenExtractor = {
+  readonly supportsStrictPlacement?: boolean;
   loadForms(blankFormPath: string, filledFormPath: string, references?: ScaledAssets): Promise<void>;
   locateOnScreenshot(screenshotPath: string, config: ElementConfig, options?: { strictAppearance?: boolean; textScope?: string }): Promise<ElementResult>;
   extractElements?(
     configs: readonly ElementConfig[] | ElementConfig[],
-    options?: { locateOnly?: boolean; strictSection?: boolean },
+    options?: ExtractionOptions,
   ): Promise<ScreenComparison>;
   extractFields?(
     configs: readonly ElementConfig[] | ElementConfig[],
@@ -79,13 +81,14 @@ export type ScreenHost = {
   /** init()-level read override — wins over index.json, loses to call site. */
   initRead?: FieldRead;
   actions?: ActionStrategies;
+  placementCrops?: boolean;
 };
 
 async function extractComparison(
   host: ScreenHost,
   shot: string,
   configs: readonly ElementConfig[] | ElementConfig[],
-  options?: { locateOnly?: boolean; strictSection?: boolean },
+  options?: ExtractionOptions,
 ): Promise<ScreenComparison> {
   const { extractor } = host;
   if (extractor.extractElements) {
@@ -190,7 +193,7 @@ export class ScreenResult {
     extractor: ScreenExtractor,
     screen: ScreenConfig,
     shotDir: string,
-    options: { atScale?: (scale: number) => ScreenConfig; locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies } = {},
+    options: { atScale?: (scale: number) => ScreenConfig; locator?: LocatorScope; overlay?: boolean; unhover?: boolean; initRead?: FieldRead; actions?: ActionStrategies; placementCrops?: boolean } = {},
   ): ScreenResult {
     return new ScreenResult({
       elements: [],
@@ -199,6 +202,7 @@ export class ScreenResult {
       emptyElements: 0,
     }, page, {
       extractor,
+      placementCrops: options.placementCrops ?? true,
       ...(options.atScale && { atScale: options.atScale }),
       ...(options.locator && { locator: options.locator }),
       screen,
@@ -399,6 +403,10 @@ export class ScreenResult {
     const config = extractionConfigs(host).find(item => item.name === name);
     if (!config) throw new Error(`Unknown element "${name}" in screen "${host.screen.name}"`);
     const deadline = Date.now() + timeout;
+    const templateBacked = !config.customMatcher;
+    if (templateBacked && (!host.extractor.supportsStrictPlacement || !host.extractor.extractElements)) {
+      throw new Error('Named actions require an extractor that checks for competing template placements.');
+    }
     const locateOnly = !readValue && !config.customMatcher && config.type !== 'checkbox' && !config.isCheckbox;
     let confidence = 0;
     let lastError: unknown;
@@ -410,7 +418,14 @@ export class ScreenResult {
           this.requireScale(generation);
           const comparison = await withExtractorFrame(host.extractor, async () => {
             await host.extractor.loadForms(host.screen.blankScreenPath, shot, scaledAssets(host.screen));
-            return extractComparison(host, shot, [config], { locateOnly, strictSection: true });
+            try {
+              return await extractComparison(host, shot, [config], {
+                locateOnly, strictSection: true, ...(templateBacked && { placement: { screen: host.screen.name } }),
+              });
+            } catch (error) {
+              if (error instanceof AmbiguousPlacementError && host.placementCrops) await attachPlacements(error, frame.image);
+              throw error;
+            }
           });
           const root = comparison.elements.find(item => item.name === name);
           const result = part ? root?.parts?.find(item => item.name === part) : root;
@@ -427,6 +442,7 @@ export class ScreenResult {
         // The deadline gates new attempts. A completed match is still usable.
         if (observation) return observation;
       } catch (error) {
+        if (error instanceof AmbiguousPlacementError) throw error;
         if (error instanceof ScreenHandlerError || error instanceof ValueReadConfigurationError || this.page?.isClosed()) throw error;
         lastError = error;
         // Navigation or a partial frame can interrupt an observation. Input runs outside this loop.
@@ -528,15 +544,26 @@ export class ScreenResult {
     const frame = {sequence:++this.nextFrame, revision:this.revision};
     // Unique per capture: bindings cannot overwrite a queued frame or handler input.
     const shot = path.join(host.shotDir, `${host.screen.name}-${randomUUID()}-live.png`);
+    let completed = false;
     try {
       const capture = await this.captureLive(shot, captureScale);
       this.requireScale(generation);
       const result = await read(shot, { ...frame, ...capture });
       this.requireScale(generation);
+      completed = true;
       return result;
     } finally {
-      if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}${kind ? '-text' : ''}-live.png`));
-      fs.rmSync(shot, {force:true});
+      // Always attempt removal. Neither diagnostic operation may replace a
+      // refusal with a retryable filesystem error.
+      try {
+        try {
+          if (fs.existsSync(shot)) fs.copyFileSync(shot, path.join(host.shotDir, `${host.screen.name}${kind ? '-text' : ''}-live.png`));
+        } finally {
+          fs.rmSync(shot, { force: true });
+        }
+      } catch (error) {
+        if (completed) throw error;
+      }
     }
   }
 

@@ -1,13 +1,15 @@
 import type { ElementResult } from './types.js';
 
+export const VISIBLE_CONFIDENCE = 0.7;
+
 // Use the same evidence thresholds as probeElement. Visibility is independent.
 export const confidenceFloor = 0.8;
 export const ambiguityMargin = 0.05;
 
 type VariantDecision = Pick<ElementResult, 'variant' | 'variantRejection' | 'variantCandidates'>;
 
-export function competingScore(best: number, other: number): boolean {
-  return other >= confidenceFloor && best - other <= ambiguityMargin + Number.EPSILON;
+export function competingScore(best: number, other: number, floor = confidenceFloor): boolean {
+  return other >= floor && best - other <= ambiguityMargin + Number.EPSILON;
 }
 
 export function decideVariant(

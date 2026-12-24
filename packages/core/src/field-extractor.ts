@@ -1,7 +1,7 @@
 import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
-import { competingScore, confidenceFloor, decideVariant } from './visual-confidence.js';
+import { VISIBLE_CONFIDENCE, competingScore, confidenceFloor, decideVariant } from './visual-confidence.js';
 import { enabledFlag, templateFiles } from './template-files.js';
 import { ReadGeometryError } from './read-geometry.js';
 import { ReaderScope, type OcrReader } from './ocr-reader.js';
@@ -9,17 +9,54 @@ import { getCv, samePlacement, VisionUtil } from './utils/vision.js';
 import type { Rect, MatchResult } from './utils/vision.js';
 import { CHARSET_PRESETS, getOcrStrategy, normalizeOcrText, OCRUtil, charsetForField, pickFromOptions, resolveOcrCharset, type OcrSource } from './utils/ocr.js';
 import * as fs from 'fs/promises';
-import { AmbiguousTextError, ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from './types.js';
+import { AmbiguousPlacementError, AmbiguousTextError, ElementType, LiveValueUnavailableError, ValueReadConfigurationError } from './types.js';
 import type { ElementConfig, ElementResult, ScreenComparison } from './types.js';
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
 
-type Peak = Pick<MatchResult, 'confidence' | 'rect'>;
+type Peak = Pick<MatchResult, 'confidence' | 'rect'> & { file: string };
+// Text scopes carry the landmark label. Actions carry the screen for diagnostics.
+type PlacementScope = string | { screen: string };
+export type ExtractionOptions = {
+  locateOnly?: boolean;
+  strictSection?: boolean;
+  placement?: { screen: string };
+};
+type ElementOptions = ExtractionOptions & {
+  ocrThreshold?: number;
+  onRead?: (evidence: FieldReadEvidence) => void;
+};
 
-function requireUniqueLandmark(scope: string, name: string, best: Peak, peaks: Peak[], origin?: Rect) {
-  const other = peaks.find(p => competingScore(best.confidence, p.confidence) && !samePlacement(best.rect, p.rect));
+function peakSearch(scope?: PlacementScope) {
+  return typeof scope === 'object' ? 'placements' as const : !!scope;
+}
+
+function requireCompleteSearch(name: string, incomplete: boolean) {
+  if (incomplete) throw new ValueReadConfigurationError(
+    `Element "${name}" has more than 64 possible locations. Cannot verify placement. Use a more distinctive template.`);
+}
+
+function requireUniquePlacement(scope: PlacementScope, name: string, best: Peak, peaks: Peak[],
+  vision: VisionUtil, image: any, origin?: Rect, value?: Rect) {
+  // A tie must still block input when both scores are below the state confidence floor.
+  const floor = typeof scope === 'string' ? confidenceFloor : VISIBLE_CONFIDENCE;
+  let similarity: number | undefined;
+  const other = peaks.find(p => {
+    if (p.confidence < floor || samePlacement(best.rect, p.rect)) return false;
+    similarity = undefined;
+    if (competingScore(best.confidence, p.confidence, floor)) return true;
+    if (typeof scope === 'string' || p.file !== best.file) return false;
+    // Values and font rasterization can separate two copies of the same control.
+    similarity = vision.placementSimilarity(image, best.rect, p.rect, value);
+    return similarity !== undefined && competingScore(1, similarity);
+  });
   if (!other) return;
   const bounds = [best, other].map(p => origin ? addOrigin(p.rect, origin) : p.rect);
+  if (typeof scope !== 'string') {
+    throw new AmbiguousPlacementError(`${scope.screen}.${name}`, [best, other].map((p, i) => ({
+      rect: bounds[i]!, confidence: p.confidence, file: path.basename(p.file),
+    })), similarity);
+  }
   throw new AmbiguousTextError(`Ambiguous landmark "${name}" in ${scope}. Candidate bounds (screenshot pixels): ${JSON.stringify(bounds)}. Choose a more distinctive template.`);
 }
 
@@ -168,6 +205,8 @@ export interface FieldReadEvidence {
  * @deprecated Class name is outdated. Functionality remains the same but considers renaming to ElementExtractor.
  */
 export class FieldExtractor {
+  readonly supportsStrictPlacement = true;
+
   private visionUtil: VisionUtil;
   private ocrUtil: OCRUtil;
   private blankForm: any | null = null;
@@ -218,7 +257,7 @@ export class FieldExtractor {
    */
   async extractElements(
     elementConfigs: readonly ElementConfig[] | ElementConfig[],
-    options: { ocrThreshold?: number; locateOnly?: boolean; strictSection?: boolean } = {},
+    options: ExtractionOptions & { ocrThreshold?: number } = {},
   ): Promise<ScreenComparison> {
     if (!this.blankForm || !this.filledForm) {
       throw new Error('Forms not loaded. Call loadForms() first.');
@@ -255,7 +294,7 @@ export class FieldExtractor {
    */
   async extractElement(
     config: ElementConfig,
-    options: { ocrThreshold?: number; locateOnly?: boolean; strictSection?: boolean; onRead?: (evidence: FieldReadEvidence) => void } = {},
+    options: ElementOptions = {},
   ): Promise<ElementResult> {
     if (!this.blankForm || !this.filledForm) {
       throw new Error('Forms not loaded. Call loadForms() first.');
@@ -272,7 +311,7 @@ export class FieldExtractor {
 
   private async extractAgainst(
     config: ElementConfig,
-    options: { ocrThreshold?: number; locateOnly?: boolean; strictSection?: boolean; onRead?: (evidence: FieldReadEvidence) => void },
+    options: ElementOptions,
     blankForm: any,
   ): Promise<ElementResult> {
     if (!options.locateOnly) for (const entry of [config, ...(config.parts || [])]) {
@@ -287,9 +326,10 @@ export class FieldExtractor {
     // Legacy value reads can align to a label smaller than the field. Never
     // use that whole-frame fallback to dispatch an action.
     const strictSection = !!config.sectionTemplatePath && (options.strictSection || !this.usesValueAppearance(config));
-    const alternatives = !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
+    const alternatives = !!options.placement || !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
     const best = alternatives
-      ? await this.bestTemplateMatch(this.filledForm, config, choices, strictSection) : undefined;
+      ? await this.bestTemplateMatch(this.filledForm, config, choices, strictSection, options.placement) : undefined;
+    if (options.placement && !best) return unavailableTarget(config, 'No placement fits the live frame.');
     if (config.valueMask && !best) return unavailableTarget(config, 'No usable field match outside the value region.');
     if (strictSection && !best) {
       return unavailableTarget(config, 'No template fits a confirmed live section.');
@@ -603,7 +643,7 @@ export class FieldExtractor {
   }
 
   // Constrain candidate selection to the same section used during extraction.
-  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = !this.usesValueAppearance(config), scope?: string) {
+  private async bestTemplateMatch(image: any, config: ElementConfig, choices: TemplateChoice[], strictSection = !this.usesValueAppearance(config), scope?: PlacementScope) {
     if (!config.sectionTemplatePath) {
       return this.scoreTemplates(image, config, choices, scope);
     }
@@ -614,8 +654,14 @@ export class FieldExtractor {
         if (strictSection) return;
         return this.scoreTemplates(image, config, choices, scope);
       }
-      const match = this.visionUtil.matchTemplate(image, section, undefined, !!scope);
-      if (scope && match.second) requireUniqueLandmark(scope, config.name + ' section', match, [match.second]);
+      const match = this.visionUtil.matchTemplate(image, section, undefined, peakSearch(scope));
+      if (scope) {
+        const file = config.sectionTemplatePath;
+        const others = match.others ?? (match.second ? [match.second] : []);
+        requireUniquePlacement(scope, config.name + ' section', { ...match, file },
+          others.map(peak => ({ ...peak, file })), this.visionUtil, image);
+        requireCompleteSearch(config.name + ' section', !!match.incomplete);
+      }
       if (strictSection && (!(match.confidence >= 0.7) || section.data.every((v: number) => v === section.data[0]))) return;
       const origin = match.rect;
       const crop = this.visionUtil.extractROI(image, origin);
@@ -629,15 +675,16 @@ export class FieldExtractor {
   }
 
   // Score every appearance on the same frame. Keep declaration order on ties.
-  private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[], scope?: string, origin?: Rect) {
+  private async scoreTemplates(image: any, config: ElementConfig, choices: TemplateChoice[], scope?: PlacementScope, origin?: Rect) {
     const peaks: Peak[] = [];
+    let incomplete = false;
     // Keep only the strongest score per state. Two copies of the same
     // appearance must never compete with each other.
     const candidates: AppearanceCandidate[] = [];
     const scores = new Map<string, number>();
     const pixelMatches = new Set<TemplateChoice>();
     const visualStates = !!config.variants && !this.usesValueAppearance(config);
-    let best: { choice: TemplateChoice; confidence: number; location: Rect; peak: Peak } | undefined;
+    let best: { choice: TemplateChoice; confidence: number; location: Rect; peak: MatchResult } | undefined;
     for (const choice of choices) {
       const candidate: AppearanceCandidate = { file: choice.file, ...(choice.variant && { variant: choice.variant }), skipped: 'does not fit' };
       candidates.push(candidate);
@@ -665,23 +712,32 @@ export class FieldExtractor {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
           }
         }
-        const match = config.valueMask && !choice.placeholder
+        const response = config.valueMask && !choice.placeholder
           ? this.visionUtil.matchOutsideValue(image, template,
-            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, !!scope)
-          : this.visionUtil.matchTemplate(image, needle, undefined, !!scope);
-        if (choice.placeholder && match && !this.samePlaceholder(image, template, config.ocrRect!, match.rect)) {
-          candidate.skipped = 'placeholder pixels differ';
-          continue;
-        }
-        if (!match || !Number.isFinite(match.confidence)) {
+            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, peakSearch(scope))
+          : this.visionUtil.matchTemplate(image, needle, undefined, peakSearch(scope));
+        if (!response || !Number.isFinite(response.confidence)) {
           candidate.skipped = 'no finite score';
           continue;
         }
+        incomplete ||= !!response.incomplete;
+        // A higher whole-image score can still have the wrong placeholder.
+        // Validate each placement independently, retaining score order.
+        const valid = (peak: Pick<MatchResult, 'rect'>) =>
+          !choice.placeholder || this.samePlaceholder(image, template, config.ocrRect!, peak.rect);
+        let match: MatchResult | undefined = valid(response) ? response : undefined;
         if (scope) {
-          peaks.push(match);
-          if (match.second && (!choice.placeholder || this.samePlaceholder(image, template, config.ocrRect!, match.second.rect))) {
-            peaks.push(match.second);
+          if (match) peaks.push({ ...match, file: choice.file });
+          const others = response.others ?? (match && response.second ? [response.second] : []);
+          for (const peak of others) {
+            if (!valid(peak)) continue;
+            peaks.push({ ...peak, file: choice.file });
+            match ??= { ...peak, location: { x: peak.rect.x, y: peak.rect.y } };
           }
+        }
+        if (!match) {
+          candidate.skipped = 'placeholder pixels differ';
+          continue;
         }
         delete candidate.skipped;
         candidate.confidence = match.confidence;
@@ -710,8 +766,13 @@ export class FieldExtractor {
         template.delete();
       }
     }
-    if (!best) return;
-    if (scope) requireUniqueLandmark(scope, config.name, best.peak, peaks, origin);
+    if (!best) {
+      requireCompleteSearch(config.name, incomplete);
+      return;
+    }
+    if (scope) requireUniquePlacement(scope, config.name, { ...best.peak, file: best.choice.file }, peaks,
+      this.visionUtil, image, origin, config.type === ElementType.FIELD ? config.ocrRect : undefined);
+    requireCompleteSearch(config.name, incomplete);
     // Evidence from another image of the same state must not validate a
     // different winning location.
     const confirmed = pixelMatches.has(best.choice)

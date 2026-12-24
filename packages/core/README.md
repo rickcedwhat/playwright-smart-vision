@@ -432,6 +432,66 @@ authored live OCR region. Detached or delayed menus may need a custom strategy.
 `visualMenu(region)` still accepts bounds relative to the live value.
 Omitting the strategy keeps the keyboard default.
 
+### Require a single template placement
+
+Named template actions automatically check for competing locations on the
+same screenshot. There is no flag to enable or disable this check.
+
+```ts
+const crm = vision.screen('customer');
+await crm.element('save').click();
+```
+
+- **One location.** The action runs once. Overlapping images of the same
+  control count once. Use `toBeEnabled()` or `toHaveVariant()` separately
+  when the state matters.
+- **Competing locations.** If a second distinct match scores at least 0.70
+  and is within 0.05 of the best score, PSV throws `AmbiguousPlacementError`
+  before dispatch. The error lists filenames, scores and bounds in
+  screenshot pixels.
+- **No location.** PSV retries under the usual action timeout (15 seconds by
+  default). The deadline limits new attempts. A capture or match already in
+  progress can finish later.
+
+Two Save buttons scoring 0.98 and 0.96 stop the click. A First Name field
+scoring 0.96 and a similar Last Name field scoring 0.79 leave one clear
+match. Scores measure image similarity.
+
+**What if the same field contains different values?** When two visible
+matches of the same template score farther apart, PSV also compares the
+two live crops. For a field with a value box inside the crop it ignores
+that box. Otherwise it softens small text-rendering differences. A crop
+similarity of 0.95 or higher also blocks the action. A second control can
+still escape detection if it looks substantially different.
+
+PSV checks lower-ranked locations even when the runner-up is a lookalike.
+It examines up to 64 locations per template. If that leaves the search
+incomplete, the action stops and asks for a more distinctive template.
+
+**Report privacy.** By default PSV attaches the two candidate crops to
+Playwright, even if you catch the error. These can include entered values.
+Use `vision.screen('customer', { placementCrops: false })` to omit those
+images while keeping the placement check. This setting only affects these
+attachments. Local screenshots, trace settings and other diagnostics are
+separate.
+
+The check applies to live template-backed `click`, `dblclick`, `hover`, `fill`,
+`check`, `uncheck` and `selectOption` calls. For parts it checks the parent.
+A saved section must also be unique. Custom matchers choose their own target.
+
+A unique match can still belong to the wrong person. If two forms are
+expected, use a distinctive landmark. For example, when Maya is the last
+customer on the screen, explicitly search for text below her heading.
+
+```ts
+const accounts = vision.screen('accounts');
+const save = await accounts.below('maya').getByText('Save changes', { strict: true });
+await save.click();
+```
+
+This second example uses [strict OCR](#require-a-single-ocr-target).
+Template actions never fall back to searching for text.
+
 ## Handle an unexpected notification
 
 With `createFixture()`, register a handler at the start of your test or in

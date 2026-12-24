@@ -9,7 +9,7 @@ import { PNG } from 'pngjs';
 import { getGlobalConfig } from './configure.js';
 import { matchLabel, recommendationsFor, type Recommendation } from './lookup-recommendations.js';
 import { currentTestInfo, ocrStep } from './ocr-step.js';
-import type { ElementConfig, ElementResult, Rect } from './types.js';
+import type { AmbiguousPlacementError, ElementConfig, ElementResult, Rect } from './types.js';
 
 export type LookupMiss = { image: Buffer; candidate: ElementResult | undefined };
 
@@ -25,6 +25,22 @@ function cropRegion(source: PNG, bounds: Rect) {
   const crop = new PNG({ width, height });
   PNG.bitblt(source, crop, x, y, width, height, 0, 0);
   return { bounds, png: PNG.sync.write(crop) };
+}
+
+export async function attachPlacements(error: AmbiguousPlacementError, image: Buffer) {
+  const info = await currentTestInfo();
+  if (!info) return;
+  try {
+    const source = PNG.sync.read(image);
+    for (const [i, candidate] of error.candidates.entries()) {
+      const crop = cropRegion(source, candidate.rect);
+      if (crop) await info.attach(`${error.target} candidate ${i + 1} (${candidate.file})`, {
+        body: crop.png, contentType: 'image/png',
+      });
+    }
+  } catch {
+    // Evidence must never turn a rejected action into a retry.
+  }
 }
 
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');

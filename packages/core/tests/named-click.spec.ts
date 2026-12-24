@@ -113,6 +113,13 @@ test('a section-scoped action never redirects to an exact match outside its sect
     });
     await page.locator('section').screenshot({ path: sectionTemplatePath });
     await page.locator('section').evaluate(section => { section.style.left = '230px'; });
+    await page.locator('section').evaluate(section => {
+      const copy = section.cloneNode(true) as HTMLElement;
+      copy.style.left = '0';
+      section.after(copy);
+    });
+    await expect(screen.element('approval').click()).rejects.toThrow(/orders.approval section/);
+    await page.locator('section').last().evaluate(section => section.remove());
     await screen.element('approval').click();
     await expect(page.locator('section button')).toHaveText('Sent');
     await expect(page.locator('body > button').first()).toHaveText('Approve');
@@ -152,4 +159,90 @@ test('checking a parent appearance keeps part bounds on the current frame', asyn
   } finally {
     extractor.cleanup();
   }
+});
+
+test('strict actions count placements across appearances independently of state', async ({ page }, info) => {
+  await page.setContent(`
+    <button>Approve</button> <button>Reject</button>
+    <script>window.hits = []; document.onclick = e => window.hits.push(e.target.textContent)</script>
+  `);
+  const blankScreenPath = info.outputPath('blank.png');
+  const approve = info.outputPath('approve.png');
+  const copy = info.outputPath('approve-copy.png');
+  const reject = info.outputPath('reject.png');
+  await page.screenshot({ path: blankScreenPath });
+  await page.getByText('Approve').screenshot({ path: approve });
+  await page.getByText('Approve').screenshot({ path: copy });
+  await page.getByText('Reject').screenshot({ path: reject });
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'orders', blankScreenPath,
+      elementConfigs: [
+        { name: 'same', type: ElementType.BUTTON, templatePath: [approve, copy] },
+        { name: 'either', type: ElementType.BUTTON, templatePath: [approve, reject] },
+        { name: 'state', type: ElementType.BUTTON, variants: { ready: { template: approve }, busy: { template: copy } } },
+        { name: 'single', type: ElementType.BUTTON, templatePath: approve },
+      ],
+    }, info.outputDir);
+    await screen.element('same').click();
+    await screen.element('state').click();
+    await expect(screen.element('either').click()).rejects.toThrow(/Ambiguous placement/);
+    await page.getByText('Reject').evaluate(button => { button.textContent = 'Approve'; });
+    await expect(screen.element('single').click()).rejects.toThrow(/Ambiguous placement/);
+    expect(await page.evaluate(() => Reflect.get(window, 'hits'))).toEqual(['Approve', 'Approve']);
+  } finally {
+    extractor.cleanup();
+  }
+});
+
+test('a higher-scoring lookalike cannot hide a third matching placement', async ({ page }, info) => {
+  await page.setContent('<canvas width="360" height="64"></canvas>');
+  // The middle control changes the large shapes. The third keeps the shapes
+  // but adds high-frequency detail that disappears during crop comparison.
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!;
+    const context = canvas.getContext('2d')!;
+    for (let i = 0; i < 3; i++) {
+      for (let x = 0; x < 96; x++) for (let y = 0; y < 64; y++) {
+        const stripe = Math.floor(x / 16) % 2;
+        const base = stripe ? 180 : 76;
+        const change = i === 1 ? (y < 32 ? 24 : -24) : i === 2 ? ((x + y) % 2 ? 36 : -36) : 0;
+        const v = base + change;
+        context.fillStyle = 'rgb(' + [v, v, v].join(',') + ')';
+        context.fillRect(i * 132 + x, y, 1, 1);
+      }
+    }
+    canvas.onclick = () => { document.title = 'clicked'; };
+  });
+  const blankScreenPath = info.outputPath('three.png');
+  const templatePath = info.outputPath('stripe.png');
+  await page.screenshot({ path: blankScreenPath });
+  await page.screenshot({ path: templatePath, clip: { x: 8, y: 8, width: 96, height: 64 } });
+  await ensureCvReady();
+  const extractor = new FieldExtractor(new OCRUtil());
+  try {
+    const screen = ScreenResult.bind(page, extractor, {
+      name: 'cards', blankScreenPath, elementConfigs: [{ name: 'save', templatePath, type: ElementType.BUTTON }],
+    }, info.outputDir);
+    await expect(screen.element('save').click()).rejects.toMatchObject({
+      name: 'AmbiguousPlacementError', candidates: [{ rect: { x: 8 } }, { rect: { x: 272 } }],
+    });
+    expect(await page.title()).toBe('');
+
+    // Keep one winner and fill the rest with the non-competing middle crop.
+    // A bounded search must refuse input if more visible peaks remain.
+    await page.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      const ctx = canvas.getContext('2d')!;
+      const first = ctx.getImageData(0, 0, 96, 64);
+      const other = ctx.getImageData(132, 0, 96, 64);
+      canvas.width = 9 * 124;
+      canvas.height = 8 * 84;
+      for (let i = 0; i < 65; i++) ctx.putImageData(i ? other : first, (i % 9) * 124, Math.floor(i / 9) * 84);
+    });
+    await expect(screen.element('save').click()).rejects.toThrow(/more than 64 possible locations/);
+    expect(await page.title()).toBe('');
+  } finally { extractor.cleanup(); }
 });
