@@ -130,7 +130,10 @@ on one capture. A missing landmark is an error, including for
 `getAllByText()`. Polling lookups share one timeout across the chain.
 Use `strict: true` when a click requires one OCR result. It checks uniqueness
 at lookup and again before dispatch. The default selects the first match.
-If duplicates remain, narrow the scope or use a stable row identifier.
+Built-in strict string lookup can spend up to three OCR passes on the same
+frame. A timeout does not prove there were duplicates. A single recognized
+label does not establish record identity. Narrow the scope with a landmark
+or use a stable row identifier when controls repeat.
 Use `getAllByText()` when multiple results are intentional.
 
 For a read-only quantity, scope to the visible labels around it. Locate the

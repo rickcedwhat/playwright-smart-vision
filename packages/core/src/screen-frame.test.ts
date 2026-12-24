@@ -3,10 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import * as scaled from './utils/scaled-ocr.js';
 import * as ocr from './utils/ocr.js';
 import { scaleScreen } from './screen-scale.js';
 import { ScreenResult, type ScreenExtractor } from './screen-result.js';
 import { AmbiguousPlacementError, ValueReadConfigurationError, type ElementConfig, type ElementResult } from './types.js';
+
+vi.mock('./utils/scaled-ocr.js', () => ({ scaledWords: vi.fn() }));
 
 function fixture(configs: ElementConfig[], ready?: string | {any:string[]}) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-frame-'));
@@ -425,3 +428,33 @@ for (const operation of ['copyFileSync', 'rmSync'] as const) {
     } finally { f.close(); }
   });
 }
+
+test('strict OCR refuses weak hits and incomplete checks, even after one strong native match', async () => {
+  const f = fixture([]);
+  let now = 0;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const engine = new ocr.OCRUtil();
+  const provider = vi.spyOn(ocr, 'getOCRUtil').mockResolvedValue(engine);
+  const hit = { text: 'Confirm', x: 20, y: 50, width: 70, height: 20, confidence: 96 };
+  const read = vi.spyOn(engine, 'extractPageWords').mockResolvedValue([]);
+  const retry = vi.spyOn(scaled, 'scaledWords').mockResolvedValue([]);
+  try {
+    const screen = f.bind();
+    read.mockResolvedValueOnce([hit]).mockImplementationOnce(async () => { now += 100; return []; });
+    await expect(screen.getByText('Confirm', { strict: true, timeout: 100 })).rejects.toThrow(/within 100ms/);
+    expect(retry).not.toHaveBeenCalled();
+    expect(f.counts().captures).toBe(1);
+    retry.mockResolvedValueOnce([{ ...hit, confidence: 50 }]);
+    await expect(screen.getByText('Confirm', { strict: true, timeout: 0 })).rejects.toThrow(/not found/);
+    read.mockResolvedValueOnce([hit]);
+    retry.mockResolvedValueOnce([{ ...hit, y: 100 }]);
+    await expect(screen.getByText('Confirm', { strict: true, timeout: 0 })).rejects.toThrow(/2 matches/);
+    expect(f.clicks).toEqual([]);
+  } finally {
+    retry.mockRestore();
+    read.mockRestore();
+    provider.mockRestore();
+    clock.mockRestore();
+    f.close();
+  }
+});

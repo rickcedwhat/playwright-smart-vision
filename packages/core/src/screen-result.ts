@@ -789,6 +789,10 @@ export class ScreenResult {
           (landmarks ? `. Landmarks: ${JSON.stringify(landmarks)}` : '') + source,
         );
       }
+      if (options?.strict && !host.locator && typeof query === 'string' &&
+          matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE) {
+        throw new Error(`Weak OCR match for ${query} (${matches[0]!.confidence.toFixed(3)})`);
+      }
       return matches;
     };
     if (!scope) {
@@ -839,7 +843,7 @@ export class ScreenResult {
       // Small glyphs can merge at native resolution. Retry only scoped string
       // misses or a single unreadable hit. Never collapse duplicate matches.
       const weak = matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE;
-      if ((!matches.length || weak) && !host.locator && typeof query === 'string') {
+      if ((!matches.length || weak) && !options?.strict && !host.locator && typeof query === 'string') {
         // Preserve line context and never turn a clipped word into a match.
         // Cap the extra pass at four times the pixels of a 1080p screenshot.
         if (width * imageHeight <= 1920 * 1080) {

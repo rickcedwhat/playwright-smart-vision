@@ -79,3 +79,36 @@ test('sensitive screens can omit placement images without allowing the click', a
   expect(info.attachments.filter(a => a.contentType === 'image/png')).toEqual([]);
   expect(await page.evaluate(() => window.hits)).toEqual([]);
 });
+
+test('strict OCR refuses both blue Save buttons before input', async ({ page, vision }) => {
+  await showCards(page, ['Leo Park', 'Maya Chen']);
+  const crm = vision.screen('customer');
+  await expect(crm.getByText('Save changes', { strict: true, timeout: 5000 }))
+    .rejects.toThrow(/Ambiguous text Save changes in screen: 2 matches/);
+  expect(await page.evaluate(() => window.hits)).toEqual([]);
+});
+
+test('strict OCR clicks a single Save and refuses a newly repeated label', async ({ page, vision }) => {
+  await showCards(page, ['Leo Park']);
+  const crm = vision.screen('customer');
+  const save = await crm.getByText('Save changes', { strict: true });
+  await save.click();
+  expect(await page.evaluate(() => window.hits)).toEqual(['Leo Park']);
+
+  // A large caption is easy to read even when OCR misses the white button text.
+  await page.evaluate(() => {
+    const ctx = canvas.getContext('2d');
+    ctx.font = 'bold 64px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('Save changes', canvas.width / 2, canvas.height * 0.75);
+  });
+  await expect(save.click()).rejects.toThrow(/Ambiguous text Save changes in screen: 2 matches/);
+  expect(await page.evaluate(() => window.hits)).toEqual(['Leo Park']);
+});
+
+test('strict OCR leaves a missing label alone', async ({ page, vision }) => {
+  await showCards(page, ['Leo Park']);
+  await expect(vision.screen('customer').getByText('Delete customer', { strict: true, timeout: 0 }))
+    .rejects.toThrow(/not found/);
+  expect(await page.evaluate(() => window.hits)).toEqual([]);
+});

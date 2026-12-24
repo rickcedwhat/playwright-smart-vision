@@ -142,7 +142,27 @@ export function findAllMatches(words: WordBox[], query: TextQuery, options?: Mat
 
 const TEXT_VISIBLE_CONFIDENCE = VISIBLE_CONFIDENCE;
 
-type MatchOptions = { wholeLine?: boolean; preservePunctuation?: boolean; distinct?: boolean };
+// Each OCR pass is independent. Never merge two hits from the same pass or
+// assemble a phrase from words that were never recognized together.
+export function combineTextReads(first: TextMatch[], next: TextMatch[]): TextMatch[] {
+  // The caller stops at ambiguity, so only one prior result needs corroboration.
+  if (!first.length) return next;
+  if (first.length > 1 || !next.length) return first;
+  const prior = first[0]!;
+  const a = prior.location;
+  const index = next.findIndex(({ location: b }) => {
+    const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    const overlap = Math.max(width, 0) * Math.max(height, 0);
+    const union = a.width * a.height + b.width * b.height - overlap;
+    return overlap >= union / 2;
+  });
+  if (index < 0) return [prior, ...next];
+  if (next[index]!.confidence > prior.confidence) return next;
+  return next.map((hit, i) => i === index ? prior : hit);
+}
+
+type MatchOptions = { strict?: boolean; wholeLine?: boolean; preservePunctuation?: boolean; distinct?: boolean };
 
 export async function matchPageText(
   image: Buffer,
@@ -159,6 +179,25 @@ export async function matchPageText(
   }
   const ocr = await getOCRUtil();
   const sparse = findAllMatches((await ocr.extractPageWords(image)).filter(include), query, options);
+  if (options?.strict && typeof query === 'string') {
+    if (sparse.length > 1) return sparse;
+    // Even a good single hit can hide a second label. Share the original
+    // deadline and refuse an incomplete read rather than certify uniqueness.
+    const checkBudget = () => {
+      if (!canReadAgain()) throw new Error('Incomplete strict OCR lookup');
+      return true;
+    };
+    checkBudget();
+    const auto = findAllMatches((await ocr.extractPageWords(image, 'auto')).filter(include), query, options);
+    const native = combineTextReads(sparse, auto);
+    const width = image.readUInt32BE(16);
+    const height = image.readUInt32BE(20);
+    if (native.length > 1 || width * height > 1920 * 1080) return native;
+    checkBudget();
+    const { scaledWords } = await import('./utils/scaled-ocr.js');
+    const words = await scaledWords(image, { x: 0, y: 0, width, height }, ocr, checkBudget, 'mixed');
+    return combineTextReads(native, findAllMatches(words.filter(include), query, options));
+  }
   if (sparse.length || !canReadAgain()) return sparse;
   // Sparse segmentation can omit entire blocks of light text on dark controls.
   const automatic = await ocr.extractPageWords(image, 'auto');
