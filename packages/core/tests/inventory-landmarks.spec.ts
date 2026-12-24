@@ -134,7 +134,9 @@ test('chains matched Inventory landmarks from one frame and shares the lookup de
       const prior = { captures, reads, matches: matches.length };
       await target.click();
       expect(captures - prior.captures).toBe(1);
-      expect(reads - prior.reads).toBe(1);
+      // Strict strings cross-check both native layouts and the enhanced
+      // read without recapturing the page or repeating the landmarks.
+      expect(reads - prior.reads).toBe(3);
       expect(matches.slice(prior.matches).map(entry => entry.name)).toEqual(['skuHeader', 'detailsHeading']);
     }
     const retained = await rows.getByText('LT240', { timeout: 0 });

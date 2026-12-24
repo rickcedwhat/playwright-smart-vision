@@ -763,7 +763,7 @@ export class ScreenResult {
   }
 
   private async captureMatches(
-    query: TextQuery, scope?: TextScope, options?: CaptureOptions, deadline?: number,
+    query: TextQuery, scope?: TextScope, options?: CaptureOptions, deadline?: number, purpose?: 'absence',
   ): Promise<TextMatch[]> {
     const host = this.host;
     if (!host || !this.page) {
@@ -788,6 +788,11 @@ export class ScreenResult {
           `Candidate bounds (screenshot pixels): ${JSON.stringify(matches.map(m => m.location))}` +
           (landmarks ? `. Landmarks: ${JSON.stringify(landmarks)}` : '') + source,
         );
+      }
+      // Only a complete absence poll can count a weak hit as hidden.
+      if (purpose !== 'absence' && options?.strict && !host.locator && typeof query === 'string' &&
+          matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE) {
+        throw new Error(`Weak OCR match for ${query} (${matches[0]!.confidence.toFixed(3)})`);
       }
       return matches;
     };
@@ -839,7 +844,7 @@ export class ScreenResult {
       // Small glyphs can merge at native resolution. Retry only scoped string
       // misses or a single unreadable hit. Never collapse duplicate matches.
       const weak = matches.length === 1 && matches[0]!.confidence < VISIBLE_CONFIDENCE;
-      if ((!matches.length || weak) && !host.locator && typeof query === 'string') {
+      if ((!matches.length || weak) && !options?.strict && !host.locator && typeof query === 'string') {
         // Preserve line context and never turn a clipped word into a match.
         // Cap the extra pass at four times the pixels of a 1080p screenshot.
         if (width * imageHeight <= 1920 * 1080) {
@@ -870,11 +875,11 @@ export class ScreenResult {
     return new TextElement(match, query, this.page, this.host?.shotDir, this.host?.screen.name,
       this.host?.unhover, this.host?.actions,
       scope || options?.strict || this.host?.locator
-        ? async deadline => {
+        ? async (deadline, purpose) => {
             const locator = this.host?.locator;
             const current = refreshMenu
               ? await refreshMenu(deadline)
-              : await this.captureMatches(query, scope, options, deadline);
+              : await this.captureMatches(query, scope, options, deadline, purpose);
             if (refreshMenu && current.length > 1) {
               throw new AmbiguousTextError(`Ambiguous menu option ${String(query)}. Repeat the lookup.`);
             }

@@ -82,3 +82,9 @@ for (const [mode, observed] of Object.entries(faults)) {
     expect(actual).not.toEqual(expected);
   });
 }
+
+test('strict OCR refuses both pale Save buttons without a landmark', async ({ page, vision }) => {
+  const accounts = await openAccounts(page, vision);
+  await expect(accounts.getByText('Save changes', { strict: true, timeout: 5000 }))
+    .rejects.toThrow(/Ambiguous text Save changes in screen: 2 matches/);
+});

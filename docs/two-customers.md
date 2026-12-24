@@ -73,7 +73,7 @@ const save = await maya.getByText('Save changes', { strict: true });
 await save.click();
 ```
 
-**What strict means here.** It checks how many matches OCR recognized. It cannot count words OCR missed. On our first layout with smaller white text, OCR missed both labels. We used larger dark text and a scoped search for this example. See [strict text lookup](../packages/core/README.md#require-a-single-ocr-target) for the limits.
+**What strict means here.** It checks how many matches OCR recognized. It cannot count words OCR missed. On these two cards, both native OCR layouts missed the Save labels. Strict string lookup recovered both on a second image of the same frame at twice the resolution. The heading still matters because only one of those buttons belongs to Maya. See [strict text lookup](../packages/core/README.md#require-a-single-ocr-target) for the limits.
 
 **What if you saved the button as a template?** On the original customer form, `await crm.element('save').click()` automatically stops if it sees two equally plausible buttons and shows both crops in the Playwright report by default. That [placement check](../packages/core/README.md#require-a-single-template-placement) can catch a duplicate. The heading above tells us which customer we want.
 
@@ -110,7 +110,7 @@ Follow the [customer walkthrough setup](customer-walkthrough.md#run-it-locally).
 pnpm exec playwright test -c customer-walkthrough accounts.spec.mjs
 ```
 
-Expect five passes. Three are negative controls that verify the exact bad values each simulated defect produces. To see the normal test fail, run one of these commands in a POSIX shell.
+Expect six passes. Three are negative controls that verify the exact bad values each simulated defect produces. To see the normal test fail, run one of these commands in a POSIX shell.
 
 ```sh
 SAVE_FAULT=discard pnpm exec playwright test -c customer-walkthrough -g 'only Maya'

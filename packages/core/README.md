@@ -684,16 +684,26 @@ therefore reduce the number of attempts. If the deadline prevents an OCR
 retry, that incomplete read cannot satisfy `toBeHidden()`. `getAllByText`
 takes one attempt.
 
-For scoped strings, built-in OCR tries a 2× grayscale frame on a miss or
-a single low-confidence result, within the lookup budget. This adds OCR work
-only for screenshots up to 2,073,600 source pixels. Regex and custom locators
-keep their existing behavior.
+**How strict string lookup works.** Built-in OCR checks the same screenshot
+with sparse and automatic page layouts. If neither proves ambiguity, PSV
+also reads a 2× grayscale image with light text on dark backgrounds converted
+to dark strokes. This last pass runs on frames up to 2,073,600 pixels.
+Even one confident hit gets cross-checked because OCR may have missed a
+second button. This adds time and memory to both lookup and click.
 
-If no text matches, lookup retries until the deadline. Multiple matches fail immediately
-with the query, candidate bounds and matched landmark bounds. A strict click
-takes a fresh screenshot and repeats OCR once before sending input. It
-refuses a missing, changed or ambiguous result. Repeated regex windows
-around one matching word count once. Use `getAllByText` to inspect every match.
+PSV compares phrase bounds in the original screenshot. Overlapping reads of
+one phrase count once. Separate occurrences fail immediately, even when
+different passes found them. A lone result below 70% confidence triggers
+a retry during lookup and cannot authorize a click. For `toBeHidden()`, one
+weak result counts as hidden after all required passes finish. If the
+shared deadline prevents a required pass, the incomplete
+result cannot authorize a click. A strict click repeats the check on a
+fresh screenshot before sending input.
+
+Regular expressions and custom locators retain their existing search
+behavior. For non-strict scoped strings, built-in OCR still tries ordinary
+2× grayscale on a miss or one weak hit. `getAllByText()` reports the results
+of its own search and can miss labels recovered by strict lookup.
 
 Uniqueness applies to recognized text. OCR can miss a label, and two rows
 can swap while showing the same text. Use a stable row identifier when

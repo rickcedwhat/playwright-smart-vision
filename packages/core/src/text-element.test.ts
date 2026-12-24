@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { findAllMatches, TextElement } from './text-element.js';
+import { combineTextReads, findAllMatches, TextElement } from './text-element.js';
 import type { WordBox, TextMatch } from './text-element.js';
 
 // ---------------------------------------------------------------------------
@@ -244,4 +244,26 @@ it('keeps the assertion error when a short refresh budget runs out', async () =>
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe('strict text across independent reads', () => {
+  it('corroborates a shifted match and retains the strongest read', () => {
+    const first = match('Continue', 0.5);
+    const second = match('Continue', 0.96);
+    second.location.x += 2;
+    expect(combineTextReads([first], [second])).toEqual([second]);
+    expect(combineTextReads([second], [first])).toEqual([second]);
+    expect(combineTextReads([first], [])).toEqual([first]);
+  });
+
+  it('preserves separate occurrences even when one is weak or the boxes touch', () => {
+    const first = match('Continue');
+    const other = match('Continue', 0.5);
+    other.location.y = first.location.height - 1;
+    expect(combineTextReads([first], [other])).toEqual([first, other]);
+    expect(combineTextReads([first], [first, other])).toEqual([first, other]);
+    const third = match('Continue');
+    third.location.y = 100;
+    expect(combineTextReads([first], [other, third])).toEqual([first, other, third]);
+  });
 });
