@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is it a good fit? · Playwright Smart Vision</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script></head>
+<body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="mark" viewBox="0 0 36 36">
+        <path
+          d="M2 12V4h8m16 0h8v8M2 24v8h8m16 0h8v-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <path d="M3 18Q18-1 33 18Q18 37 3 18" fill="currentColor" stroke="none" />
+        <circle cx="18" cy="18" r="5.5" fill="white" />
+        <circle cx="18" cy="18" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m10 10 0 0M9 19l3 3 3-3m4-10 3 3-3 3" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.2 3.2.92.1-.71.39-1.2.71-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.29 3.03 1.13a10.65 10.65 0 0 1 5.51 0c2.1-1.42 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.15-5.02 5.43.4.35.75 1.01.75 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
+        >
+        <a href="./?playground" class="demoNav">Playground</a
+        ><a class="learn" href="./#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
+        <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
+          ><svg><use href="#git" /></svg> GitHub</a
+        >
+        <a class="start" href="canvas.html">Quickstart</a>
+      </nav>
+    </header>
+    
+<main class="reader">
+<aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" aria-current="page">Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a></aside>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" aria-current="page">Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#what-the-homepage-test-checks">What the homepage test checks</a><a href="#try-to-break-it">Try to break it</a><a href="#what-will-the-team-maintain">What will the team maintain?</a><a href="#where-to-start">Where to start</a></details>
+<article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; Is it a good fit?</div>
+<h1 id="is-smart-vision-a-good-fit">Is Smart Vision a good fit?</h1><p>Open your app in Playwright Inspector and pick the Save button. If Inspector selects the button, start with <code>getByRole(&#39;button&#39;, { name: &#39;Save changes&#39; })</code>. If it selects the <strong>entire canvas</strong> no matter where you click, Smart Vision can find the button in a screenshot.</p>
+<p>That includes a desktop streamed into a browser. Playwright controls the browser tab, so you still need a browser-accessible session. In a mixed app, keep using ordinary locators for the surrounding page.</p>
+<h2 id="what-the-homepage-test-checks">What the homepage test checks</h2><p>The <a href="./">interactive example</a> draws a customer form. A locked Save button should stay disabled until both fields are filled. Clicking it should produce a visible confirmation.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;add customer&#x27;</span>, <span class="hljs-title function_">async</span> ({ vision }) =&gt; {
+  <span class="hljs-keyword">const</span> crm = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;customer&#x27;</span>);
+  <span class="hljs-keyword">const</span> save = crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>);
+  <span class="hljs-keyword">const</span> email = <span class="hljs-string">&#x27;maya@example.com&#x27;</span>;
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeDisabled</span>();
+  <span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;name&#x27;</span>).<span class="hljs-title function_">fill</span>(<span class="hljs-string">&#x27;Maya Chen&#x27;</span>);
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeDisabled</span>();
+  <span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;email&#x27;</span>).<span class="hljs-title function_">fill</span>(email);
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeEnabled</span>();
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">click</span>();
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;saved&#x27;</span>);
+});</code></pre></div><p>Watch the <a href="customer.html">same customer form run under Playwright</a> and see how a loose crop hid a failed save.</p>
+<p>This excerpt assumes the form is open and the project already defines the <code>customer</code> screen. The homepage simulates the steps in your browser. The <a href="canvas.html">canvas quickstart</a> runs a real Playwright test against a separate CRM demo and reads a field back with OCR.</p>
+<p><strong>What does “enabled” mean here?</strong> A canvas has no disabled attribute for this button. You save images of its locked and ready states and set <code>enabled</code> to false or true on those variants. The assertion checks the state it recognizes. The click and confirmation test the behavior. To check persistence, <a href="records.html">reopen the form and verify both records</a>.</p>
+<h2 id="try-to-break-it">Try to break it</h2><p>In the <a href="./?playground">playground</a>, move the window and compare Smart Vision with a fixed click. Then select <strong>Skip “Saving…” state</strong> and run Smart Vision again. The last frame still says Saved. The test fails because this example explicitly requires a progress indicator. Only assert that intermediate state if your product promises it.</p>
+<p>For a real run with deliberate defects, follow <a href="lab.html">Appearance Lab</a>.</p>
+<h2 id="what-will-the-team-maintain">What will the team maintain?</h2><ul>
+<li><strong>A screen definition and small images.</strong> Capture a stable label or outline. Keep changing values out of the match and check them separately. Review proposed crops in <a href="templates.html">Template Manager</a>.</li>
+<li><strong>A decision when the design changes.</strong> Moving the same pixels usually needs no edit. If two labels are valid, keep both appearances for the same state. If a redesign replaces the old one, retire the old image. If a change is unexpected, investigate before accepting it.</li>
+<li><strong>A reproducible environment.</strong> Check browser scale, fonts and theme in CI. If two Save buttons look alike, verify which record changed. A button that says Saved can still belong to the wrong form. Verify the result of an action and <a href="api.html#debug-a-failed-lookup">inspect a failed lookup</a> before lowering a threshold.</li>
+<li><strong>A policy for screenshots.</strong> Use synthetic data. Check templates, traces and screenshots before sharing. <a href="templates.html#where-feedback-lives">Review notes keep their own PNGs</a> even after you delete a template. Matching runs locally. An optional coding agent may send whatever you share to its provider.</li>
+</ul>
+<h2 id="where-to-start">Where to start</h2><p>Use the <a href="canvas.html">sample CRM</a> to learn the workflow, or <a href="existing.html">add one flow to your project</a>. For a first trial, choose a task with a visible outcome. Deliberately break that outcome once so you know what your test will catch.</p>
+
+<footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/guide.md">View source on GitHub</a><a href="canvas.html">Next · Try the sample CRM</a></footer>
+</article>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#what-the-homepage-test-checks">What the homepage test checks</a><a href="#try-to-break-it">Try to break it</a><a href="#what-will-the-team-maintain">What will the team maintain?</a><a href="#where-to-start">Where to start</a></aside>
+</main></body></html>

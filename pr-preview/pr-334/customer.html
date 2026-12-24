@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer walkthrough · Playwright Smart Vision</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script></head>
+<body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="mark" viewBox="0 0 36 36">
+        <path
+          d="M2 12V4h8m16 0h8v8M2 24v8h8m16 0h8v-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <path d="M3 18Q18-1 33 18Q18 37 3 18" fill="currentColor" stroke="none" />
+        <circle cx="18" cy="18" r="5.5" fill="white" />
+        <circle cx="18" cy="18" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m10 10 0 0M9 19l3 3 3-3m4-10 3 3-3 3" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.2 3.2.92.1-.71.39-1.2.71-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.29 3.03 1.13a10.65 10.65 0 0 1 5.51 0c2.1-1.42 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.15-5.02 5.43.4.35.75 1.01.75 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
+        >
+        <a href="./?playground" class="demoNav">Playground</a
+        ><a class="learn" href="./#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
+        <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
+          ><svg><use href="#git" /></svg> GitHub</a
+        >
+        <a class="start" href="canvas.html">Quickstart</a>
+      </nav>
+    </header>
+    
+<main class="reader">
+<aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" aria-current="page">Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a></aside>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" aria-current="page">Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#pick-three-targets">Pick three targets</a><a href="#review-the-agents-work">Review the agent’s work</a><a href="#check-the-transition">Check the transition</a><a href="#would-it-catch-a-failed-save">Would it catch a failed save?</a><a href="#run-it-locally">Run it locally</a></details>
+<article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; Customer walkthrough</div>
+<h1 id="testing-the-save-button">Testing the Save button</h1><p>The <a href="./">homepage</a> simulates a test. Here’s the same canvas form running under <strong>Playwright</strong>. Watch the lock stay on after the name goes in. Save unlocks once both fields have text.</p>
+<p><video controls playsinline preload="none" poster="confirmation.png" aria-label="The Playwright run ends with Maya Chen, maya@example.com and a green Saved button." src="run.mp4">
+            <track kind="captions" src="run.vtt" srclang="en" label="English">
+            The Playwright run ends with Maya Chen, maya@example.com and a green Saved button.</video></p>
+<p><em>6 seconds · Recorded in Chromium with actions slowed for readability. The fixture handles real mouse and keyboard events. It has no database.</em></p>
+<h2 id="pick-three-targets">Pick three targets</h2><p>Start with an <strong>empty</strong> form. In <a href="templates.html">Template Manager</a>, import the screenshot as <code>customer</code>, then choose <strong>Detect boxes</strong>. Here’s what Detect found on this capture.</p>
+<p><img src="detected.png" alt="Five red boxes surround the window title, the sun, two inputs and Save."></p>
+<p>Five boxes, including the sun. Only three matter for this test. The two input outlines look identical, so include each label in its template. Leave the customer&#39;s data out.</p>
+<p><strong>What to ask an agent</strong></p>
+<blockquote>
+<p>Use the customer capture. Name the fields <code>name</code> and <code>email</code> and include their labels. Keep one <code>save</code> button. Capture it locked, ready and saved. Show me the crops before accepting them.</p>
+</blockquote>
+<h2 id="review-the-agents-work">Review the agent’s work</h2><p>For this run, the agent paired each field with its detected label and captured the three Save states separately. Open <strong>Elements</strong> and select each name. The gold outline shows its template. Check the red click point and the images in the inspector.</p>
+<p><video controls playsinline preload="none" poster="inspector.png" aria-label="Template Manager showing Save selected, its click point and three appearance images." src="inspect.mp4">
+            <track kind="captions" src="inspect.vtt" srclang="en" label="English">
+            Template Manager showing Save selected, its click point and three appearance images.</video></p>
+<p><em>16 seconds · Template Manager recording. Switch from Screenshot to Boxes, then Elements. Compare the two labeled fields and the three Save images. Use fullscreen for a closer look.</em></p>
+<p>Here, box 5 is the button. Use the ID from your own capture. The <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/demo-tests/customer-walkthrough/screens/customer/first-pass.json">screen definition</a> gives the images meaning. The lock means disabled. The blue button accepts a click. The green confirmation ends this flow.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;save&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;button&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;boxIds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-number">5</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;variants&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;disabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;filename&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;save/disabled.png&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ready&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;filename&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;save/ready.png&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;saved&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;filename&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;save/saved.png&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="check-the-transition">Check the transition</h2><p>The <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/demo-tests/customer-walkthrough/customer.spec.mjs">test</a> uses the same element throughout. The second disabled check catches a button that unlocks too soon.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;add customer&#x27;</span>, <span class="hljs-title function_">async</span> ({ vision }) =&gt; {
+  <span class="hljs-keyword">const</span> crm = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;customer&#x27;</span>);
+  <span class="hljs-keyword">const</span> save = crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>);
+  <span class="hljs-keyword">const</span> email = <span class="hljs-string">&#x27;maya@example.com&#x27;</span>;
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeDisabled</span>();
+  <span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;name&#x27;</span>).<span class="hljs-title function_">fill</span>(<span class="hljs-string">&#x27;Maya Chen&#x27;</span>);
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeDisabled</span>();
+  <span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;email&#x27;</span>).<span class="hljs-title function_">fill</span>(email);
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toBeEnabled</span>();
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">click</span>();
+  <span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;saved&#x27;</span>);
+});</code></pre></div><h2 id="would-it-catch-a-failed-save">Would it catch a failed save?</h2><p><strong>Our first run missed the failure.</strong> We made the form display “Save failed” after the click. Playwright still reported a pass. This is the screenshot from that run.</p>
+<p><img src="failed.png" alt="Both fields are filled but the red button says Save failed."></p>
+<p>The first set of button images included a thin white margin. We cropped all three again to the edges of the button and reran the same test. Compare the white border around the first reference with the tighter second one.</p>
+<table>
+<thead>
+<tr>
+<th>First crop · 144 × 43</th>
+<th>Revised crop · 139 × 38</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><img src="wide-saved.png" alt="Saved with surrounding white margin"></td>
+<td><img src="saved.png" alt="Saved cropped at the button edge"></td>
+</tr>
+<tr>
+<td>Missed the failure</td>
+<td>Caught the failure</td>
+</tr>
+</tbody></table>
+<p>The working form still passed. On the broken form, the revised <code>saved</code> image scored <strong>0.544</strong>, below the <strong>0.8</strong> threshold. Here’s the first line of the error.</p>
+<div class="snippet"><pre tabindex="0"><code>Element &quot;save&quot; does not have variant &quot;saved&quot;. Actual: &quot;none&quot;.</code></pre></div><p>There’s no template for the error, so <code>none</code> means no known state matched. Keep this failure visible. Adding the red button as another way to match <code>saved</code> would hide the bug.</p>
+<p><strong>Repeat this check after a redesign.</strong> Ask the agent to show the revised images against both a successful and a failed save. A passing test alone would have missed this mistake.</p>
+<p>What if the button says Saved but the change went to the wrong record? <a href="records.html">Compare four runs with two customers</a>.</p>
+<h2 id="run-it-locally">Run it locally</h2><p>From a checkout of the repository with Node 22 and pnpm installed, use the included <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/demo-tests/customer-walkthrough/form.html">canvas fixture</a> and reviewed templates. This example uses the workspace build. We recorded it on macOS. Font differences on another system may require recapturing the images.</p>
+<div class="snippet"><pre tabindex="0"><code>pnpm install <span class="hljs-attr">--frozen-lockfile</span>
+pnpm build
+pnpm <span class="hljs-attr">--filter</span> @playwright-smart-vision/demo-tests <span class="hljs-built_in">exec</span> playwright install chromium
+<span class="hljs-built_in">cd</span> packages/demo-tests
+pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span> <span class="hljs-attr">-c</span> customer-walkthrough customer.spec.mjs</code></pre></div><p>Run the negative control separately. Expect the final <code>saved</code> assertion to fail. An earlier failure means the test never reached the check.</p>
+<div class="snippet"><pre tabindex="0"><code>SAVE_FAILURE=1 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span> <span class="hljs-attr">-c</span> customer-walkthrough customer.spec.mjs</code></pre></div><p>To inspect the same files, stay in this directory and start Template Manager. Open the printed URL and select <strong>customer</strong>.</p>
+<div class="snippet"><pre tabindex="0"><code>node ../tools/cli.mjs <span class="hljs-attr">--dir</span> ./customer-walkthrough/screens</code></pre></div>
+<footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/customer-walkthrough.md">View source on GitHub</a><a href="records.html">Next · Two customers</a></footer>
+</article>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#pick-three-targets">Pick three targets</a><a href="#review-the-agents-work">Review the agent’s work</a><a href="#check-the-transition">Check the transition</a><a href="#would-it-catch-a-failed-save">Would it catch a failed save?</a><a href="#run-it-locally">Run it locally</a></aside>
+</main></body></html>
