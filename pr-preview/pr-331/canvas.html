@@ -65,11 +65,9 @@ npx playwright install chromium
 <span class="hljs-built_in">cp</span> <span class="hljs-attr">-R</span> <span class="hljs-string">&quot;<span class="hljs-variable">$PSV_DEMO</span>/packages/demo-tests/screens/desktop&quot;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$PSV_DEMO</span>/packages/demo-tests/screens/crm-system&quot;</span> screens/</code></pre></div><p>Use a Smart Vision build with the <code>vision.screen()</code> fixture. The <code>next</code>
 tag provides the latest prerelease. The first OCR run may download language
 data.</p>
-<h2 id="2-capture-the-empty-customer-form">2. Capture the empty customer form</h2><p>Create <code>quickstart.spec.mjs</code>. The test uses screenshots and Smart Vision
-templates to navigate, then either captures the blank form or fills it.
-Use the <code>.mjs</code> extension so it works in a default <code>npm init</code> project.</p>
-<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { mkdir } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;node:fs/promises&#x27;</span>;
-<span class="hljs-keyword">import</span> { createFixture, <span class="hljs-title class_">Strategies</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision&#x27;</span>;
+<h2 id="2-capture-the-empty-customer-form">2. Capture the empty customer form</h2><p>Create <code>quickstart.spec.mjs</code> with this setup. It opens the customer form
+before each test. Keep it in place for both capture and verification.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { createFixture, <span class="hljs-title class_">Strategies</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision&#x27;</span>;
 
 <span class="hljs-keyword">const</span> test = <span class="hljs-title function_">createFixture</span>();
 test.<span class="hljs-title function_">use</span>({
@@ -79,7 +77,7 @@ test.<span class="hljs-title function_">use</span>({
   <span class="hljs-attr">actionStrategies</span>: { <span class="hljs-attr">fill</span>: <span class="hljs-title class_">Strategies</span>.<span class="hljs-property">Fill</span>.<span class="hljs-title function_">clearAndType</span>() },
 });
 
-<span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;reads a name entered in the canvas customer form&#x27;</span>, <span class="hljs-title function_">async</span> ({ page, vision }) =&gt; {
+test.<span class="hljs-title function_">beforeEach</span>(<span class="hljs-title function_">async</span> ({ page, vision }) =&gt; {
   <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">goto</span>(<span class="hljs-string">&#x27;http://127.0.0.1:49319&#x27;</span>);
   <span class="hljs-keyword">const</span> desktop = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;desktop&#x27;</span>);
   <span class="hljs-keyword">await</span> desktop.<span class="hljs-title function_">waitFor</span>();
@@ -88,21 +86,11 @@ test.<span class="hljs-title function_">use</span>({
   <span class="hljs-keyword">const</span> crm = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;crm-system&#x27;</span>);
   <span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">waitFor</span>();
   <span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;newCustomer&#x27;</span>).<span class="hljs-title function_">click</span>();
-
-  <span class="hljs-keyword">if</span> (process.<span class="hljs-property">env</span>.<span class="hljs-property">CAPTURE_FORM</span> === <span class="hljs-string">&#x27;1&#x27;</span>) {
-    <span class="hljs-keyword">await</span> <span class="hljs-title function_">mkdir</span>(<span class="hljs-string">&#x27;screens/customer-form&#x27;</span>, { <span class="hljs-attr">recursive</span>: <span class="hljs-literal">true</span> });
-    <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">screenshot</span>({ <span class="hljs-attr">path</span>: <span class="hljs-string">&#x27;screens/customer-form/blank.png&#x27;</span> });
-    <span class="hljs-keyword">return</span>;
-  }
-
-  <span class="hljs-keyword">const</span> form = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;customer-form&#x27;</span>);
-  <span class="hljs-keyword">await</span> form.<span class="hljs-title function_">waitFor</span>();
-  <span class="hljs-keyword">const</span> lastName = form.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;lastName&#x27;</span>);
-  <span class="hljs-keyword">await</span> lastName.<span class="hljs-title function_">fill</span>(<span class="hljs-string">&#x27;Ada&#x27;</span>);
-  <span class="hljs-comment">// Move the canvas caret out of the field before running OCR.</span>
-  <span class="hljs-keyword">await</span> page.<span class="hljs-property">keyboard</span>.<span class="hljs-title function_">press</span>(<span class="hljs-string">&#x27;Tab&#x27;</span>);
-  <span class="hljs-keyword">await</span> lastName.<span class="hljs-title function_">toHaveValue</span>(<span class="hljs-string">&#x27;Ada&#x27;</span>);
-});</code></pre></div><div class="snippet"><pre tabindex="0"><code>CAPTURE_FORM=1 npx playwright <span class="hljs-built_in">test</span> quickstart.spec.mjs</code></pre></div><p>Open <code>screens/customer-form/blank.png</code> to confirm the empty Customer
+});</code></pre></div><p>Append this <strong>one-time setup</strong> to the file. A pass here means you captured
+the blank screen. Step 4 replaces this block with the actual assertion.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;capture the empty customer form&#x27;</span>, <span class="hljs-title function_">async</span> ({ page }) =&gt; {
+  <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">screenshot</span>({ <span class="hljs-attr">path</span>: <span class="hljs-string">&#x27;screens/customer-form/blank.png&#x27;</span> });
+});</code></pre></div><div class="snippet"><pre tabindex="0"><code>npx playwright <span class="hljs-built_in">test</span> quickstart.spec.mjs</code></pre></div><p>Open <code>screens/customer-form/blank.png</code> to confirm the empty Customer
 Information form is visible.</p>
 <h2 id="3-detect-and-name-the-last-name-field">3. Detect and name the Last Name field</h2><p>Create <code>detect.mjs</code>:</p>
 <div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { configure } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision/configure&#x27;</span>;
@@ -149,7 +137,18 @@ missing, add it the same way. For example, if your new caption box is
 generated PNG under <code>screens/customer-form/templates/</code>. Keep the blank
 capture, detection output, and authored definition with the templates so
 someone else can review and regenerate them.</p>
-<h2 id="4-run-the-test-and-inspect-a-failure">4. Run the test and inspect a failure</h2><div class="snippet"><pre tabindex="0"><code>npx playwright <span class="hljs-built_in">test</span> quickstart.spec.mjs <span class="hljs-attr">--trace</span> on</code></pre></div><p>The test should pass after typing <code>Ada</code> and reading the visible field value.
+<h2 id="4-run-the-test-and-inspect-a-failure">4. Run the test and inspect a failure</h2><p>In <code>quickstart.spec.mjs</code>, keep the setup through <code>test.beforeEach</code> and
+<strong>replace</strong> the capture test with the following test. This version never
+rewrites the reference image. Use this version in CI.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;reads a name entered in the canvas customer form&#x27;</span>, <span class="hljs-title function_">async</span> ({ page, vision }) =&gt; {
+  <span class="hljs-keyword">const</span> form = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;customer-form&#x27;</span>);
+  <span class="hljs-keyword">await</span> form.<span class="hljs-title function_">waitFor</span>();
+  <span class="hljs-keyword">const</span> lastName = form.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;lastName&#x27;</span>);
+  <span class="hljs-keyword">await</span> lastName.<span class="hljs-title function_">fill</span>(<span class="hljs-string">&#x27;Ada&#x27;</span>);
+  <span class="hljs-comment">// Move the canvas caret out of the field before running OCR.</span>
+  <span class="hljs-keyword">await</span> page.<span class="hljs-property">keyboard</span>.<span class="hljs-title function_">press</span>(<span class="hljs-string">&#x27;Tab&#x27;</span>);
+  <span class="hljs-keyword">await</span> lastName.<span class="hljs-title function_">toHaveValue</span>(<span class="hljs-string">&#x27;Ada&#x27;</span>);
+});</code></pre></div><div class="snippet"><pre tabindex="0"><code>npx playwright <span class="hljs-built_in">test</span> quickstart.spec.mjs <span class="hljs-attr">--trace</span> on</code></pre></div><p>The test should pass after typing <code>Ada</code> and reading the visible field value.
 To see the diagnostic path, change only <code>toHaveValue(&#39;Ada&#39;)</code> to
 <code>toHaveValue(&#39;Grace&#39;, { timeout: 1000 })</code> and run it again. Open the trace
 from that run:</p>
