@@ -1,20 +1,14 @@
 # @rickcedwhat/playwright-smart-vision
 
-Computer-vision and OCR-based element assertions for Playwright — local, fast, no GPT Vision required.
+Test canvas controls and remote desktops displayed in a browser with Playwright. Smart Vision finds controls in screenshots and reads their text with OCR.
 
-[Is Smart Vision a good fit?](docs/guide.md) · [Run the docs site locally](docs/site/README.md)
+[Documentation](https://rickcedwhat.github.io/playwright-smart-vision/) · [Try the playground](https://rickcedwhat.github.io/playwright-smart-vision/?playground) · [Watch a real test](https://rickcedwhat.github.io/playwright-smart-vision/customer.html)
 
 ## Overview
 
-`playwright-smart-vision` lets you write Playwright tests against applications where DOM access is unavailable or unreliable:
+If Playwright can locate a button by role or label, use that locator. If it only sees the canvas, Smart Vision can match a saved image of the button and click it wherever it appears. [See when Smart Vision fits](https://rickcedwhat.github.io/playwright-smart-vision/guide.html).
 
-- 🖥️ **Desktop applications** (Electron, native apps via RDP/VNC)
-- 🌐 **Remote sessions** (Citrix, RDP, VNC, browser-in-browser)
-- 📱 **Embedded WebViews** where standard locators fail
-- 🎨 **Canvas-rendered UIs** (games, drawing apps, custom widgets)
-- 🏢 **Legacy applications** without modern web APIs
-
-Uses **OpenCV** for template matching and **Tesseract.js** for OCR — all running locally with no external API calls or cloud dependencies.
+OpenCV matches images and Tesseract.js reads text locally. The first OCR run may download language data. No AI service is required to run the tests.
 
 ## Features
 
@@ -22,18 +16,17 @@ Uses **OpenCV** for template matching and **Tesseract.js** for OCR — all runni
 ✅ **OCR text extraction** - Read field values, labels, and messages  
 ✅ **Intelligent interactions** - Click, fill, and verify without DOM access  
 ✅ **Playwright-native API** - Familiar `.toHaveText()`, `.fill()`, `.click()` patterns  
-✅ **Local-first** - No GPT Vision, no cloud APIs, runs completely offline  
 ✅ **Template Manager** - Visual authoring tool for creating screen configs  
 
 ## Quick Start
 
-[Run the canvas Quick Start](./docs/canvas-quickstart.md) in a fresh npm project.
+[Run the canvas Quick Start](https://rickcedwhat.github.io/playwright-smart-vision/canvas.html) in a fresh npm project.
 It uses the included CRM demo to capture an empty form, turn one detected field
 into a named template, and verify text entered on the canvas. The walkthrough
 also shows how to inspect a deliberate assertion failure in a Playwright trace.
 
 Already have an app and Playwright project? Follow the
-[existing-project Quick Start](docs/existing-project-quickstart.md) to install
+[existing-project Quick Start](https://rickcedwhat.github.io/playwright-smart-vision/existing.html) to install
 Smart Vision and review an agent’s first test in Template Manager.
 
 For agent-led authoring, provide screenshots or a recording and point the
@@ -259,7 +252,7 @@ rendering, use `await save.toHaveAppearance('modern')`. For a status dot,
 anywhere in the crop. Pick a tight template and measure the expected count
 with `await badge.getColors()`.
 
-[Try the same test against four broken screens](docs/appearance-quickstart.md)
+[Try the same test against four broken screens](https://rickcedwhat.github.io/playwright-smart-vision/lab.html)
 to see which check fails first.
 
 ### When the screen changes
@@ -389,7 +382,7 @@ For fields where text may be truncated:
 
 ## Button Variants
 
-[Try Appearance Lab](docs/appearance-quickstart.md) or
+[Try Appearance Lab](https://rickcedwhat.github.io/playwright-smart-vision/lab.html) or
 [choose a check and migrate an existing screen](packages/core/skills/psv-test-writing/references/appearances.md).
 A progress indicator can have two approved labels. Check the state in a
 workflow, then check the precise rendering in a design-specific test.
@@ -466,7 +459,7 @@ This demo renders a complete customer form on HTML5 canvas, perfect for testing 
 
 ### Template Manager
 
-See the [Template Manager guide](docs/template-manager.md) for importing captures, reviewing templates, and diagnosing failed reads.
+See the [Template Manager guide](https://rickcedwhat.github.io/playwright-smart-vision/templates.html) for importing captures, reviewing templates, and diagnosing failed reads.
 
 Visual authoring tool for creating screen configs:
 

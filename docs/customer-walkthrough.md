@@ -1,6 +1,6 @@
 # Testing the Save button
 
-The [homepage](site/README.md#interactive-example) simulates a test. Here’s the same canvas form running under **Playwright**. Watch the lock stay on after the name goes in. Save unlocks once both fields have text.
+The [homepage](https://rickcedwhat.github.io/playwright-smart-vision/) simulates a test. Here’s the same canvas form running under **Playwright**. Watch the lock stay on after the name goes in. Save unlocks once both fields have text.
 
 [![The Playwright run ends with Maya Chen, maya@example.com and a green Saved button.](customer-media/confirmation.png)](customer-media/run.mp4)
 

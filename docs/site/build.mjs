@@ -5,6 +5,7 @@ import GithubSlugger from 'github-slugger';
 import hljs from 'highlight.js';
 
 const repo = 'https://github.com/rickcedwhat/playwright-smart-vision/blob/main/';
+const site = 'https://rickcedwhat.github.io/playwright-smart-vision/';
 const groups = { 0: 'Get started', 3: 'Guides', 7: 'Reference' };
 const pages = [
   ['guide', 'Is it a good fit?', 'docs/guide.md'],
@@ -22,6 +23,8 @@ const pages = [
 ];
 mkdirSync('dist', { recursive: true });
 function link(href, source = '') {
+  // Keep navigation inside the same deployment, including nested PR previews.
+  if (href.startsWith(site)) return './' + href.slice(site.length);
   if (href.startsWith(repo)) return link(href.slice(repo.length));
   if (/^(https?:|mailto:|#)/.test(href)) return href;
   const file = href.split(/[?#]/, 1)[0];
@@ -31,11 +34,6 @@ function link(href, source = '') {
   const page = pages.find(([, , src]) => src === target);
   let out = repo + target;
   if (page) out = page[0] + '.html';
-  // GitHub readers need setup instructions. Site readers can run the examples directly.
-  if (target === 'docs/site/README.md') {
-    if (suffix === '#interactive-example') return './';
-    if (suffix === '#playground') return './?playground';
-  }
   if (/\.(png|mp4|vtt)$/.test(target)) {
     out = path.basename(target);
     copyFileSync('../../' + target, 'dist/' + out);

@@ -6,7 +6,7 @@ That includes a desktop streamed into a browser. Playwright controls the browser
 
 ## What the homepage test checks
 
-The [interactive example](site/README.md#interactive-example) draws a customer form. A locked Save button should stay disabled until both fields are filled. Clicking it should produce a visible confirmation.
+The [interactive example](https://rickcedwhat.github.io/playwright-smart-vision/) draws a customer form. A locked Save button should stay disabled until both fields are filled. Clicking it should produce a visible confirmation.
 
 ```ts
 test('add customer', async ({ vision }) => {
@@ -31,7 +31,7 @@ This excerpt assumes the form is open and the project already defines the `custo
 
 ## Try to break it
 
-In the [playground](site/README.md#playground), move the window and compare Smart Vision with a fixed click. Then select **Skip “Saving…” state** and run Smart Vision again. The last frame still says Saved. The test fails because this example explicitly requires a progress indicator. Only assert that intermediate state if your product promises it.
+In the [playground](https://rickcedwhat.github.io/playwright-smart-vision/?playground), move the window and compare Smart Vision with a fixed click. Then select **Skip “Saving…” state** and run Smart Vision again. The last frame still says Saved. The test fails because this example explicitly requires a progress indicator. Only assert that intermediate state if your product promises it.
 
 For a real run with deliberate defects, follow [Appearance Lab](appearance-quickstart.md).
 
