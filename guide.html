@@ -69,8 +69,8 @@
 <h2 id="what-will-the-team-maintain">What will the team maintain?</h2><ul>
 <li><strong>A screen definition and small images.</strong> Capture a stable label or outline. Keep changing values out of the match and check them separately. Review proposed crops in <a href="templates.html">Template Manager</a>.</li>
 <li><strong>A decision when the design changes.</strong> Moving the same pixels usually needs no edit. If two labels are valid, keep both appearances for the same state. If a redesign replaces the old one, retire the old image. If a change is unexpected, investigate before accepting it.</li>
-<li><strong>A reproducible environment.</strong> Check browser scale, fonts and theme in CI. Two identical controls can look equally convincing. Verify the result of an action and <a href="api.html#debug-a-failed-lookup">inspect a failed lookup</a> before lowering a threshold.</li>
-<li><strong>A policy for screenshots.</strong> Use synthetic data. Check templates, traces, screenshots and review notes before sharing. Matching runs locally. An optional coding agent may send whatever you share to its provider.</li>
+<li><strong>A reproducible environment.</strong> Check browser scale, fonts and theme in CI. If two Save buttons look alike, verify which record changed. A button that says Saved can still belong to the wrong form. Verify the result of an action and <a href="api.html#debug-a-failed-lookup">inspect a failed lookup</a> before lowering a threshold.</li>
+<li><strong>A policy for screenshots.</strong> Use synthetic data. Check templates, traces and screenshots before sharing. <a href="templates.html#where-feedback-lives">Review notes keep their own PNGs</a> even after you delete a template. Matching runs locally. An optional coding agent may send whatever you share to its provider.</li>
 </ul>
 <h2 id="where-to-start">Where to start</h2><p>Use the <a href="canvas.html">sample CRM</a> to learn the workflow, or <a href="existing.html">add one flow to your project</a>. For a first trial, choose a task with a visible outcome. Deliberately break that outcome once so you know what your test will catch.</p>
 
