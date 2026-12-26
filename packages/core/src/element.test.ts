@@ -181,14 +181,51 @@ describe('retryAssertion — live screen, times out', () => {
 describe('toHaveText', () => {
   it('ignores case only when requested', async () => {
     const el = makeElement({ value: 'STATE: CA' });
-    await expect(el.toHaveText('ca')).rejects.toThrow(/does not have text/);
-    await expect(el.toHaveText('ca', { caseInsensitive: true })).resolves.toBeUndefined();
+    await expect(el.toHaveText('state: ca')).rejects.toThrow(/does not have text/);
+    await expect(el.toHaveText('state: ca', { caseInsensitive: true })).resolves.toBeUndefined();
+    await expect(el.toHaveText('ca', { caseInsensitive: true })).rejects.toThrow(/does not have text/);
+    await el.toContainText('ca', { caseInsensitive: true });
     await expect(el.toHaveText('ny', { caseInsensitive: true })).rejects.toThrow(/does not have text/);
   });
 
-  it('passes when actual contains expected substring', async () => {
-    const el = makeElement({ value: 'HELLO WORLD' });
-    await expect(el.toHaveText('HELLO')).resolves.toBeUndefined();
+  it.each(['Settings saved?', 'Settings saved twice', 'No Settings saved'])(
+    'reports extra text in "%s" while allowing explicit substring checks', async value => {
+      const el = makeElement({ value });
+      await expect(el.toHaveText('Settings saved')).rejects.toThrow(
+        'does not have text "Settings saved". Actual: "' + value + '"',
+      );
+      await el.toContainText('Settings saved');
+      await el.toHaveText(value);
+    },
+  );
+
+  it('normalizes both strings and leaves regex and value comparisons alone', async () => {
+    const el = makeElement({ value: '  Set\u200btings\n\tsaved!  ' });
+    await el.toHaveText(' Settings\u00a0  saved! ');
+    await el.toHaveText(/tings\n\tsaved/);
+    await expect(el.toHaveValue('Settings saved!')).rejects.toThrow(/does not have value/);
+  });
+
+  it('permits clipped text only with explicit overflow', async () => {
+    const el = makeElement({ value: 'Settings sav' });
+    await el.toHaveText('Settings saved', { overflow: 'end' });
+    await expect(el.toHaveText('Settings saved')).rejects.toThrow(/does not have text/);
+  });
+
+  it('inherits overflow when the assertion omits it', async () => {
+    const result = { value: 'Settings saved?' };
+    const live = makeLiveScreen([result]);
+    live.matchOptions = () => ({ overflow: 'end' });
+    await makeElement(result, live).toHaveText('Settings saved');
+    live.matchOptions = () => ({});
+    await expect(makeElement(result, live).toHaveText('Settings saved')).rejects.toThrow(/does not have text/);
+  });
+
+  it('retries until the whole read matches', async () => {
+    const live = makeLiveScreen([{ value: 'Settings saved?' }, { value: 'Settings saved' }]);
+    const el = makeElement({ value: 'Settings saved?' }, live);
+    await el.toHaveText('Settings saved', { timeout: 1000 });
+    expect(el.value()).toBe('Settings saved');
   });
 
   it('passes for a matching RegExp', async () => {

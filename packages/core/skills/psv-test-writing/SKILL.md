@@ -34,8 +34,18 @@ test('edits a customer', async ({ page, vision }) => {
 });
 ```
 
-Await Smart Vision assertions directly, as shown above. Use `toHaveText()` or
-`toHaveValue()` for text and values on elements or parts. Use `toBeVisible()`
+Await Smart Vision assertions directly, as shown above. On named elements
+and parts, use `toHaveText('Settings saved')` for the whole whitespace-normalized
+read, `toContainText('Settings saved')` for a partial OCR match and `toHaveValue()`
+for field values.
+
+For exact wording, check that the read region includes trailing words and
+punctuation. Remove `overflow` from the assertion and any applicable part,
+element or OCR strategy. Omitting it at the call site still inherits configured
+rules. For example, inherited `overflow: 'end'` can accept `Settings saved?`
+when you expect `Settings saved`.
+
+Use `toBeVisible()`
 on a named element to check its visual match. A part's visibility inherits the
 parent's match confidence, so author a separate named target when the part
 must be visible independently. Use Playwright `expect()` for Playwright

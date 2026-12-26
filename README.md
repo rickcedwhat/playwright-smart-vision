@@ -221,7 +221,8 @@ await release();
 | Method | Description |
 |--------|-------------|
 | `.toHaveValue(text)` | Field value matches the expected text using its configured reader |
-| `.toHaveText(text)` | Element text contains the given string by default |
+| `.toHaveText(text)` | Whole element text matches after whitespace normalization |
+| `.toContainText(text)` | Extracted text includes the given substring |
 | `.toBeChecked()` | Checkbox is checked (via template match) |
 | `.toBeUnchecked()` | Checkbox is not checked |
 | `.toBeVisible()` | Element template found on screen |
@@ -232,10 +233,17 @@ await release();
 | `.toBeEnabled()` | Matched variant declares `enabled: true` |
 | `.toBeDisabled()` | Matched variant declares `enabled: false` |
 
-Pass `{ caseInsensitive: true }` to `toHaveText` or `toHaveValue` to ignore
-case when comparing strings. By default, `toHaveText` checks for a substring
-and `toHaveValue` checks for an exact value. For a regular expression passed
-to `toHaveText`, use the `i` flag.
+**v0 breaking change.** On named elements and parts, `toHaveText('Settings saved')`
+now rejects `Settings saved?` and `Settings saved twice`. For an intentional
+partial OCR match, use `toContainText('Settings saved')`.
+
+String expectations compare the whole OCR or clipboard read after trimming
+both strings, collapsing whitespace runs to a space and removing zero-width
+spaces and soft hyphens. Case and punctuation matter. You can opt into
+`caseInsensitive` or glyph `swaps`. For exact wording, remove
+`overflow` from the assertion and any applicable part, element or OCR strategy.
+Inherited clipping rules can also allow extra characters. A regex sees the original
+read and uses its own flags. Use `toHaveValue()` for field values.
 
 ```ts
 await form.element('stateLabel').toHaveText('state', { caseInsensitive: true });

@@ -100,6 +100,10 @@ function retainRead(current: ElementResult, previous: ElementResult): ElementRes
   };
 }
 
+function normalizeElementText(text: string): string {
+  return text.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
+}
+
 function formatExpected(expected: string | RegExp): string {
   return expected instanceof RegExp ? String(expected) : `"${expected}"`;
 }
@@ -535,22 +539,26 @@ export class ScreenElement {
   }
 
   /**
-   * Assert element has specific text/value
+   * Match the whole whitespace-normalized string unless overflow is configured. Regexes see the original read.
    * @throws if text doesn't match after timeout
    */
   async toHaveText(expected: string | RegExp, options?: HaveTextOptions): Promise<void> {
     return this.assertionStep(`element('${this.label}').toHaveText(${formatExpected(expected)})`, async () => {
       const match = this.resolvedMatch(options);
       const matchOpts = {
+        exact: !match.overflow,
         ...(match.swaps !== undefined && { swaps: match.swaps }),
         ...(match.overflow !== undefined && { overflow: match.overflow }),
         ...(options?.overflowSlop !== undefined && { overflowSlop: options.overflowSlop }),
         ...(options?.caseInsensitive && { caseInsensitive: true }),
       };
+      const matches = (actual: string) => typeof expected === 'string'
+        ? ocrTextMatches(normalizeElementText(actual), normalizeElementText(expected), matchOpts)
+        : ocrTextMatches(actual, expected);
       if (match.read === 'clipboard') {
         const actual = await this.copyFromField(options?.timeout);
         try {
-          if (!ocrTextMatches(actual, expected, matchOpts)) {
+          if (!matches(actual)) {
             throw new Error(`Element "${this.label}" does not have text ${formatExpected(expected)}${formatMatchNote(match)}. Actual: "${actual}"`);
           }
         } finally {
@@ -561,7 +569,7 @@ export class ScreenElement {
       try {
         await this.retryAssertion(() => {
           const actual = this.result.value;
-          return ocrTextMatches(actual, expected, matchOpts)
+          return matches(actual)
             ? undefined
             : `Element "${this.label}" does not have text ${formatExpected(expected)}${formatMatchNote(match)}. Actual: "${actual}"`;
         }, expectTimeout(options?.timeout));
