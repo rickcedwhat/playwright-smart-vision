@@ -7,6 +7,8 @@ offers 1,000, 250, 100 and 50 ms presets.
 
 [Compare live variant polling](#live-variant-polling) · [Cross-browser retry experiment](#does-faster-polling-help-across-browsers).
 
+[Fresh agent on the 250 ms preset](short-toast/README.md)
+
 ## Live Playwright checks
 
 - **Immediate capture:** a whole-toast template and OCR below the

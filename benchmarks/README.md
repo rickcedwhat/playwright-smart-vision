@@ -487,6 +487,8 @@ cite what they show. The scanner and the evidence files stay the same.
 
 ### Require the short notification at runtime (#146)
 
+[See the 250 ms results and trace frames](results/notification-toast/short-toast/README.md).
+
 Use `short-toast` instead of `guided-crops` to require positive evidence
 that the 250 ms preset is active before Save. The task still supplies the
 same video and crop review instructions. A default-duration pass cannot
