@@ -45,17 +45,76 @@
     
 <main class="reader">
 <aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" aria-current="page">Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a></aside>
-<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" aria-current="page">Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#prepare-the-consumer">Prepare the consumer</a><a href="#see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</a></details>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" aria-current="page">Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#compare-the-same-button">Compare the same button</a><a href="#when-the-words-matter">When the words matter</a><a href="#try-it-in-appearance-lab">Try it in Appearance Lab</a><a href="#see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</a></details>
 <article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; Appearance Lab</div>
-<h1 id="try-a-visual-state-a-specific-design-and-a-theme">Try a visual state, a specific design and a theme</h1><p>In Appearance Lab, the <em>Save</em> button has two approved progress labels.
-Run the same test against a working demo, then introduce one defect at a time.
+<h1 id="which-save-check-catches-the-bug">Which Save check catches the bug?</h1><p>You click <em>Save</em>. The button stays on screen, but did it ever show progress?
+In Appearance Lab, both <em>Saving…</em> and <em>Saving now…</em> count as <code>loading</code>.
+Only the blue <em>Saving now…</em> is the approved <code>modern</code> design.</p>
+<h2 id="compare-the-same-button">Compare the same button</h2><p>Each column shows a separate check against the same four cases in Chromium.
+Pick the column that answers your question.</p>
+<table>
+<thead>
+<tr>
+<th>Live button</th>
+<th>Visible</th>
+<th>Loading</th>
+<th>Modern</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><img src="lab-ready.png" alt="Ready, blue Save"></td>
+<td>Pass</td>
+<td>Fail</td>
+<td>Fail</td>
+</tr>
+<tr>
+<td><img src="lab-loading-classic.png" alt="Classic, blue Saving…"></td>
+<td>Pass</td>
+<td>Pass</td>
+<td>Fail</td>
+</tr>
+<tr>
+<td><img src="lab-loading-modern.png" alt="Modern, blue Saving now…"></td>
+<td>Pass</td>
+<td>Pass</td>
+<td>Pass</td>
+</tr>
+<tr>
+<td><img src="save-wrong-fill.png" alt="Wrong color, red Saving now…"></td>
+<td>Pass</td>
+<td>Pass</td>
+<td>Fail</td>
+</tr>
+</tbody></table>
+<p><strong>Is Save present?</strong> Use <code>await save.toBeVisible()</code> to check that the form
+has a recognizable button. A lookalike can pass even if the state is unclear.</p>
+<p><strong>Did saving start?</strong> Use <code>await save.toHaveVariant(&#39;loading&#39;)</code> immediately
+after the click. Both progress images belong to one state. If the evidence
+for <em>ready</em> and <em>loading</em> is too close to distinguish them, the check retries
+and fails if the ambiguity persists.</p>
+<p><strong>Did the Modern design render correctly?</strong> Use
+<code>await save.toHaveAppearance(&#39;modern&#39;)</code>. The red button scored <strong>1.000</strong>
+against the blue Modern image in grayscale in this run. The RGB comparison
+then reported <strong>8,236 of 8,640 pixels differ</strong>. Even one pixel more than
+eight levels off in any RGB channel fails the comparison. Keep the scale
+and font rendering stable for design tests. Small changes in zoom or text
+smoothing can also cause a mismatch.</p>
+<h2 id="when-the-words-matter">When the words matter</h2><p>A <em>Settings failed</em> toast looked enough like <em>Settings saved</em> to pass
+visibility in 11 of 12 trials. If the text is the requirement, anchor
+the search to the heading above the notification and read the message
+directly.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">await</span> screen.<span class="hljs-title function_">below</span>(<span class="hljs-string">&#x27;notificationArea&#x27;</span>).<span class="hljs-title function_">toContainText</span>(<span class="hljs-string">&#x27;Settings saved&#x27;</span>)</code></pre></div><p>In the <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/benchmarks/results/notification-toast/README.md#which-assertion-distinguishes-saved-from-failed">toast comparison</a>,
+scoped OCR accepted zero failure messages, but caught only 7 of 12 successes.
+A brief toast can disappear between captures. Waiting for visibility first
+costs another capture.</p>
+<h2 id="try-it-in-appearance-lab">Try it in Appearance Lab</h2><p>Run the same test against a working demo, then introduce one defect at a time.
 See <a href="variants.html">the packaged guide</a>
 for the complete test and migration examples.</p>
 <p>Use a checkout containing this guide, Node.js 22 and pnpm. The commands
 below use a POSIX shell. They pack local core and tools into a disposable
 consumer with Playwright 1.63.0. This exercise makes no assumptions about
 which features are available under npm tags.</p>
-<h2 id="prepare-the-consumer">Prepare the consumer</h2><p>From the repository root, run the following in one terminal. Keep it
+<h3 id="prepare-the-consumer">Prepare the consumer</h3><p>From the repository root, run the following in one terminal. Keep it
 running to serve the demo on loopback.</p>
 <div class="snippet"><pre tabindex="0"><code>pnpm install <span class="hljs-attr">--frozen-lockfile</span>
 pnpm build:all
@@ -74,9 +133,9 @@ DEMO_URL=http://127.0.0.1:4361 pnpm <span class="hljs-built_in">exec</span> play
 <code>toHaveAppearance</code> checks catch a design switch that did nothing. The final
 <code>toHaveTheme(&#39;dark&#39;)</code> checks the heading and field on one frame.</p>
 <h2 id="see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</h2><p>Stop the baseline server with Ctrl+C. Choose one row and restart the
-server from the repository root, replacing <code>red</code> with the deployment
+server from the repository root, replacing <code>wrongFill</code> with the deployment
 you want. Keep the same consumer and saved images throughout.</p>
-<div class="snippet"><pre tabindex="0"><code>node benchmarks/appearances/serve.mjs red 4361</code></pre></div><p>In the consumer terminal, rerun the unchanged test.</p>
+<div class="snippet"><pre tabindex="0"><code>node benchmarks/appearances/serve.mjs wrongFill 4361</code></pre></div><p>In the consumer terminal, rerun the unchanged test.</p>
 <div class="snippet"><pre tabindex="0"><code>DEMO_URL=http://127.0.0.1:4361 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span></code></pre></div><table>
 <thead>
 <tr>
@@ -87,6 +146,12 @@ you want. Keep the same consumer and saved images throughout.</p>
 </tr>
 </thead>
 <tbody><tr>
+<td><code>wrongFill</code></td>
+<td>Only the Modern button turns red</td>
+<td><code>toHaveVariant(&#39;loading&#39;)</code></td>
+<td><code>toHaveAppearance(&#39;modern&#39;)</code> reports an RGB mismatch</td>
+</tr>
+<tr>
 <td><code>red</code></td>
 <td>The green connection dot turns red</td>
 <td>Badge visibility</td>
@@ -117,5 +182,5 @@ the temporary project contains the extracted test.</p>
 
 <footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/appearance-quickstart.md">View source on GitHub</a><a href="variants.html">Next · States and appearances</a></footer>
 </article>
-<aside aria-label="On this page"><strong>On this page</strong><a href="#prepare-the-consumer">Prepare the consumer</a><a href="#see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</a></aside>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#compare-the-same-button">Compare the same button</a><a href="#when-the-words-matter">When the words matter</a><a href="#try-it-in-appearance-lab">Try it in Appearance Lab</a><a href="#see-what-still-passes-when-the-ui-breaks">See what still passes when the UI breaks</a></aside>
 </main></body></html>
