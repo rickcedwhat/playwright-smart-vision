@@ -34,8 +34,11 @@ test('edits a customer', async ({ page, vision }) => {
 });
 ```
 
-Await Smart Vision assertions directly, as shown above. Use `toHaveText()` or
-`toHaveValue()` for text and values on elements or parts. Use `toBeVisible()`
+Await Smart Vision assertions directly, as shown above. On named elements
+and parts, use `toHaveText('Settings saved')` for the whole whitespace-normalized
+read, `toContainText('Settings saved')` for a partial OCR match and `toHaveValue()`
+for field values. To verify exact wording, omit `overflow` and check that the
+read region includes any trailing words or punctuation. Use `toBeVisible()`
 on a named element to check its visual match. A part's visibility inherits the
 parent's match confidence, so author a separate named target when the part
 must be visible independently. Use Playwright `expect()` for Playwright
