@@ -240,8 +240,9 @@ partial OCR match, use `toContainText('Settings saved')`.
 String expectations compare the whole OCR or clipboard read after trimming
 both strings, collapsing whitespace runs to a space and removing zero-width
 spaces and soft hyphens. Case and punctuation matter. You can opt into
-`caseInsensitive` or glyph `swaps`. Explicit `overflow` uses the configured
-clipping rule, which can accept incomplete text. A regex sees the original
+`caseInsensitive` or glyph `swaps`. For exact wording, remove
+`overflow` from the assertion and any applicable part, element or OCR strategy.
+Inherited clipping rules can also allow extra characters. A regex sees the original
 read and uses its own flags. Use `toHaveValue()` for field values.
 
 ```ts

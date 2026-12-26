@@ -334,8 +334,9 @@ for a partial OCR match. `toHaveText('Settings saved')` now checks the whole
 OCR or clipboard read and rejects `Settings saved?`. It trims both strings,
 collapses whitespace runs to one space and removes zero-width spaces and
 soft hyphens. Case and punctuation matter unless you enable a specific
-allowance such as `caseInsensitive` or `swaps`. An explicit `overflow` rule
-allows clipped reads. Regexes operate on the original read. Field values
+allowance such as `caseInsensitive` or `swaps`. For exact wording, remove
+`overflow` from the assertion and any applicable part, element or OCR strategy.
+Inherited rules can allow clipped reads or extra characters. Regexes operate on the original read. Field values
 keep their existing `toHaveValue()` comparison.
 
 **Where OCR can run indirectly.** A successful visible wait, `getVariant()`

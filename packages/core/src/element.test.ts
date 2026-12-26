@@ -212,6 +212,15 @@ describe('toHaveText', () => {
     await expect(el.toHaveText('Settings saved')).rejects.toThrow(/does not have text/);
   });
 
+  it('inherits overflow when the assertion omits it', async () => {
+    const result = { value: 'Settings saved?' };
+    const live = makeLiveScreen([result]);
+    live.matchOptions = () => ({ overflow: 'end' });
+    await makeElement(result, live).toHaveText('Settings saved');
+    live.matchOptions = () => ({});
+    await expect(makeElement(result, live).toHaveText('Settings saved')).rejects.toThrow(/does not have text/);
+  });
+
   it('retries until the whole read matches', async () => {
     const live = makeLiveScreen([{ value: 'Settings saved?' }, { value: 'Settings saved' }]);
     const el = makeElement({ value: 'Settings saved?' }, live);
