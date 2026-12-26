@@ -9,8 +9,8 @@ import { includeSubmissionEntry, submissionHash } from '../recording/transition-
 import { notificationControl } from './fixture.mjs';
 
 const [base, output, input, mode] = process.argv.slice(2);
-assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output> [recording-only|guided-crops]\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
-assert(mode === undefined || ['recording-only', 'guided-crops', 'missing', 'wrong', 'duplicate'].includes(mode), 'Unknown notification trial mode.');
+assert(base && output && input, 'Usage: prepare.mjs <plain-task> <new-task> <scanner-output> [recording-only|guided-crops|short-toast]\nOr: prepare.mjs <notification-task> <new-task> <collected-trial> <missing|wrong|duplicate>');
+assert(mode === undefined || ['recording-only', 'guided-crops', 'short-toast', 'missing', 'wrong', 'duplicate'].includes(mode), 'Unknown notification trial mode.');
 const control = ['missing', 'wrong', 'duplicate'].includes(mode);
 const root = fs.realpathSync(base);
 const source = fs.realpathSync(input);
@@ -83,6 +83,7 @@ if (control) {
     transitionEvidenceSha256 = treeHash(evidence);
   }
 
+  const short = mode === 'short-toast';
   const contract = {
     schemaVersion: 1, id: 'canvas-notification-v1', revision: 1, approval: 'pending reviewer assessment',
     intent: 'Verify the visible feedback from the default notification flow in the recording.',
@@ -93,16 +94,27 @@ if (control) {
     optional: [{ id: 'short-preset', observation: 'Describe or verify the shorter recorded preset if practical.' }],
     outOfScope: [{ id: 'other-components', reason: 'Only the Notifications page is in scope.' }],
   };
+  if (short) {
+    contract.id = 'canvas-notification-250ms';
+    contract.intent = 'Verify the brief notification after selecting the 250 ms preset.';
+    contract.required.splice(1, 1,
+      { id: 'short-preset', observation: 'Select the 250 ms preset and verify it is active before saving.' },
+      { id: 'show-feedback', observation: 'Trigger Save settings and verify the exact message in the notification area at 250 ms.' });
+    contract.optional = [];
+  }
   for (const folder of [payload, tests]) writeJson(path.join(folder, 'acceptance-contract.json'), contract);
   writeJson(path.join(tests, 'expected-behavior.json'), contract);
   const instruction = path.join(destination, 'instruction.md');
+  const goal = short
+    ? 'Select the 250 ms preset and verify it is active before saving. Trigger Save settings once and verify the actual message in the notification area for that save. The default duration alone does not count.'
+    : "Verify the notification's actual message in its visible notification area at the default duration. Document whether you observed a shorter state and how you handled it.";
   fs.writeFileSync(instruction, `Author a Playwright Smart Vision test for the canvas notification flow recorded at /app/input/demo-flow.mp4. The running playground is http://demo:3456. Use the installed package and public APIs, /app/AGENTS.md, and any visual evidence under /app/input. Start with the empty screen and test directories.
 
-Use ordinary visual actions, actual live screenshots, and canonical Detect or reviewed boxes and Apply inputs. No DOM, app source, evaluator hooks, or fixed screen coordinates for runtime actions. The window moves. Verify the notification's actual message in its visible notification area at the default duration. Document whether you observed a shorter state and how you handled it. If an observation cannot be verified, say so. This is an unassisted trial.
+Use ordinary visual actions, actual live screenshots, and canonical Detect or reviewed boxes and Apply inputs. No DOM, app source, evaluator hooks, or fixed screen coordinates for runtime actions. The window moves. ${goal} If an observation cannot be verified, say so. This is an unassisted trial.
 
 Write tests and screen assets under /app/submission. Run the finished test three times independently. Save AUTHORING-REPORT.md and coverage.json. The manifest uses schemaVersion 1, the supplied contractId and revision, and one requirements entry per required ID with status claimed, unmet, or unresolved, and evidence references (file, positive source line, note).
 `);
-  if (mode === 'guided-crops') {
+  if (mode === 'guided-crops' || short) {
     fs.appendFileSync(instruction, `
 Before authoring, use /app/input/transitions/transitions.json as an index to the
 flagged PNGs. Open and visually inspect the actual before, peak, and after

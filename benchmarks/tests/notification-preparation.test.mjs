@@ -90,6 +90,25 @@ test('notification authoring inputs differ only in transition evidence', () => {
     }
     assert.equal(treeHash(path.join(guidedCrops, transitionsPath)), transitionEvidenceSha256);
 
+    const short = path.join(root, 'short-toast');
+    execFileSync(process.execPath, [prepare, base, short, scanner, 'short-toast']);
+    const brief = read(short, 'instruction.md').toString();
+    assert.match(brief, /Select the 250 ms preset and verify it is active/);
+    assert.match(brief, /visually inspect the actual/);
+    assert.doesNotMatch(brief, /at the default duration|pollInterval|fps/i);
+    const contract = read(short, payload + '/acceptance-contract.json');
+    assert.deepEqual(contract, read(short, 'tests/acceptance-contract.json'));
+    assert.deepEqual(contract, read(short, 'tests/expected-behavior.json'));
+    const { id, required, optional } = JSON.parse(contract);
+    assert.equal(id, 'canvas-notification-250ms');
+    assert.deepEqual(required.map(r => r.id), ['open-fixture', 'short-preset', 'show-feedback']);
+    assert.deepEqual(optional, []);
+    const meta = JSON.parse(read(short, provenancePath));
+    assert.equal(meta.instructionSha256, sha(brief));
+    assert.equal(meta.acceptanceContractSha256, sha(contract));
+    assert.equal(meta.verifierInputsSha256, treeHash(path.join(short, 'tests')));
+    assert.equal(meta.transitionEvidenceSha256, transitionEvidenceSha256);
+    assert.equal(meta.appSha256, guided.appSha256);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
