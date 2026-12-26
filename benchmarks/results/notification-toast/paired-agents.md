@@ -99,3 +99,9 @@ message assertion. All nine final reads were empty. We cannot tell from
 those errors whether the agent's test ever read *Settings failed*.
 The [separate variant experiment](README.md#live-variant-polling) uses a
 handwritten check and gives no additional runtime credit to the agent.
+
+## Follow-up requiring 250 ms at runtime
+
+[Compare all four trace frames and the generated test](short-toast/README.md).
+A fresh agent exercised the short preset. The same test rejected all nine
+negative runs, but its string assertion allowed extra text.

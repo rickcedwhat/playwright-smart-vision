@@ -485,6 +485,23 @@ To repeat the assisted arm with an explicit crop review, add
 new task directory. This adds instructions to inspect the actual PNGs and
 cite what they show. The scanner and the evidence files stay the same.
 
+### Require the short notification at runtime (#146)
+
+[See the 250 ms results and trace frames](results/notification-toast/short-toast/README.md).
+
+Use `short-toast` instead of `guided-crops` to require positive evidence
+that the 250 ms preset is active before Save. The task still supplies the
+same video and crop review instructions. A default-duration pass cannot
+satisfy this contract. The agent chooses how to verify the message.
+
+```sh
+node benchmarks/notifications/prepare.mjs <plain-task> /tmp/toast-trial/short-toast /tmp/toast-trial/transitions short-toast
+```
+
+Run the prepared task in Harbor as above. Inspect the authored test and the
+trace before giving it credit for selecting the preset and using exactly
+one Save click. Check the message and its location in the same flow.
+
 Freeze each submission and prepare the three negative controls:
 
 ```sh
@@ -492,6 +509,13 @@ node benchmarks/notifications/prepare.mjs <arm-task> <new-control-task> <collect
 # Run each control in Harbor with the nop agent.
 node benchmarks/notifications/grade.mjs <normal-trial> <missing-trial> <wrong-trial> <duplicate-trial>
 ```
+
+Run `python3 benchmarks/notifications/timing.py <collected-trial>` on
+each of the four trial directories. In each trace, identify the Save click
+by its call ID. Times are relative to the end of that click and cover
+screenshot requests started before the next click. A request window
+doesn't prove which pixels the assertion saw. Inspect the trace, assertion
+and rejection reason together. Missing traces leave timing unknown.
 
 Report scanner flags, images actually inspected, agent observations and
 live assertions separately. For each, cite the preset duration and the

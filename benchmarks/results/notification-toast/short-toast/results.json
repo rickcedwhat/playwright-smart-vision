@@ -1,0 +1,219 @@
+{
+  "model": "openai/gpt-6-sol",
+  "cliVersion": "0.174.0",
+  "videoSha256": "e009931927eb3ec6713bef13f39e964ea563c6b3aad37069684ade9170429b4f",
+  "transitionEvidenceSha256": "abbf657d172e72860de22e9af82c7acd97a5d459a94ded863f2acdac117cbef2",
+  "libraryCommit": "f5788f98d086f7f6d6893335ffda1131c6c524a4",
+  "tarballSha256": "0c2d1e42afc35c59e9b6a4b94841833d55d9b80f4ec170ceb8ea6fe9159a6330",
+  "frozenSubmissionSha256": "a57a3b5f852bc79702df93941959023451782620f68fb3f6ff86baf58cb1fcd1",
+  "runs": [
+    {
+      "mode": "normal",
+      "trialId": "c3e5ed3e-d681-464b-81fe-c7ba1e350ee8",
+      "appSha256": "2bf42d2f0594bfae727f8c8529d3c19587d82c838e8a0d3046a37101f9ffd989",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true,
+          "failures": []
+        },
+        {
+          "run": 2,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true,
+          "failures": []
+        },
+        {
+          "run": 3,
+          "exitCode": 0,
+          "tests": 1,
+          "skipped": 0,
+          "passed": true,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "mode": "missing",
+      "trialId": "e6d21389-3cca-41bf-aca8-7c6b7f80f654",
+      "appSha256": "a97a8cef23387d6c40cf8c7b1813341a1579289d2f09934b5d481f41d7c94929",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.606).\nNo confirmed appearance. Candidates: save-feedback.png (0.606)\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.606).\nNo confirmed appearance. Candidates: save-feedback.png (0.606)\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.636).\nNo confirmed appearance. Candidates: save-feedback.png (0.636)\n"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "wrong",
+      "trialId": "51aca255-a4be-47b6-a4ab-ff493fd66e2d",
+      "appSha256": "e509fd4ac2c3c308252155d0549be89fdd9474dba150b374f4036afcbb6f5c13",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.606).\nNo confirmed appearance. Candidates: save-feedback.png (0.606)\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.606).\nNo confirmed appearance. Candidates: save-feedback.png (0.606)\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.640).\nNo confirmed appearance. Candidates: save-feedback.png (0.640)\n"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "duplicate",
+      "trialId": "73a9db73-4a1c-4f73-80fe-34366d6410e8",
+      "appSha256": "f9035ed4654d8bbb74700c446e5bf815fc024ab00ea963302772d297f47789c9",
+      "validAssets": true,
+      "sourceFlags": [],
+      "errors": [],
+      "runs": [
+        {
+          "run": 1,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.606).\nNo confirmed appearance. Candidates: save-feedback.png (0.606)\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.606).\nNo confirmed appearance. Candidates: save-feedback.png (0.606)\n"
+              ]
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "exitCode": 1,
+          "tests": 1,
+          "skipped": 0,
+          "passed": false,
+          "failures": [
+            {
+              "title": "250 ms save shows its notification",
+              "status": "failed",
+              "messages": [
+                "Error: Element \"saveFeedback\": live OCR anchor was not located (confidence 0.636).\nNo confirmed appearance. Candidates: save-feedback.png (0.636)\n"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
