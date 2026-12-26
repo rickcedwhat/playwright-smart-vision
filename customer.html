@@ -52,7 +52,8 @@
             <track kind="captions" src="run.vtt" srclang="en" label="English">
             The Playwright run ends with Maya Chen, maya@example.com and a green Saved button.</video></p>
 <p><em>6 seconds · Recorded in Chromium with actions slowed for readability. The fixture handles real mouse and keyboard events. It has no database.</em></p>
-<h2 id="pick-three-targets">Pick three targets</h2><p>Start with an <strong>empty</strong> form. In <a href="templates.html">Template Manager</a>, import the screenshot as <code>customer</code>, then choose <strong>Detect boxes</strong>. Here’s what Detect found on this capture.</p>
+<h2 id="pick-three-targets">Pick three targets</h2><p>To follow along with the finished screen, <a href="templates.html#try-the-customer-form-in-a-new-folder">open an editable copy</a>.</p>
+<p>To build your own, start with an <strong>empty</strong> form. In <a href="templates.html">Template Manager</a>, import the screenshot as <code>customer</code>, then choose <strong>Detect boxes</strong>. Here’s what Detect found on this capture.</p>
 <p><img src="detected.png" alt="Five red boxes surround the window title, the sun, two inputs and Save."></p>
 <p>Five boxes, including the sun. Only three matter for this test. The two input outlines look identical, so include each label in its template. Leave the customer&#39;s data out.</p>
 <p><strong>What to ask an agent</strong></p>
@@ -64,7 +65,7 @@
             <track kind="captions" src="inspect.vtt" srclang="en" label="English">
             Template Manager showing Save selected, its click point and three appearance images.</video></p>
 <p><em>16 seconds · Template Manager recording. Switch from Screenshot to Boxes, then Elements. Compare the two labeled fields and the three Save images. Use fullscreen for a closer look.</em></p>
-<p>Here, box 5 is the button. Use the ID from your own capture. The <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/demo-tests/customer-walkthrough/screens/customer/first-pass.json">screen definition</a> gives the images meaning. The lock means disabled. The blue button accepts a click. The green confirmation ends this flow.</p>
+<p>Here, box 5 is the button. Use the ID from your own capture. The <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/tools/example/customer/first-pass.json">screen definition</a> gives the images meaning. The lock means disabled. The blue button accepts a click. The green confirmation ends this flow.</p>
 <div class="snippet"><pre tabindex="0"><code><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;save&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;button&quot;</span><span class="hljs-punctuation">,</span>
@@ -115,8 +116,10 @@ pnpm build
 pnpm <span class="hljs-attr">--filter</span> @playwright-smart-vision/demo-tests <span class="hljs-built_in">exec</span> playwright install chromium
 <span class="hljs-built_in">cd</span> packages/demo-tests
 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span> <span class="hljs-attr">-c</span> customer-walkthrough customer.spec.mjs</code></pre></div><p>Run the negative control separately. Expect the final <code>saved</code> assertion to fail. An earlier failure means the test never reached the check.</p>
-<div class="snippet"><pre tabindex="0"><code>SAVE_FAILURE=1 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span> <span class="hljs-attr">-c</span> customer-walkthrough customer.spec.mjs</code></pre></div><p>To inspect the same files, stay in this directory and start Template Manager. Open the printed URL and select <strong>customer</strong>.</p>
-<div class="snippet"><pre tabindex="0"><code>node ../tools/cli.mjs <span class="hljs-attr">--dir</span> ./customer-walkthrough/screens</code></pre></div>
+<div class="snippet"><pre tabindex="0"><code>SAVE_FAILURE=1 pnpm <span class="hljs-built_in">exec</span> playwright <span class="hljs-built_in">test</span> <span class="hljs-attr">-c</span> customer-walkthrough customer.spec.mjs</code></pre></div><p>To review the same images without editing the test fixtures, stay in this
+directory and run the following once. Select <strong>customer</strong> at the printed URL.</p>
+<div class="snippet"><pre tabindex="0"><code>node ../tools/cli.mjs example ./sample-screens
+node ../tools/cli.mjs <span class="hljs-attr">--dir</span> ./sample-screens <span class="hljs-attr">--port</span> 0</code></pre></div>
 <footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/customer-walkthrough.md">View source on GitHub</a><a href="records.html">Next · Two customers</a></footer>
 </article>
 <aside aria-label="On this page"><strong>On this page</strong><a href="#pick-three-targets">Pick three targets</a><a href="#review-the-agents-work">Review the agent’s work</a><a href="#check-the-transition">Check the transition</a><a href="#would-it-catch-a-failed-save">Would it catch a failed save?</a><a href="#run-it-locally">Run it locally</a></aside>

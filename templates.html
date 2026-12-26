@@ -45,13 +45,27 @@
     
 <main class="reader">
 <aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" aria-current="page">Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a></aside>
-<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" aria-current="page">Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#open-the-screen-library-used-by-your-tests">Open the screen library used by your tests</a><a href="#from-a-screenshot-to-a-template">From a screenshot to a template</a><a href="#when-apply-reports-a-layout-change">When Apply reports a layout change</a><a href="#diagnose-a-failed-lookup-or-value-assertion">Diagnose a failed lookup or value assertion</a><a href="#review-files-before-sharing">Review files before sharing</a></details>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" aria-current="page">Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" >API and troubleshooting</a><strong>On this page</strong><a href="#try-the-customer-form-in-a-new-folder">Try the customer form in a new folder</a><a href="#open-the-screen-library-used-by-your-tests">Open the screen library used by your tests</a><a href="#from-a-screenshot-to-a-template">From a screenshot to a template</a><a href="#when-apply-reports-a-layout-change">When Apply reports a layout change</a><a href="#diagnose-a-failed-lookup-or-value-assertion">Diagnose a failed lookup or value assertion</a><a href="#review-files-before-sharing">Review files before sharing</a></details>
 <article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; Template Manager</div>
 <h1 id="review-and-maintain-templates-in-template-manager">Review and maintain templates in Template Manager</h1><p>Use Template Manager to inspect what a Smart Vision test is trying to match,
 review proposed screen changes, and tune how a field is read. The
 <a href="canvas.html">canvas Quick Start</a> provides a CRM screenshot and a test
 that reads the Last Name field.</p>
 <p><a href="customer.html">Watch a customer form review</a> to see how to pick targets and check the Save button against a real failure.</p>
+<h2 id="try-the-customer-form-in-a-new-folder">Try the customer form in a new folder</h2><p>From a repository checkout with Node 22 and pnpm, copy the screen used in
+the <a href="customer.html">recorded test</a>. Choose a folder that doesn&#39;t
+exist yet. The first command after the build copies the files and exits.
+The last starts Template Manager on a free local port.</p>
+<div class="snippet"><pre tabindex="0"><code>pnpm install <span class="hljs-attr">--frozen-lockfile</span>
+pnpm build
+node packages/tools/cli.mjs example ./sample-screens
+node packages/tools/cli.mjs <span class="hljs-attr">--dir</span> ./sample-screens <span class="hljs-attr">--port</span> 0</code></pre></div><p>Open the printed URL. Select <strong>customer</strong>, then <strong>Elements</strong> and <strong>save</strong>.
+Compare the lock, the blue button and the green confirmation. The test
+expects the green image after a click. The <a href="customer.html#would-it-catch-a-failed-save">first set of images</a>
+included a white border that made even a red failure look like success.</p>
+<p>The example refuses to overwrite an existing folder. Edits to the copy
+leave the walkthrough fixtures alone. Press Ctrl+C to stop the server.
+To reopen your copy, repeat just the last command.</p>
 <h2 id="open-the-screen-library-used-by-your-tests">Open the screen library used by your tests</h2><p>Use the screens directory configured in <code>test.use({ storageRoot: ... })</code>.
 From a checkout with dependencies installed, build and launch the standalone
 workspace against that directory:</p>
@@ -59,7 +73,11 @@ workspace against that directory:</p>
 node packages/tools/cli.mjs <span class="hljs-attr">--dir</span> /absolute/path/to/project/screens</code></pre></div><p>If you installed the tools package in the project, run
 <code>npm exec -- smart-vision --dir ./screens</code> from that project instead. Open
 the URL printed in the terminal. The CLI also prints the resolved screens
-path so you can check which library you are editing.</p>
+path so you can check which library you are editing. Recordings live beside
+the screens directory. Settings such as charset presets are shared under
+<code>~/.smart-vision</code> unless you set <code>SMART_VISION_HOME</code>. The terminal shows both
+locations. See <a href="existing.html">existing project setup</a> for
+a one-off npm launch with a local tools tarball.</p>
 <h2 id="from-a-screenshot-to-a-template">From a screenshot to a template</h2><ol>
 <li>Choose <strong>Capture / import</strong>, name the screen, and import a reference PNG.
 For a form, capture a stable state before entering test data.</li>
@@ -211,5 +229,5 @@ screen and diagnostic paths. Review those files before sharing a trace.</p>
 
 <footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/template-manager.md">View source on GitHub</a><a href="lab.html">Next · Appearance Lab</a></footer>
 </article>
-<aside aria-label="On this page"><strong>On this page</strong><a href="#open-the-screen-library-used-by-your-tests">Open the screen library used by your tests</a><a href="#from-a-screenshot-to-a-template">From a screenshot to a template</a><a href="#when-apply-reports-a-layout-change">When Apply reports a layout change</a><a href="#diagnose-a-failed-lookup-or-value-assertion">Diagnose a failed lookup or value assertion</a><a href="#review-files-before-sharing">Review files before sharing</a></aside>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#try-the-customer-form-in-a-new-folder">Try the customer form in a new folder</a><a href="#open-the-screen-library-used-by-your-tests">Open the screen library used by your tests</a><a href="#from-a-screenshot-to-a-template">From a screenshot to a template</a><a href="#when-apply-reports-a-layout-change">When Apply reports a layout change</a><a href="#diagnose-a-failed-lookup-or-value-assertion">Diagnose a failed lookup or value assertion</a><a href="#review-files-before-sharing">Review files before sharing</a></aside>
 </main></body></html>
