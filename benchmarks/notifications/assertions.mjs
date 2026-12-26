@@ -1,4 +1,4 @@
-// Live assertions on the demo. The runner owns retry timing, not the library.
+// Live assertions on the demo. By default the runner owns timing. --poll uses native retries.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -39,7 +39,7 @@ async function open(browser, mode) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   await page.addInitScript(() => { Math.random = () => 0.5; });
   const file = path.join(temp, mode + '.html');
-  await fs.writeFile(file, mode === 'saved' ? html : notificationControl(html, 'wrong'));
+  await fs.writeFile(file, mode === 'saved' ? html : notificationControl(html, mode === 'failed' ? 'wrong' : mode));
   await page.goto(pathToFileURL(file).href);
   await page.mouse.click(290, 240);
   await page.mouse.click(240, 372);
@@ -58,7 +58,7 @@ function checks(page, extractor) {
   const visible = () => toast.toBeVisible(once);
   const text = () => scope.toContainText('Settings saved', once);
   return {
-    visible, variant: () => states.toHaveVariant('saved', once),
+    visible, variant: (options = once) => states.toHaveVariant('saved', options),
     appearance: () => toast.toHaveAppearance('saved.png', once),
     text, sequential: async () => { await visible(); await text(); },
   };
@@ -135,6 +135,15 @@ try {
   }
   assert.equal(new Set(Object.values(samples).map(bytes => bytes.toString('base64'))).size, 3);
 
+  if (process.argv[3] === '--poll') await compareIntervals(browser, extractor, samples);
+  else await compareAssertions(browser, extractor, samples);
+} finally {
+  try { extractor?.cleanup(); } finally {
+    await Promise.all([browser?.close(), cleanupOCR(), fs.rm(temp, { recursive: true, force: true })]);
+  }
+}
+
+async function compareAssertions(browser, extractor, samples) {
   for (const mode of ['saved', 'failed']) {
     const page = await open(browser, mode);
     const methods = checks(page, extractor);
@@ -190,8 +199,61 @@ try {
     assert(row.checked, 'Long control missed by ' + row.method);
     if (row.mode === 'saved') assert(row.accepted, row.method + ' failed the long positive control');
   }
-} finally {
-  try { extractor?.cleanup(); } finally {
-    await Promise.all([browser?.close(), cleanupOCR(), fs.rm(temp, { recursive: true, force: true })]);
+}
+
+// Exercise the library's own retry loop. The earlier comparison above schedules
+// single-shot assertions externally, so it cannot verify pollInterval.
+async function compareIntervals(browser, extractor, samples) {
+  const trials = [];
+  for (const mode of ['saved', 'failed', 'missing', 'duplicate']) {
+    const page = await open(browser, mode);
+    const { variant } = checks(page, extractor);
+    const screenshot = page.screenshot.bind(page);
+    let frames;
+    page.screenshot = async options => {
+      const at = now();
+      const bytes = await screenshot(options);
+      frames.push({ at, bytes });
+      return bytes;
+    };
+    for (const duration of mode === 'saved' ? durations : [1000]) {
+      const offsets = duration === 1000 ? [75] : [25, 75, 125, 175, 225];
+      for (const [index, offset] of offsets.entries()) {
+        for (const interval of index % 2 ? [40, undefined] : [undefined, 40]) {
+          // Selecting the preset clears any previous toast.
+          await page.mouse.click(170 + durations.indexOf(duration) * 110, 234);
+          frames = [];
+          const start = now();
+          const [accepted] = await Promise.all([
+            attempt(() => variant(interval === undefined ? { timeout: 700 } : { timeout: 700, pollInterval: interval })),
+            sleep(offset).then(() => page.mouse.click(200, 299)),
+          ]);
+          const elapsed = Math.round(now() - start);
+          const evidence = frames.map(({ at, bytes }) => {
+            const pixels = crop(bytes);
+            const label = Object.keys(samples).find(key => samples[key].equals(pixels));
+            assert(label === 'blank' || (label && label === mode), 'Unexpected notification pixels');
+            return { ms: Math.round(at - start), label };
+          });
+          assert(evidence.length, 'Missing screenshot');
+          trials.push({ mode, duration, offset, interval: interval ?? 'default', accepted, elapsed, evidence });
+          await fs.appendFile(path.join(output, 'trials.jsonl'), JSON.stringify(trials.at(-1)) + '\n');
+          if (accepted) assert.equal(evidence.at(-1).label, 'saved', 'Accepted a non-success frame');
+          if (duration === 1000) {
+            assert.equal(accepted, mode === 'saved', 'Unexpected long control outcome');
+            if (mode === 'failed') assert(evidence.some(f => f.label === 'failed'), 'Missed wrong-message control');
+          }
+        }
+      }
+    }
+    await page.close();
   }
+  for (const interval of ['default', 40]) {
+    for (const duration of durations) {
+      const group = trials.filter(t => t.mode === 'saved' && t.duration === duration && t.interval === interval);
+      console.log(interval, duration, 'ms:', group.filter(t => t.accepted).length, '/', group.length,
+        'caught in', group.reduce((n, t) => n + t.evidence.length, 0), 'screenshots');
+    }
+  }
+  console.log('Verified', trials.length, 'variant polling trials');
 }

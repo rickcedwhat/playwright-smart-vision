@@ -275,7 +275,7 @@ immediately after the click, then in two separate retry scenarios. Each
 retry scenario starts with a confirmed blank miss, schedules the click 75 ms
 later and allows 700 ms for retries. The runner pauses 40 or 150 ms after
 each miss and calls the real assertion with `timeout: 0` for one attempt.
-This is an experiment with scheduling. There is no public interval option.
+This comparison isolates external scheduling across assertion types.
 An attempt can finish after the deadline.
 
 In `trials.jsonl`, each screenshot is labeled by comparing its toast crop to
@@ -284,6 +284,18 @@ any screenshot. `checked` requires the message in a decision frame. For the
 two-step check only the second screenshot in an attempt counts. A miss
 cannot demonstrate that the assertion distinguished the messages.
 `summary.json` groups the 120 trials by method and message.
+
+### Compare live variant polling
+
+After `pnpm build`, run
+`node benchmarks/notifications/assertions.mjs /tmp/variant-trials --poll`
+with an unused output directory. The assertion owns the full 700 ms budget.
+Compare the default pause with `pollInterval: 40` at nominal click offsets
+of 25, 75, 125, 175 and 225 ms for each short preset. The order alternates
+by offset. The 1,000 ms success, wrong message, missing and duplicate-text
+controls each use a 75 ms offset. In `trials.jsonl`, each evidence entry
+records screenshot request time relative to assertion start and the exact
+pixels identified in the returned crop. See [results](results/notification-toast/README.md#live-variant-polling).
 
 ### Retry timing experiment (#287)
 
@@ -480,6 +492,12 @@ node benchmarks/notifications/prepare.mjs <arm-task> <new-control-task> <collect
 # Run each control in Harbor with the nop agent.
 node benchmarks/notifications/grade.mjs <normal-trial> <missing-trial> <wrong-trial> <duplicate-trial>
 ```
+
+Report scanner flags, images actually inspected, agent observations and
+live assertions separately. For each, cite the preset duration and the
+timeline event, image, report or test run that supports it. Mark an untested
+duration explicitly. A correctly rejected control with an empty final read
+cannot establish whether the wrong message was ever captured.
 
 Each control verifies the submitted test and screen assets before executing
 Playwright. See the [notification benchmark results](results/notification-toast/README.md)
