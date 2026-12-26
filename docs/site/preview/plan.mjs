@@ -16,6 +16,7 @@ function plan() {
         '--',
         'docs',
         'packages/demo-tests/customer-walkthrough',
+        'packages/tools/example',
         'packages/core/README.md',
         'packages/core/skills/psv-test-writing/references/appearances.md',
         '.github/workflows/docs.yml',
