@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API and troubleshooting · Playwright Smart Vision</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script></head>
+<body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="mark" viewBox="0 0 36 36">
+        <path
+          d="M2 12V4h8m16 0h8v8M2 24v8h8m16 0h8v-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <path d="M3 18Q18-1 33 18Q18 37 3 18" fill="currentColor" stroke="none" />
+        <circle cx="18" cy="18" r="5.5" fill="white" />
+        <circle cx="18" cy="18" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m10 10 0 0M9 19l3 3 3-3m4-10 3 3-3 3" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.2 3.2.92.1-.71.39-1.2.71-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.29 3.03 1.13a10.65 10.65 0 0 1 5.51 0c2.1-1.42 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.15-5.02 5.43.4.35.75 1.01.75 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg><use href="#mark" /></svg>Playwright Smart Vision</a
+        >
+        <a href="./?playground" class="demoNav">Playground</a
+        ><a class="learn" href="./#workflow">How it works</a>
+        <a href="guide.html" class="docs">Docs</a>
+        <a class="github" href="https://github.com/rickcedwhat/playwright-smart-vision"
+          ><svg><use href="#git" /></svg> GitHub</a
+        >
+        <a class="start" href="canvas.html">Quickstart</a>
+      </nav>
+    </header>
+    
+<main class="reader">
+<aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" aria-current="page">API and troubleshooting</a></aside>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" aria-current="page">API and troubleshooting</a><strong>On this page</strong><a href="#quick-start">Quick Start</a><a href="#discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</a><a href="#accept-interchangeable-images">Accept interchangeable images</a><a href="#match-a-uniformly-scaled-screen">Match a uniformly scaled screen</a><a href="#give-a-state-more-than-one-image">Give a state more than one image</a><a href="#debug-a-failed-lookup">Debug a failed lookup</a><a href="#live-named-actions">Live named actions</a><a href="#handle-an-unexpected-notification">Handle an unexpected notification</a><a href="#match-a-field-around-a-changing-value">Match a field around a changing value</a><a href="#check-field-data-separately-from-appearance">Check field data separately from appearance</a><a href="#diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</a><a href="#require-a-single-ocr-target">Require a single OCR target</a><a href="#review-controls-after-detect">Review controls after Detect</a><a href="#installed-version-agent-guidance">Installed-version agent guidance</a></details>
+<article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; API and troubleshooting</div>
+<h1 id="playwright-smart-vision">Playwright Smart Vision</h1><p>Visual matching and OCR assertions for Playwright canvas/remote-desktop testing.</p>
+<p><a href="./">Documentation</a> · <a href="./?playground">Try the playground</a> · <a href="./customer.html">Watch a real test</a></p>
+<h2 id="quick-start">Quick Start</h2><p><a href="./canvas.html">Run the canvas CRM walkthrough</a>
+to author a template and run your first visual test in a clean npm project.</p>
+<p><a href="./existing.html">Add Smart Vision to an existing project</a>
+to use it with your own app and review the first test in Template Manager.</p>
+<h2 id="discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</h2><p>When you already have PNGs, <code>discoverTemplates(baseDir)</code> returns an array
+you can inspect and pass to <code>defineScreen</code>. It reads directory entries only.
+Keep <code>blank.png</code> beside <code>templates/</code> for the runtime.</p>
+<div class="snippet"><pre tabindex="0"><code>form/
+  blank.png
+  templates/
+    title.png
+    title.compact.png
+    save/
+      ready.png
+      loading.classic.png
+      loading.modern.png</code></pre></div><div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { defineScreen, <span class="hljs-title class_">ElementType</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision&#x27;</span>
+<span class="hljs-keyword">import</span> { discoverTemplates } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision/author&#x27;</span>
+
+<span class="hljs-keyword">const</span> baseDir = <span class="hljs-string">&#x27;./form&#x27;</span>
+<span class="hljs-keyword">const</span> elements = <span class="hljs-title function_">discoverTemplates</span>(baseDir)
+<span class="hljs-keyword">const</span> form = <span class="hljs-title function_">defineScreen</span>({
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;form&#x27;</span>, baseDir, <span class="hljs-attr">ready</span>: <span class="hljs-string">&#x27;title&#x27;</span>,
+  <span class="hljs-attr">elements</span>: elements.<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">el</span> =&gt;</span> el.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;save&#x27;</span> ? { ...el, <span class="hljs-attr">type</span>: <span class="hljs-title class_">ElementType</span>.<span class="hljs-property">BUTTON</span> } : el),
+})</code></pre></div><p>Here <code>title</code> accepts two images. The folder creates one <code>save</code> element
+with two states, <code>ready</code> and <code>loading</code>. The suffix after a dot names an
+appearance of the same element or state. A single file stays a string.
+The unsuffixed file comes first, then named images in filename order.
+Elements sort by name. Set <code>ready</code> explicitly when the first element
+isn&#39;t a reliable indication that the screen has loaded.</p>
+<ul>
+<li>Names keep their spelling. Start each part with an ASCII letter and use
+letters, digits, hyphens or underscores. Avoid Windows device names and
+inherited object keys such as <code>constructor</code>.</li>
+<li>Use one folder level. Mixing <code>save.png</code> with <code>save/</code>, conflicting case,
+symlinks and empty groups cause errors. Hidden entries and non-PNG files
+are ignored. Discovery does not decode images, infer control types,
+assign enabled flags or write configuration.</li>
+<li>Keep hand-authored sources separate from Apply output. Screens with
+<code>index.json</code> or <code>first-pass.json</code> are refused. Use <code>inspectLibrary</code> to
+review those screens. Discovery ignores <code>manager.json</code>, though
+<code>defineScreen</code> can still load its optional field settings.</li>
+</ul>
+<h3 id="validate-a-local-screen-definition">Validate a local screen definition</h3><p>Run this from a test or script where you already import your screen.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { validateScreenTemplates } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision/author&#x27;</span>
+
+<span class="hljs-keyword">const</span> issues = <span class="hljs-keyword">await</span> <span class="hljs-title function_">validateScreenTemplates</span>(form, { <span class="hljs-attr">visual</span>: <span class="hljs-literal">true</span> })
+<span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> issue <span class="hljs-keyword">of</span> issues) <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">warn</span>(issue.<span class="hljs-property">severity</span>, issue.<span class="hljs-property">file</span>, issue.<span class="hljs-property">message</span>)
+<span class="hljs-keyword">if</span> (issues.<span class="hljs-title function_">some</span>(<span class="hljs-function"><span class="hljs-params">issue</span> =&gt;</span> issue.<span class="hljs-property">severity</span> === <span class="hljs-string">&#x27;error&#x27;</span>)) <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;Check form templates&#x27;</span>)</code></pre></div><p>The helper checks the reference screenshot, declared paths under <code>templates/</code>,
+duplicate images within an element, and element names used for readiness.
+Unused PNGs and images shared across elements produce warnings. Omit
+<code>visual</code> to skip matching against the reference. A state absent from that
+screenshot is valid. Use a running app to verify that each state matches.
+The validator accepts local non-interlaced PNGs up to 64 MiB and 32 million
+pixels each. It leaves the screen and files unchanged.</p>
+<h2 id="accept-interchangeable-images">Accept interchangeable images</h2><p>A hand-written <code>defineScreen</code> element can use a single filename or several
+images that mean the same thing. Put the files in the screen’s <code>templates/</code>
+directory.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> form = <span class="hljs-title function_">defineScreen</span>({
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;customer&#x27;</span>,
+  baseDir,
+  <span class="hljs-attr">elements</span>: [{
+    <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;saving&#x27;</span>,
+    <span class="hljs-attr">type</span>: <span class="hljs-title class_">ElementType</span>.<span class="hljs-property">BUTTON</span>,
+    <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;saving.png&#x27;</span>, <span class="hljs-string">&#x27;saving-now.png&#x27;</span>],
+  }],
+});
+
+<span class="hljs-keyword">await</span> vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;saving&#x27;</span>).<span class="hljs-title function_">toBeVisible</span>();</code></pre></div><p>Each attempt scores the images on one screenshot. The strongest match
+supplies the bounds. Equal scores prefer the first image. Each image adds
+matching work within the same retry budget. Plain visual alternatives
+identify a control without reading a value or setting a variant. Use a
+field with a shared value region for OCR. Keep distinct states like Ready
+and Disabled in <code>variants</code>. A custom matcher still takes one template.
+Apply-managed indexes still use one base filename. Template Manager also
+supports generated screens with multiple appearances.</p>
+<h2 id="match-a-uniformly-scaled-screen">Match a uniformly scaled screen</h2><p>If a remote desktop displays a 180-pixel button at 225 screenshot pixels,
+reuse the original PNGs. Set the ratio once on the screen you bind.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> preview = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;preview&#x27;</span>, { <span class="hljs-attr">scale</span>: <span class="hljs-number">1.25</span> });
+<span class="hljs-keyword">await</span> preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>).<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>);
+<span class="hljs-keyword">await</span> preview.<span class="hljs-title function_">below</span>(<span class="hljs-string">&#x27;title&#x27;</span>).<span class="hljs-title function_">getByText</span>(<span class="hljs-string">&#x27;Connected&#x27;</span>);</code></pre></div><p><code>scale</code> defaults to 1. Use a positive finite ratio of live to authored
+screenshot pixels. PSV resizes reference images in memory and scales relative
+OCR regions and parts. Each binding caches its own resized images and checks
+for changed source bytes. The original files, browser zoom and live screenshot
+stay unchanged.</p>
+<p>The fixture&#39;s <code>vision.screen()</code> returns the binding immediately. With the
+standalone catalog helper <code>const screen = createScreen(screens)</code>, use
+<code>const preview = await screen(&#39;preview&#39;)</code> after <code>init()</code>. Only
+<code>screen(&#39;preview&#39;, { wait: false })</code> skips the initial wait and returns
+the binding synchronously.</p>
+<p>If the app zooms partway through the test, update the existing screen after
+the zoom finishes. <code>setScale()</code> takes an absolute ratio and returns immediately.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> save = preview.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>);
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>);
+
+<span class="hljs-comment">// The application returns from 125% to its original size.</span>
+preview.<span class="hljs-title function_">setScale</span>(<span class="hljs-number">1</span>);
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;ready&#x27;</span>);</code></pre></div><p>Named elements, parts and scopes such as <code>preview.below(&#39;title&#39;)</code> follow the
+new scale. Repeat <code>getByText()</code> for a fresh OCR result before clicking it.
+Changing scale clears cached observations. The next action or assertion
+captures a new frame. Call <code>await preview.refresh()</code> before reading cached
+values synchronously. Finish actions before changing scale. A lookup interrupted
+by a scale change can fail and already dispatched input cannot be undone.</p>
+<p>Use this for a known uniform resize. Device pixel ratio is already handled
+when translating a matched point to a mouse click. Don&#39;t multiply it in again
+if you measured screenshot pixels. A resized reference is limited to
+16,777,216 pixels. A layout change, a font redrawn at another size or an
+unscaled overlay may need separate appearances. Check strict RGB assertions
+carefully because interpolation can change colors. On our 125% replay,
+<code>toHaveVariant(&#39;loading&#39;)</code> passed while <code>toHaveAppearance(&#39;save.png&#39;)</code>
+flagged 598 pixels on the unchanged button. For pixel-level checks, prefer
+a reference captured at the actual size with the same renderer and <code>scale: 1</code>.
+Scaled lookup failures
+show the resized reference and skip library suggestions and crop downloads
+to avoid mixing pixel sizes.</p>
+<h2 id="give-a-state-more-than-one-image">Give a state more than one image</h2><p><a href="variants.html">Compare state, appearance and theme checks</a>
+in the packaged guide. Find it under <code>skills/psv-test-writing/references/appearances.md</code>
+in your installed package. It includes a full Playwright test and migration checklist.</p>
+<p>Use a named variant when the test cares which state the element is in.
+In a hand-written screen, group alternate loading labels under one name.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> form = <span class="hljs-title function_">defineScreen</span>({
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;customer&#x27;</span>, baseDir,
+  <span class="hljs-attr">elements</span>: [{
+    <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;save&#x27;</span>, <span class="hljs-attr">type</span>: <span class="hljs-title class_">ElementType</span>.<span class="hljs-property">BUTTON</span>,
+    <span class="hljs-attr">variants</span>: {
+      <span class="hljs-attr">ready</span>: { <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;save.png&#x27;</span>, <span class="hljs-attr">enabled</span>: <span class="hljs-literal">true</span> },
+      <span class="hljs-attr">loading</span>: { <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;loading.classic.png&#x27;</span>, <span class="hljs-string">&#x27;loading.modern.png&#x27;</span>], <span class="hljs-attr">enabled</span>: <span class="hljs-literal">false</span> },
+      <span class="hljs-attr">disabled</span>: { <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;save-disabled.png&#x27;</span>, <span class="hljs-attr">enabled</span>: <span class="hljs-literal">false</span> },
+    },
+  }],
+});
+
+<span class="hljs-keyword">await</span> vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>).<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>);</code></pre></div><p>Use <code>toBeDisabled()</code> when either loading or disabled is acceptable.
+The matched variant supplies <code>info().enabled</code>. The flag describes expected
+availability independently of checkbox values and does not block clicks.</p>
+<p><strong>Migration</strong> — A name like <code>disabled</code> no longer supplies a flag. Declare
+<code>enabled: false</code> or <code>enabled: true</code> beside <code>template</code> (or <code>filename</code> in
+a stored screen). Without a declared flag on a confirmed state, both
+availability assertions and their negations fail. For an exact name use
+<code>toHaveVariant(&#39;disabled&#39;)</code>.</p>
+<h3 id="accept-several-distinct-states">Accept several distinct states</h3><p>Use a list when <strong>different states</strong> satisfy the same checkpoint. Both
+assertions below use one screenshot per attempt and one timeout per call.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> save = vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>)
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>([<span class="hljs-string">&#x27;loading&#x27;</span>, <span class="hljs-string">&#x27;disabled&#x27;</span>], { <span class="hljs-attr">timeout</span>: <span class="hljs-number">2000</span> })
+<span class="hljs-keyword">await</span> save.<span class="hljs-property">not</span>.<span class="hljs-title function_">toHaveVariant</span>([<span class="hljs-string">&#x27;loading&#x27;</span>, <span class="hljs-string">&#x27;disabled&#x27;</span>]) <span class="hljs-comment">// requires a known state outside this list</span></code></pre></div><p>Keep one name with multiple images for wording changes like Saving and
+Saving now. A list of names cannot resolve ambiguous evidence. Both forms
+require a confirmed state, including a negated assertion on a single name.
+Use <code>toBeHidden()</code> for absence. Lists must contain at least one nonblank
+name. Matching uses exact names. A zero timeout takes one observation.
+An in-flight capture can finish after the deadline.</p>
+<p><code>variant()</code> returns the last observation. On a live element, <code>getVariant()</code>
+takes a new observation. After an assertion, inspect <code>info().appearance</code>
+for the matched file and competing candidates without another screenshot.</p>
+<p>The strongest image represents each state on each attempt. For visual
+states the best score must reach 0.80. A different state scoring at least
+0.80 and within 0.05 of the winner makes the result ambiguous unless only
+the winning state matches the crop pixel by pixel (up to eight levels of
+grayscale variation). This distinguishes similar enabled and disabled buttons.
+Visibility
+still uses 0.70. Weak or ambiguous evidence cannot satisfy either a positive
+or a negated variant assertion. Check <code>info().variantRejection</code> for details.</p>
+<p>This stricter rule also applies to existing single-image states. Add an
+approved image for a legitimate alternate rendering. Match scores use
+grayscale, so a hue change alone can go undetected. Apply-managed indexes
+still use one filename per state.</p>
+<h3 id="catch-a-brief-state">Catch a brief state</h3><p>If progress can disappear between screenshots, check it immediately after
+the click. Skip a separate visibility wait.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">await</span> save.<span class="hljs-title function_">click</span>()
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>, { <span class="hljs-attr">timeout</span>: <span class="hljs-number">1000</span>, <span class="hljs-attr">pollInterval</span>: <span class="hljs-number">40</span> })</code></pre></div><p>The first check starts immediately. After a miss, Smart Vision pauses up to
+40 ms before starting another capture. The default pause is 150 ms. Capture,
+matching and pauses all count toward the same timeout. Attempts run one at
+a time. A 40 ms pause does <strong>not</strong> guarantee a screenshot every 40 ms.</p>
+<p>Both <code>toHaveVariant</code> and <code>not.toHaveVariant</code> accept this option for a single
+call. Use a whole number from 1 to 2,147,483,647 ms. Use <code>timeout: 0</code> for one
+check. Faster retries can increase work on a quiet screen. They cannot
+recover a state that ended before the first screenshot.</p>
+<h3 id="check-a-particular-image-and-its-color">Check a particular image and its color</h3><p>Use a variant when either wording is acceptable. Use a specific appearance
+when the test needs to verify the exact label, icon or color.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> save = vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>)
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>) <span class="hljs-comment">// either approved wording</span>
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveAppearance</span>(<span class="hljs-string">&#x27;modern&#x27;</span>, { <span class="hljs-attr">timeout</span>: <span class="hljs-number">2000</span> }) <span class="hljs-comment">// only “Saving now”</span></code></pre></div><p>Use the last name before the extension. For example, <code>loading.modern.png</code>
+is <code>modern</code> and <code>green.png</code> is <code>green</code>. Names are case-sensitive. If two
+variants use <code>modern</code>, pass a unique filename such as <code>loading.modern.png</code>.
+A filename shared across folders is ambiguous. Each
+attempt locates the element in grayscale, then checks the requested image
+against the full crop at that location on the same screenshot. The state
+must be confirmed for a variant. Every RGB channel must be within eight
+levels at every pixel. Alpha is ignored. Use a stable crop because dynamic
+text, scale changes and font rendering can affect this strict comparison.</p>
+<p>On failure, Playwright attaches the expected PNG and, when the location
+is confirmed, the actual crop. These can contain application data. A zero
+timeout takes one observation. This positive assertion requires a live
+template-backed element. It does not read a field value or support parts
+or custom matchers.</p>
+<h3 id="verify-a-theme-on-one-screenshot">Verify a theme on one screenshot</h3><div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> settings = <span class="hljs-title function_">defineScreen</span>({
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;settings&#x27;</span>, baseDir,
+  <span class="hljs-attr">elements</span>: [
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;heading&#x27;</span>, <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;heading.light.png&#x27;</span>, <span class="hljs-string">&#x27;heading.dark.png&#x27;</span>] },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;project&#x27;</span>, <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;project.light.png&#x27;</span>, <span class="hljs-string">&#x27;project.dark.png&#x27;</span>] },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;brand&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;brand.png&#x27;</span> },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;status&#x27;</span>, <span class="hljs-attr">template</span>: <span class="hljs-string">&#x27;green.png&#x27;</span> },
+  ],
+  <span class="hljs-attr">themes</span>: {
+    <span class="hljs-attr">dark</span>: { <span class="hljs-attr">heading</span>: <span class="hljs-string">&#x27;dark&#x27;</span>, <span class="hljs-attr">project</span>: <span class="hljs-string">&#x27;dark&#x27;</span> },
+    <span class="hljs-attr">light</span>: { <span class="hljs-attr">heading</span>: <span class="hljs-string">&#x27;light&#x27;</span>, <span class="hljs-attr">project</span>: <span class="hljs-string">&#x27;light&#x27;</span> },
+  },
+})
+
+<span class="hljs-keyword">await</span> vision.<span class="hljs-title function_">screen</span>(settings).<span class="hljs-title function_">toHaveTheme</span>(<span class="hljs-string">&#x27;dark&#x27;</span>)</code></pre></div><p>Each key inside a theme names a required element. Its value selects an
+appearance already configured for that element. The logo stays shared.
+Ordinary lookups still accept either theme. The assertion neither switches
+the app theme nor infers it. Include at least one distinctive landmark and
+list every region whose regression matters. A dark heading alone cannot
+prove the field also changed. Omitted regions are unchecked.</p>
+<p>Every attempt uses one screenshot and checks landmarks in order until the
+first failure. All retries share one timeout. Empty, missing and ambiguous
+definitions fail. Run <code>validateScreenTemplates(settings)</code> after renames.</p>
+<h3 id="which-check-should-i-use">Which check should I use?</h3><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Check</th>
+<th>How it decides</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Is this control present?</td>
+<td><code>toBeVisible()</code> / <code>toBeHidden()</code></td>
+<td>Template confidence. A visible button can have an unknown state.</td>
+</tr>
+<tr>
+<td>Which state is it in?</td>
+<td><code>toHaveVariant(&#39;loading&#39;)</code></td>
+<td>Confirmed state across approved images. A field can require matching value pixels.</td>
+</tr>
+<tr>
+<td>Is this control available?</td>
+<td><code>toBeEnabled()</code> / <code>toBeDisabled()</code></td>
+<td>The matched variant&#39;s declared flag.</td>
+</tr>
+<tr>
+<td>Does the status indicator contain green?</td>
+<td><code>toHaveColors([&#39;#008b69&#39;], { minPixels: 50 })</code></td>
+<td>RGB counts in the live matched crop.</td>
+</tr>
+<tr>
+<td>Is this exact rendering correct?</td>
+<td><code>toHaveAppearance(&#39;modern&#39;)</code></td>
+<td>Located crop and RGB comparison.</td>
+</tr>
+<tr>
+<td>Did the required regions change together?</td>
+<td><code>toHaveTheme(&#39;dark&#39;)</code></td>
+<td>All listed appearances on one frame.</td>
+</tr>
+<tr>
+<td>What does it say?</td>
+<td><code>toHaveText()</code>, <code>toContainText()</code>, <code>toHaveValue()</code></td>
+<td>Read content, typically OCR or a configured clipboard read.</td>
+</tr>
+<tr>
+<td>Is a value present?</td>
+<td><code>toBeEmpty()</code> / <code>toBeFilled()</code></td>
+<td>Extracted field state.</td>
+</tr>
+<tr>
+<td>Is the box selected?</td>
+<td><code>toBeChecked()</code> / <code>toBeUnchecked()</code></td>
+<td>Checkbox extraction, independent of availability.</td>
+</tr>
+</tbody></table>
+<p><strong>v0 migration for named elements and parts.</strong> Use <code>toContainText(&#39;Settings saved&#39;)</code>
+for a partial OCR match. <code>toHaveText(&#39;Settings saved&#39;)</code> now checks the whole
+OCR or clipboard read and rejects <code>Settings saved?</code>. It trims both strings,
+collapses whitespace runs to one space and removes zero-width spaces and
+soft hyphens. Case and punctuation matter unless you enable a specific
+allowance such as <code>caseInsensitive</code> or <code>swaps</code>. An explicit <code>overflow</code> rule
+allows clipped reads. Regexes operate on the original read. Field values
+keep their existing <code>toHaveValue()</code> comparison.</p>
+<p><strong>Where OCR can run indirectly.</strong> A successful visible wait, <code>getVariant()</code>
+or a screen refresh can extract other fields on that screen. Retrying
+state, availability, checkbox and confidence assertions can also trigger
+this work. The decision itself can still use image evidence. A visual menu
+strategy can read options with OCR, as can text locators and table readers.
+The built-in color, appearance and theme checks target only their configured
+templates and skip field reads. <code>value()</code>, <code>variant()</code> and <code>info()</code> inspect
+the last observation without starting a new read.</p>
+<h3 id="check-a-status-color">Check a status color</h3><p>The Appearance Lab badge reads <em>Connected</em> even when its dot turns red.
+Inspect the palette once to choose an assertion for the indicator.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> badge = vision.<span class="hljs-title function_">screen</span>(settings).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;status&#x27;</span>);
+<span class="hljs-keyword">const</span> palette = <span class="hljs-keyword">await</span> badge.<span class="hljs-title function_">getColors</span>();
+<span class="hljs-comment">// First entries on the green badge in Chromium</span>
+<span class="hljs-comment">// [{ hex: &#x27;#ffffff&#x27;, pixels: 3060 }, { hex: &#x27;#008b69&#x27;, pixels: 124 }, ...]</span>
+<span class="hljs-keyword">await</span> badge.<span class="hljs-title function_">toHaveColors</span>([<span class="hljs-string">&#x27;#008b69&#x27;</span>], { <span class="hljs-attr">minPixels</span>: <span class="hljs-number">50</span> });</code></pre></div><p><code>getColors()</code> returns all exact RGB colors in decreasing pixel count, then
+ascending hex order for ties. It includes backgrounds and antialiasing.
+Both methods require a live template-backed element. Each attempt locates
+the element and inspects its matched rectangle on the same screenshot.
+An OCR value region outside the template is excluded.</p>
+<p><code>toHaveColors()</code> requires every supplied <code>#RRGGBB</code> color on one frame.
+The defaults are one pixel per color and exact RGB equality. Set
+<code>minPixels</code> to reject stray pixels or <code>tolerance</code> (0–255) to allow that
+much difference per channel. Colors are tested independently, so overlapping
+tolerances can count the same pixel. Both methods accept <code>timeout</code> in ms.
+A color mismatch includes the most common colors and attaches the actual
+crop in Playwright Test.</p>
+<p>Use a tight template. A green check elsewhere inside the crop could satisfy
+the same assertion. Use <code>toHaveAppearance()</code> when placement matters.</p>
+<h2 id="debug-a-failed-lookup">Debug a failed lookup</h2><p>When a named action or element visibility wait times out with a final match
+observation, open <strong>render feedback</strong> in the Playwright trace. Compare the
+saved images with the best candidate from that frame and its position on the
+screen. A temporary Playwright page keeps saved images outside the app
+document. <strong>Remove feedback</strong> closes that page and returns to the app. For interactive inspection use
+<code>await configure({ keepFeedbackOpen: true })</code> with <code>--headed</code> and click Resume
+in Playwright Inspector to continue. The default is off.</p>
+<p>The test also attaches a self-contained HTML comparison, a PNG when rendering
+succeeds, JSON lookup details and a repair prompt. The candidate download is
+for manual review. Nothing updates your library. The prompt references files
+in the local test output directory. Treat reports like traces because they
+contain screenshots, saved images and local paths.</p>
+<p>With a configured storage root, a missed visible template also checks for
+saved alternatives near the candidate. Compare the suggested image with the
+intended control before changing a test. Only a new explicit call will use
+that target. When offered, review the downloadable crop before
+authoring a template. Hidden checks, parts and custom matchers skip suggestions.</p>
+<p>The check starts with the current screen, considers up to 200 entries and
+stops starting comparisons after 600 ms. It shows up to three similarly sized
+templates with grayscale correlation of at least 0.95 and at least 60% overlap
+with the candidate. These are visual clues, not proof of identity. Skipped
+files or exhausted budgets can leave the check partial.</p>
+<h3 id="when-the-best-candidate-looks-wrong">When the best candidate looks wrong</h3><p>For a missed label, button, link or tab, the orange outline may land on an
+empty edge. A teal outline marks a separate region worth reviewing. PSV looks
+for a unique reading of the saved text and checks its position against nearby
+templates on the same failed screenshot. It also checks the library there.
+Duplicate readings, conflicting OCR or missing landmarks can leave the result
+inconclusive.</p>
+<p>The trace and repair prompt show up to three recommendations in review order.
+Check saved matches first, ranked by visual score. A saved match at the teal
+region can also suggest grouping two styles as variants. Repeated text calls
+for checking landmarks. Insufficient evidence can leave the list empty.</p>
+<p>Agents can read <code>appearance</code> and the ordered <code>recommendations</code> array in the
+lookup details JSON. Each item includes an <code>action</code>, <code>title</code>, <code>reason</code> and
+<code>requiresUserInput</code>. A saved match includes its template path, bounds and
+score in <code>match</code>. Agents can investigate independently. Ask the owner before
+changing the library or reporting a regression.</p>
+<p>This extra check runs only after a visible lookup fails without a saved
+alternative at the visual candidate. It uses locally cached Tesseract language
+data, even with a custom reader or locator. It skips large frames (over four
+megapixels), sections and alternate captures, and has a three-second wait
+budget. Successful lookups and value assertions are unchanged.</p>
+<p>Confirm the change with the app owner. Use Template Manager to add a variant
+if both styles are valid, replace an obsolete template, or leave the library
+alone and report a regression. Rerun the original test with its threshold intact.</p>
+<h2 id="live-named-actions">Live named actions</h2><p>A bound element matches its target on a fresh screenshot before sending input,
+even after a previous <code>waitFor()</code>. Missing targets retry under the action
+timeout. After the match, the input strategy runs once. Use an assertion to
+verify the resulting application state.</p>
+<p>Click, double-click, hover and fill strategies receive rectangles in CSS
+pixels, including when targeting a named part or value region. Custom click
+strategies return CSS points. Template geometry, <code>location()</code> and dropdown
+menu search bounds use screenshot pixels. A selection strategy can call
+<code>open()</code> for the scale-aware click.</p>
+<p>For menus drawn immediately above or below the field, configure the fixture once.</p>
+<div class="snippet"><pre tabindex="0"><code>test.<span class="hljs-title function_">use</span>({ <span class="hljs-attr">actionStrategies</span>: { <span class="hljs-attr">selectOption</span>: <span class="hljs-title class_">Strategies</span>.<span class="hljs-property">SelectOption</span>.<span class="hljs-title function_">visualMenu</span>() } });</code></pre></div><p>In the test, call <code>await form.element(&#39;contactMethod&#39;).selectOption(&#39;phone&#39;)</code>.
+PSV compares frames before and after opening, requires a unique matching
+option in the changed panel and verifies the selected value using the field&#39;s
+authored live OCR region. Detached or delayed menus may need a custom strategy.
+<code>visualMenu(region)</code> still accepts bounds relative to the live value.
+Omitting the strategy keeps the keyboard default.</p>
+<h3 id="require-a-single-template-placement">Require a single template placement</h3><p>Named template actions automatically check for competing locations on the
+same screenshot. There is no flag to enable or disable this check.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> crm = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;customer&#x27;</span>);
+<span class="hljs-keyword">await</span> crm.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>).<span class="hljs-title function_">click</span>();</code></pre></div><ul>
+<li><strong>One location.</strong> The action runs once. Overlapping images of the same
+control count once. Use <code>toBeEnabled()</code> or <code>toHaveVariant()</code> separately
+when the state matters.</li>
+<li><strong>Competing locations.</strong> If a second distinct match scores at least 0.70
+and is within 0.05 of the best score, PSV throws <code>AmbiguousPlacementError</code>
+before dispatch. The error lists filenames, scores and bounds in
+screenshot pixels.</li>
+<li><strong>No location.</strong> PSV retries under the usual action timeout (15 seconds by
+default). The deadline limits new attempts. A capture or match already in
+progress can finish later.</li>
+</ul>
+<p>Two Save buttons scoring 0.98 and 0.96 stop the click. A First Name field
+scoring 0.96 and a similar Last Name field scoring 0.79 leave one clear
+match. Scores measure image similarity.</p>
+<p><strong>What if the same field contains different values?</strong> When two visible
+matches of the same template score farther apart, PSV also compares the
+two live crops. For a field with a value box inside the crop it ignores
+that box. Otherwise it softens small text-rendering differences. A crop
+similarity of 0.95 or higher also blocks the action. A second control can
+still escape detection if it looks substantially different.</p>
+<p>PSV checks lower-ranked locations even when the runner-up is a lookalike.
+It examines up to 64 locations per template. If that leaves the search
+incomplete, the action stops and asks for a more distinctive template.</p>
+<p><strong>Report privacy.</strong> By default PSV attaches the two candidate crops to
+Playwright, even if you catch the error. These can include entered values.
+Use <code>vision.screen(&#39;customer&#39;, { placementCrops: false })</code> to omit those
+images while keeping the placement check. This setting only affects these
+attachments. Local screenshots, trace settings and other diagnostics are
+separate.</p>
+<p>The check applies to live template-backed <code>click</code>, <code>dblclick</code>, <code>hover</code>, <code>fill</code>,
+<code>check</code>, <code>uncheck</code> and <code>selectOption</code> calls. For parts it checks the parent.
+A saved section must also be unique. Custom matchers choose their own target.</p>
+<p>A unique match can still belong to the wrong person. If two forms are
+expected, use a distinctive landmark. For example, when Maya is the last
+customer on the screen, explicitly search for text below her heading.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> accounts = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;accounts&#x27;</span>);
+<span class="hljs-keyword">const</span> save = <span class="hljs-keyword">await</span> accounts.<span class="hljs-title function_">below</span>(<span class="hljs-string">&#x27;maya&#x27;</span>).<span class="hljs-title function_">getByText</span>(<span class="hljs-string">&#x27;Save changes&#x27;</span>, { <span class="hljs-attr">strict</span>: <span class="hljs-literal">true</span> });
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">click</span>();</code></pre></div><p>This second example uses <a href="#require-a-single-ocr-target">strict OCR</a>.
+Template actions never fall back to searching for text.</p>
+<h2 id="handle-an-unexpected-notification">Handle an unexpected notification</h2><p>With <code>createFixture()</code>, register a handler at the start of your test or in
+<code>beforeEach</code>. Playwright removes the test&#39;s handlers during teardown, even
+when the notice never appears. The original PSV operation resumes after
+the callback and disappearance check. No cleanup block is needed.
+The fixture also restores the previous storage configuration after each
+test, including when the test set it manually with <code>configure()</code>.</p>
+<p>This example uses a stored <code>notice</code> screen with a distinctive <code>message</code>
+landmark as its ready element and a <code>dismiss</code> button.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { addScreenHandler, createFixture } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision&#x27;</span>;
+
+<span class="hljs-keyword">const</span> test = <span class="hljs-title function_">createFixture</span>();
+test.<span class="hljs-title function_">use</span>({ <span class="hljs-attr">storageRoot</span>: <span class="hljs-string">&#x27;./screens&#x27;</span> });
+
+<span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;continue through settings&#x27;</span>, <span class="hljs-title function_">async</span> ({ vision }) =&gt; {
+  <span class="hljs-title function_">addScreenHandler</span>(<span class="hljs-string">&#x27;notice&#x27;</span>, <span class="hljs-keyword">async</span> notice =&gt; {
+    <span class="hljs-keyword">await</span> notice.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;dismiss&#x27;</span>).<span class="hljs-title function_">click</span>();
+  }, { <span class="hljs-attr">times</span>: <span class="hljs-number">1</span> });
+
+  <span class="hljs-keyword">const</span> settings = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;settings&#x27;</span>);
+  <span class="hljs-keyword">await</span> settings.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;continue&#x27;</span>).<span class="hljs-title function_">click</span>();
+});</code></pre></div><p><code>times: 1</code> limits the handler to one invocation. Omit it to handle repeated
+notices during this test. If dismissal always opens a confirmation, use one
+callback for both actions. Check the prompt before clicking a generic Yes.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-title function_">addScreenHandler</span>(<span class="hljs-string">&#x27;notice&#x27;</span>, <span class="hljs-keyword">async</span> notice =&gt; {
+  <span class="hljs-keyword">await</span> notice.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;dismiss&#x27;</span>).<span class="hljs-title function_">click</span>();
+  <span class="hljs-keyword">await</span> notice.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;question&#x27;</span>).<span class="hljs-title function_">toHaveAppearance</span>(<span class="hljs-string">&#x27;question.png&#x27;</span>);
+  <span class="hljs-keyword">await</span> notice.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;yes&#x27;</span>).<span class="hljs-title function_">click</span>();
+});</code></pre></div><p>For an auto-expiring notice with no button, target the specific message.
+The empty callback leaves the default disappearance check enabled.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-title function_">addScreenHandler</span>(<span class="hljs-string">&#x27;notice.message&#x27;</span>, <span class="hljs-title function_">async</span> () =&gt; {});</code></pre></div><p>Handlers run during live PSV captures, including full-screen and
+landmark-scoped text searches. They don&#39;t monitor the page in the
+background. A cached result can be used without a new capture. Use
+<code>getByText(&#39;Continue&#39;, { strict: true })</code> to recheck before clicking.</p>
+<p>After a callback, PSV polls for disappearance for up to 10 seconds
+unless you set <code>noWaitAfter: true</code>. It then takes a fresh screenshot for the
+original operation. The wait is best effort. It can end on a capture error
+or time out with the notice still present. Allow for that time in your test.</p>
+<p>For a shorter lifetime, save the function returned by <code>addScreenHandler</code>
+and call it when that part of the test ends. Handlers share a registry in
+the worker. Registrations made before test setup (for example in <code>beforeAll</code>)
+remain shared until removed or exhausted. Standalone callers using <code>init()</code>
+can unregister individual handlers or clear the registry with <code>release()</code>.</p>
+<p>Use a distinctive trigger. A similar-looking error message can also pass
+template detection. Avoid automatically dismissing messages whose contents
+matter to the test. For a brief message, assert the text directly with
+<code>await settings.below(&#39;notificationArea&#39;).toContainText(&#39;Settings saved&#39;)</code>.
+A separate visibility check first could consume the only frame with the text.</p>
+<h2 id="match-a-field-around-a-changing-value">Match a field around a changing value</h2><p>For a floating label, capture the full outlined field twice at the same size.
+Save the empty inline label and a focused field with the label on the border.
+The existing <code>ocrRect</code> from the screen definition or Template Manager must fit
+inside both crops and exclude the raised label, border and validation message.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-comment">// Inside defineScreen({ ... }). The index supplies this field&#x27;s ocrRect.</span>
+<span class="hljs-keyword">const</span> displayName = {
+  <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;displayName&#x27;</span>,
+  <span class="hljs-attr">type</span>: <span class="hljs-title class_">ElementType</span>.<span class="hljs-property">FIELD</span>,
+  <span class="hljs-attr">template</span>: [<span class="hljs-string">&#x27;inline.png&#x27;</span>, <span class="hljs-string">&#x27;floating.png&#x27;</span>],
+  <span class="hljs-attr">valueMask</span>: { <span class="hljs-attr">placeholder</span>: <span class="hljs-string">&#x27;inline.png&#x27;</span> },
+  <span class="hljs-attr">ocrSource</span>: <span class="hljs-string">&#x27;live&#x27;</span> <span class="hljs-keyword">as</span> <span class="hljs-keyword">const</span>,
+};</code></pre></div><p>The placeholder image keeps the inline label for matching. PSV checks its
+value pixels against that reference before treating it as empty. Other
+templates use corners and strokes outside the value region to locate the field.
+The same region is the fill target and the live OCR read area. Use
+<code>valueMask: true</code> if every template has a stable label outside the value area
+and no inline placeholder. Include distinctive detail outside the mask. Identical
+outlines alone cannot distinguish neighboring fields.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-comment">// For a keydown-only canvas set actions.fill to Strategies.Fill.clearAndType().</span>
+<span class="hljs-keyword">const</span> name = form.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;displayName&#x27;</span>);
+<span class="hljs-keyword">await</span> name.<span class="hljs-title function_">fill</span>(<span class="hljs-string">&#x27;Morgan&#x27;</span>);
+<span class="hljs-keyword">await</span> name.<span class="hljs-title function_">toHaveValue</span>(<span class="hljs-string">&#x27;Morgan&#x27;</span>);</code></pre></div><p>This opt-in setting is for a single live OCR field in <code>defineScreen</code> or
+<code>ElementConfig</code>. It does not apply to parts, clipboard reads, custom matchers
+or variant comparisons. An explicit <code>toHaveAppearance()</code> still compares the
+complete RGB crop, including the value.</p>
+<p><code>valueMask</code> only affects how PSV locates the field. Screenshots
+and failure attachments can still show the entire value, including when a
+color assertion fails. Review these images before sharing them.</p>
+<h2 id="check-field-data-separately-from-appearance">Check field data separately from appearance</h2><p>Use <code>await form.element(&#39;state&#39;).toHaveValue(&#39;IL&#39;)</code> for a state code. Check
+the live read region with <code>validateRead()</code> if OCR struggles. Test the assertion
+against a plausible wrong value such as IN and a blank field.</p>
+<p>For fields and dropdowns with an authored OCR rectangle, the label locates
+the control. A named variant must also match the value pixels of exactly one
+logical state at that location. Several images may confirm that same state. The rectangle must fit inside the saved
+template. Comparison uses grayscale and allows up to eight levels of shading
+difference per pixel. Font or alignment changes can therefore reject a match.
+When evidence is missing or ambiguous, <code>getVariant()</code> returns <code>undefined</code>
+for the located field. Inspect <code>info().variantRejection</code> or the failure from
+<code>toHaveVariant()</code> for the reason. The field remains available for value reads.
+When the appearance is inconclusive, <code>not.toHaveVariant()</code> keeps retrying until
+a different appearance is confirmed or the assertion times out. With only one
+saved variant, use a value assertion to check for a different field value.</p>
+<h2 id="diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</h2><p>A screen wait may read multiple fields. Look for the screen, element and
+optional part named in <code>ReadGeometryError</code>. The Playwright report attaches
+the failed frame with the field in blue and the visible portion of the read
+region in red. A completely off-screen region has no red outline. The JSON
+attachment includes the relative region, requested screenshot pixels and
+frame dimensions.</p>
+<p>Check the matched template and viewport first. If the whole field is visible,
+review its OCR rectangle or part in Template Manager. To investigate offline,
+import <code>ReadGeometryError</code> and <code>validateRead</code> from the author entry point.
+When validation throws this error, inspect <code>error.geometry</code> or call
+<code>error.preview(screenshotBuffer)</code> with the original PNG to get the annotated
+PNG. Invalid live regions still fail before OCR reads that region.</p>
+<h2 id="require-a-single-ocr-target">Require a single OCR target</h2><p>By default, <code>getByText</code> returns the first matching occurrence. Sorting a list
+can change which row that selects. When a click should have exactly one
+target, use <code>strict: true</code> on the screen or within a visual scope.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> rows = inventory.<span class="hljs-title function_">below</span>(<span class="hljs-string">&#x27;skuHeader&#x27;</span>).<span class="hljs-title function_">leftOf</span>(<span class="hljs-string">&#x27;detailsHeading&#x27;</span>);
+<span class="hljs-keyword">const</span> item = <span class="hljs-keyword">await</span> rows.<span class="hljs-title function_">getByText</span>(<span class="hljs-string">&#x27;LT240&#x27;</span>, { <span class="hljs-attr">strict</span>: <span class="hljs-literal">true</span>, <span class="hljs-attr">timeout</span>: <span class="hljs-number">3000</span> });
+<span class="hljs-keyword">await</span> item.<span class="hljs-title function_">click</span>();</code></pre></div><p>For a read-only value in the details panel, use the surrounding labels.
+In Inventory the quantity sits below and to the right of <em>Item details</em> and
+above <em>Availability</em>. The SKU is on the same line but outside the right-hand scope.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> stock = inventory.<span class="hljs-title function_">below</span>(<span class="hljs-string">&#x27;detailsHeading&#x27;</span>).<span class="hljs-title function_">rightOf</span>(<span class="hljs-string">&#x27;detailsHeading&#x27;</span>).<span class="hljs-title function_">above</span>(<span class="hljs-string">&#x27;availability&#x27;</span>);
+<span class="hljs-keyword">const</span> quantity = <span class="hljs-keyword">await</span> stock.<span class="hljs-title function_">getByText</span>(<span class="hljs-regexp">/^\d+ units$/</span>, { <span class="hljs-attr">strict</span>: <span class="hljs-literal">true</span> });
+<span class="hljs-keyword">await</span> quantity.<span class="hljs-title function_">toHaveText</span>(<span class="hljs-string">&#x27;24 units&#x27;</span>);</code></pre></div><p><code>rightOf()</code> includes only words starting at or beyond the matched landmark&#39;s
+right edge. Reusing a landmark costs one match per capture. The format query
+lets the assertion report <em>0 units</em> when the number is wrong. If the layout
+changes or OCR misses the pattern, the lookup itself can fail.</p>
+<p>Chains are lazy. Each attempt resolves the distinct landmarks sequentially
+on one screenshot and keeps only words fully inside all the boundaries.
+For example, <code>below(&#39;skuHeader&#39;).below(&#39;filterBanner&#39;)</code> uses the lower
+bottom edge. Both landmarks are required, in either order. Use
+<code>below(&#39;heading&#39;).above(&#39;footer&#39;)</code> for the space between two labels.
+There is no fixed chain length limit.</p>
+<p>If a second location scores at least 0.80 and is within 0.05 of the best
+match, the scope can be ambiguous. Smart Vision checks for competing
+placements even with <code>getAllByText</code>. When it finds one, it reports the
+landmark and candidate bounds before reading text or clicking. Choose a
+more distinctive landmark. This check cannot detect every lookalike.</p>
+<p>Each scoped lookup or assertion shares one timeout across landmarks, OCR and
+retries. A later assertion gets its own timeout. A capture, handler,
+match or OCR pass already running can finish late. Extra landmarks can
+therefore reduce the number of attempts. If the deadline prevents an OCR
+retry, that incomplete read cannot satisfy <code>toBeHidden()</code>. <code>getAllByText</code>
+takes one attempt.</p>
+<p><strong>How strict string lookup works.</strong> Built-in OCR checks the same screenshot
+with sparse and automatic page layouts. If neither proves ambiguity, PSV
+also reads a 2× grayscale image with light text on dark backgrounds converted
+to dark strokes. This last pass runs on frames up to 2,073,600 pixels.
+Even one confident hit gets cross-checked because OCR may have missed a
+second button. This adds time and memory to both lookup and click.</p>
+<p>PSV compares phrase bounds in the original screenshot. Overlapping reads of
+one phrase count once. Separate occurrences fail immediately, even when
+different passes found them. A lone result below 70% confidence triggers
+a retry during lookup and cannot authorize a click. For <code>toBeHidden()</code>, one
+weak result counts as hidden after all required passes finish. If the
+shared deadline prevents a required pass, the incomplete
+result cannot authorize a click. A strict click repeats the check on a
+fresh screenshot before sending input.</p>
+<p>Regular expressions and custom locators retain their existing search
+behavior. For non-strict scoped strings, built-in OCR still tries ordinary
+2× grayscale on a miss or one weak hit. <code>getAllByText()</code> reports the results
+of its own search and can miss labels recovered by strict lookup.</p>
+<p>Uniqueness applies to recognized text. OCR can miss a label, and two rows
+can swap while showing the same text. Use a stable row identifier when
+the row&#39;s identity matters.</p>
+<h2 id="review-controls-after-detect">Review controls after Detect</h2><div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { suggestElements } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision/author&#x27;</span>;
+
+<span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> { element, reason } <span class="hljs-keyword">of</span> <span class="hljs-title function_">suggestElements</span>(savedBoxes, existingPass)) {
+  <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(element.<span class="hljs-property">name</span>, element.<span class="hljs-property">type</span>, element.<span class="hljs-property">boxIds</span>, element.<span class="hljs-property">labelIds</span>, reason);
+}</code></pre></div><p>Use the parsed <code>boxes.json</code> and <code>first-pass.json</code> for a saved screen. On a new
+screen, pass just the result of <code>detectScreen(&#39;customer-form&#39;)</code>. Suggestions
+use box shapes and nearby captions, so ambiguous controls may be skipped.
+Review the crops before adding selected elements to your first pass.
+Only Apply generates templates. See <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/skills/psv-authoring/SKILL.md">authoring</a>.</p>
+<h2 id="installed-version-agent-guidance">Installed-version agent guidance</h2><p>The package ships ordinary Agent Skills alongside its runtime. Read only the skill relevant to the task:</p>
+<ul>
+<li><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/skills/psv-test-writing/SKILL.md">Write tests</a>: fixture setup, action recipes, named parts, selected values and assertions.</li>
+<li><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/skills/psv-authoring/SKILL.md">Author screens</a>: screenshots/recordings, Detect, canonical first-pass files and Apply.</li>
+<li><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/skills/psv-debugging/SKILL.md">Debug and maintain</a>: template/read/action failures and reviewable repairs.</li>
+</ul>
+<p>These files travel with the installed npm version. They are documentation, not an automatically installed agent integration. A project can point its AGENTS.md or other agent configuration at the relevant installed file after reviewing it. Paths and registration conventions depend on the chosen agent; simply adding files under node_modules does not prove native auto-discovery.</p>
+<p>The same files are compatible with optional TanStack Intent discovery. PSV&#39;s visual tests do not require Intent or model credentials. See the <a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/docs/agent-guidance-evaluation.md">guidance evaluation</a> for the tested setup and limits.</p>
+<p>Source and full documentation: <a href="https://github.com/rickcedwhat/playwright-smart-vision">https://github.com/rickcedwhat/playwright-smart-vision</a></p>
+
+<footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/README.md">View source on GitHub</a></footer>
+</article>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#quick-start">Quick Start</a><a href="#discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</a><a href="#accept-interchangeable-images">Accept interchangeable images</a><a href="#match-a-uniformly-scaled-screen">Match a uniformly scaled screen</a><a href="#give-a-state-more-than-one-image">Give a state more than one image</a><a href="#debug-a-failed-lookup">Debug a failed lookup</a><a href="#live-named-actions">Live named actions</a><a href="#handle-an-unexpected-notification">Handle an unexpected notification</a><a href="#match-a-field-around-a-changing-value">Match a field around a changing value</a><a href="#check-field-data-separately-from-appearance">Check field data separately from appearance</a><a href="#diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</a><a href="#require-a-single-ocr-target">Require a single OCR target</a><a href="#review-controls-after-detect">Review controls after Detect</a><a href="#installed-version-agent-guidance">Installed-version agent guidance</a></aside>
+</main></body></html>
