@@ -4,7 +4,7 @@ import { AmbiguousPlacementError, createFixture } from '@rickcedwhat/playwright-
 
 const test = createFixture();
 test.use({
-  storageRoot: fileURLToPath(new URL('./screens/', import.meta.url)),
+  storageRoot: fileURLToPath(new URL('../../tools/example/', import.meta.url)),
   viewport: { width: 600, height: 752 },
   video: 'off',
 });

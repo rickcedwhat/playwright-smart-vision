@@ -37,6 +37,7 @@ jobs:
               - 'packages/demo-app/**'
             desktop:
               - 'packages/demo-tests/**'
+              - 'packages/tools/example/**'
             tools:
               - 'packages/tools/**'
             benchmarks:
@@ -180,8 +181,18 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @playwright-smart-vision/demo-tests exec playwright install --with-deps chromium
       - run: pnpm --filter @playwright-smart-vision/demo-tests test:e2e --retries=0 --reporter=line
-      - name: Check strict placement and repeated text on the customer canvas
-        run: pnpm --filter @playwright-smart-vision/demo-tests exec playwright test -c customer-walkthrough placement.spec.mjs accounts.spec.mjs --workers=1 --output=test-results/placement
+      - name: Check the recorded customer flow, strict placement and repeated text
+        run: pnpm --filter @playwright-smart-vision/demo-tests exec playwright test -c customer-walkthrough --workers=1 --output=test-results/placement
+      - name: Verify the walkthrough rejects a failed save at the final assertion
+        working-directory: packages/demo-tests
+        env:
+          SAVE_FAILURE: '1'
+        run: |
+          exit_code=0
+          pnpm exec playwright test -c customer-walkthrough customer.spec.mjs --reporter=list --output=test-results/save-failure > save-control.log 2>&1 || exit_code=$?
+          cat save-control.log
+          test "$exit_code" -eq 1
+          grep -F 'Element "save" does not have variant "saved"' save-control.log
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

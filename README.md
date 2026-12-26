@@ -461,11 +461,15 @@ This demo renders a complete customer form on HTML5 canvas, perfect for testing 
 
 See the [Template Manager guide](https://rickcedwhat.github.io/playwright-smart-vision/templates.html) for importing captures, reviewing templates, and diagnosing failed reads.
 
-Visual authoring tool for creating screen configs:
+From a checkout with dependencies installed, try the [recorded customer form](https://rickcedwhat.github.io/playwright-smart-vision/customer.html) in a new folder.
 
 ```bash
-npm run tm  # http://localhost:3455
+pnpm build
+node packages/tools/cli.mjs example ./sample-screens
+node packages/tools/cli.mjs --dir ./sample-screens --port 0
 ```
+
+Repeat only the last command to reopen the copy. Use `pnpm tm` for the development hub.
 
 ### Serve Test Fixtures
 

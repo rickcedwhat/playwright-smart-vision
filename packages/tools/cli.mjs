@@ -1,15 +1,21 @@
 #!/usr/bin/env node
+import { constants } from 'node:fs';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { parseArgs } from 'node:util';
 
+const docs = 'https://rickcedwhat.github.io/playwright-smart-vision/';
 const HELP = `Playwright Smart Vision · Template Manager
 
 Usage: smart-vision [options]
+       smart-vision example <new-screens-directory>
        smart-vision generate <screen-directory>
        smart-vision validate <screen-directory> [--visual]
 
+  example          Copy the customer walkthrough into a new directory and exit
   validate         Check PNGs and generated references without running screen.mts
   --visual         Warn about ambiguous matches on blank.png
 
@@ -21,9 +27,38 @@ Usage: smart-vision [options]
   --open           Open the workspace in your default browser
   --help, -h       Show this help without starting the server
 
-Example: smart-vision --dir ./screens --port 2030
+Try the walkthrough:
+  smart-vision example ./sample-screens
+  smart-vision --dir ./sample-screens --port 0
+
+Guide: ${docs}templates.html
 Press Ctrl+C to stop the server.
 `;
+
+async function copyExample(directory) {
+  if (!directory?.trim() || directory !== directory.trim() || /^~[\\/]/.test(directory) || directory === '~') {
+    throw new Error('Use a new relative or absolute directory for the example.');
+  }
+  const root = path.resolve(directory);
+  // Reserve a new directory exclusively. Never merge the example into a project library.
+  try {
+    await mkdir(root);
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error(`Choose a new directory. Already exists: ${root}`);
+    throw error;
+  }
+  // Only copy the public assets packaged for this walkthrough. The manifest
+  // lists index.json last so the definition never appears newer than the index.
+  const manifest = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
+  for (const file of manifest.files.filter(name => name.startsWith('example/customer/'))) {
+    const target = path.join(root, file.slice('example/'.length));
+    await mkdir(path.dirname(target), { recursive: true });
+    await copyFile(new URL(file, import.meta.url), target, constants.COPYFILE_EXCL);
+  }
+  console.log(`Customer example copied to: ${root}`);
+  console.log('Start smart-vision with --dir pointing to this directory. Select customer, then Elements and save.');
+  console.log(`Walkthrough: ${docs}customer.html`);
+}
 
 function openBrowser(url) {
   if (process.env.TM_NO_OPEN || process.env.OCR_OPEN === '0' || process.env.CI) return;
@@ -84,6 +119,7 @@ async function start(port, open) {
   const activePort = server.address().port;
   const url = `http://127.0.0.1:${activePort}${TM_V2_BASE}`;
   for (const line of tmV2StartupLines(activePort, '127.0.0.1')) console.log(line);
+  console.log(`Guide: ${docs}templates.html`);
   console.log('Press Ctrl+C to stop.');
   if (open) openBrowser(url);
 }
@@ -101,6 +137,11 @@ try {
   });
   if (values.help) {
     console.log(HELP);
+  } else if (positionals[0] === 'example') {
+    if (positionals.length !== 2 || Object.keys(values).length) {
+      throw new Error('Expected smart-vision example <new-screens-directory>.');
+    }
+    await copyExample(positionals[1]);
   } else if (positionals.length || values.visual) {
     const [action, directory] = positionals;
     if (!['generate', 'validate'].includes(action) || positionals.length !== 2 || !directory.trim() ||

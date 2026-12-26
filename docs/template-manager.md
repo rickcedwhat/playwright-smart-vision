@@ -7,6 +7,29 @@ that reads the Last Name field.
 
 [Watch a customer form review](customer-walkthrough.md) to see how to pick targets and check the Save button against a real failure.
 
+## Try the customer form in a new folder
+
+From a repository checkout with Node 22 and pnpm, copy the screen used in
+the [recorded test](customer-walkthrough.md). Choose a folder that doesn't
+exist yet. The first command after the build copies the files and exits.
+The last starts Template Manager on a free local port.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+node packages/tools/cli.mjs example ./sample-screens
+node packages/tools/cli.mjs --dir ./sample-screens --port 0
+```
+
+Open the printed URL. Select **customer**, then **Elements** and **save**.
+Compare the lock, the blue button and the green confirmation. The test
+expects the green image after a click. The [first set of images](customer-walkthrough.md#would-it-catch-a-failed-save)
+included a white border that made even a red failure look like success.
+
+The example refuses to overwrite an existing folder. Edits to the copy
+leave the walkthrough fixtures alone. Press Ctrl+C to stop the server.
+To reopen your copy, repeat just the last command.
+
 ## Open the screen library used by your tests
 
 Use the screens directory configured in `test.use({ storageRoot: ... })`.
@@ -21,7 +44,11 @@ node packages/tools/cli.mjs --dir /absolute/path/to/project/screens
 If you installed the tools package in the project, run
 `npm exec -- smart-vision --dir ./screens` from that project instead. Open
 the URL printed in the terminal. The CLI also prints the resolved screens
-path so you can check which library you are editing.
+path so you can check which library you are editing. Recordings live beside
+the screens directory. Settings such as charset presets are shared under
+`~/.smart-vision` unless you set `SMART_VISION_HOME`. The terminal shows both
+locations. See [existing project setup](existing-project-quickstart.md) for
+a one-off npm launch with a local tools tarball.
 
 ## From a screenshot to a template
 
