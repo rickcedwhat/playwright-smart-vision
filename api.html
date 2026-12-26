@@ -213,6 +213,17 @@ or a negated variant assertion. Check <code>info().variantRejection</code> for d
 approved image for a legitimate alternate rendering. Match scores use
 grayscale, so a hue change alone can go undetected. Apply-managed indexes
 still use one filename per state.</p>
+<h3 id="catch-a-brief-state">Catch a brief state</h3><p>If progress can disappear between screenshots, check it immediately after
+the click. Skip a separate visibility wait.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">await</span> save.<span class="hljs-title function_">click</span>()
+<span class="hljs-keyword">await</span> save.<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>, { <span class="hljs-attr">timeout</span>: <span class="hljs-number">1000</span>, <span class="hljs-attr">pollInterval</span>: <span class="hljs-number">40</span> })</code></pre></div><p>The first check starts immediately. After a miss, Smart Vision pauses up to
+40 ms before starting another capture. The default pause is 150 ms. Capture,
+matching and pauses all count toward the same timeout. Attempts run one at
+a time. A 40 ms pause does <strong>not</strong> guarantee a screenshot every 40 ms.</p>
+<p>Both <code>toHaveVariant</code> and <code>not.toHaveVariant</code> accept this option for a single
+call. Use a whole number from 1 to 2,147,483,647 ms. Use <code>timeout: 0</code> for one
+check. Faster retries can increase work on a quiet screen. They cannot
+recover a state that ended before the first screenshot.</p>
 <h3 id="check-a-particular-image-and-its-color">Check a particular image and its color</h3><p>Use a variant when either wording is acceptable. Use a specific appearance
 when the test needs to verify the exact label, icon or color.</p>
 <div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> save = vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>)
