@@ -319,6 +319,15 @@ definitions fail. Run <code>validateScreenTemplates(settings)</code> after renam
 <td>Checkbox extraction, independent of availability.</td>
 </tr>
 </tbody></table>
+<p><strong>v0 migration for named elements and parts.</strong> Use <code>toContainText(&#39;Settings saved&#39;)</code>
+for a partial OCR match. <code>toHaveText(&#39;Settings saved&#39;)</code> now checks the whole
+OCR or clipboard read and rejects <code>Settings saved?</code>. It trims both strings,
+collapses whitespace runs to one space and removes zero-width spaces and
+soft hyphens. Case and punctuation matter unless you enable a specific
+allowance such as <code>caseInsensitive</code> or <code>swaps</code>. For exact wording, remove
+<code>overflow</code> from the assertion and any applicable part, element or OCR strategy.
+Inherited rules can allow clipped reads or extra characters. Regexes operate on the original read. Field values
+keep their existing <code>toHaveValue()</code> comparison.</p>
 <p><strong>Where OCR can run indirectly.</strong> A successful visible wait, <code>getVariant()</code>
 or a screen refresh can extract other fields on that screen. Retrying
 state, availability, checkbox and confidence assertions can also trigger
