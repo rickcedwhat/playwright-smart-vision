@@ -8,7 +8,9 @@ The [homepage](https://rickcedwhat.github.io/playwright-smart-vision/) simulates
 
 ## Pick three targets
 
-Start with an **empty** form. In [Template Manager](template-manager.md), import the screenshot as `customer`, then choose **Detect boxes**. Here’s what Detect found on this capture.
+To follow along with the finished screen, [open an editable copy](template-manager.md#try-the-customer-form-in-a-new-folder).
+
+To build your own, start with an **empty** form. In [Template Manager](template-manager.md), import the screenshot as `customer`, then choose **Detect boxes**. Here’s what Detect found on this capture.
 
 ![Five red boxes surround the window title, the sun, two inputs and Save.](customer-media/detected.png)
 
@@ -26,7 +28,7 @@ For this run, the agent paired each field with its detected label and captured t
 
 *16 seconds · Template Manager recording. Switch from Screenshot to Boxes, then Elements. Compare the two labeled fields and the three Save images. Use fullscreen for a closer look.*
 
-Here, box 5 is the button. Use the ID from your own capture. The [screen definition](../packages/demo-tests/customer-walkthrough/screens/customer/first-pass.json) gives the images meaning. The lock means disabled. The blue button accepts a click. The green confirmation ends this flow.
+Here, box 5 is the button. Use the ID from your own capture. The [screen definition](../packages/tools/example/customer/first-pass.json) gives the images meaning. The lock means disabled. The blue button accepts a click. The green confirmation ends this flow.
 
 ```json
 {
@@ -70,7 +72,7 @@ The first set of button images included a thin white margin. We cropped all thre
 
 | First crop · 144 × 43 | Revised crop · 139 × 38 |
 | --- | --- |
-| ![Saved with surrounding white margin](customer-media/wide-saved.png) | ![Saved cropped at the button edge](../packages/demo-tests/customer-walkthrough/screens/customer/templates/save/saved.png) |
+| ![Saved with surrounding white margin](customer-media/wide-saved.png) | ![Saved cropped at the button edge](../packages/tools/example/customer/templates/save/saved.png) |
 | Missed the failure | Caught the failure |
 
 The working form still passed. On the broken form, the revised `saved` image scored **0.544**, below the **0.8** threshold. Here’s the first line of the error.
@@ -103,8 +105,10 @@ Run the negative control separately. Expect the final `saved` assertion to fail.
 SAVE_FAILURE=1 pnpm exec playwright test -c customer-walkthrough customer.spec.mjs
 ```
 
-To inspect the same files, stay in this directory and start Template Manager. Open the printed URL and select **customer**.
+To review the same images without editing the test fixtures, stay in this
+directory and run the following once. Select **customer** at the printed URL.
 
 ```sh
-node ../tools/cli.mjs --dir ./customer-walkthrough/screens
+node ../tools/cli.mjs example ./sample-screens
+node ../tools/cli.mjs --dir ./sample-screens --port 0
 ```

@@ -4,6 +4,21 @@ Open a screenshot library in the same visual workspace used by the
 development hub. Import reference PNGs, detect and review regions, edit saved
 element options, and inspect the screen assets your tests use.
 
+## Try the customer walkthrough
+
+With the tools installed, start in a directory where `sample-screens` doesn't exist.
+
+```sh
+pnpm exec smart-vision example ./sample-screens
+pnpm exec smart-vision --dir ./sample-screens --port 0
+```
+
+The first command copies the [recorded walkthrough](https://rickcedwhat.github.io/playwright-smart-vision/customer.html)
+screen and exits. It refuses to overwrite an existing directory. The second
+command opens the local server. Select **customer**, then **Elements** and
+**save** to inspect the three button images. Repeat only the second command
+to resume editing.
+
 ## Start in your project's screens directory
 
 From a repository checkout:
@@ -23,7 +38,7 @@ npx --package @rickcedwhat/playwright-smart-vision-tools smart-vision --dir ./sc
 ```
 
 The CLI prints the workspace URL, screens folder, recordings folder, and
-settings file. Open the URL shown in the terminal, or add `--open`.
+settings directory. Open the URL shown in the terminal, or add `--open`.
 Use Ctrl+C to stop the standalone process.
 
 ## Options and destinations

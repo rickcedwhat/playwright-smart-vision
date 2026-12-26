@@ -104,6 +104,36 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
     assert.throws(() => execFileSync(command, [...entryArgs, '--port', '65536'], { ...options, stdio: 'pipe' }),
       error => error.status === 1 && /Port must be an integer/.test(error.stderr));
 
+    await t.test('copies the walkthrough into a new library and serves it from the installed CLI', async inner => {
+      assert.match(help, /example <new-screens-directory>/);
+      const folder = 'sample screens';
+      const root = path.join(cwd, folder);
+      const args = [...entryArgs, 'example', folder];
+      const output = execFileSync(command, args, options);
+      assert(output.includes(root));
+      assert.match(output, /customer\.html/);
+      await assert.rejects(fs.access(env.SMART_VISION_HOME), { code: 'ENOENT' });
+      await assert.rejects(fs.access(env.SMART_VISION_SCREENS), { code: 'ENOENT' });
+      const isolated = { ...options, env: { ...env, SMART_VISION_HOME: path.join(cwd, 'demo settings') } };
+      const { url } = await start(command, [...entryArgs, '--dir', folder, '--port', '0'], isolated, inner);
+      const info = await fetch(url + '/api/screen?name=customer').then(r => r.json());
+      assert.equal(info.hasBlank, true);
+      assert.equal(info.hasAnnotated, true);
+      assert.equal(info.authoringValidation.valid, true);
+      assert.equal(info.pendingApply, false);
+      assert.deepEqual(info.elements.map(e => e.name), ['name', 'email', 'save']);
+      const save = info.firstPass.elements.find(e => e.name === 'save');
+      assert.deepEqual(Object.keys(save.variants), ['disabled', 'ready', 'saved']);
+      for (const { filename } of Object.values(save.variants)) {
+        await fs.access(path.join(root, 'customer/templates', filename));
+      }
+      const definition = path.join(root, 'customer/first-pass.json');
+      await fs.writeFile(definition, 'local edit');
+      assert.throws(() => execFileSync(command, args, { ...options, stdio: 'pipe' }),
+        error => error.status === 1 && /Already exists/.test(error.stderr));
+      assert.equal(await fs.readFile(definition, 'utf8'), 'local edit');
+    });
+
     await t.test('generates typed images once and preserves authored settings in a clean project', async () => {
       const base = path.join(cwd, 'new form');
       const images = path.join(base, 'templates');
@@ -197,6 +227,8 @@ test('packed CLI works from a clean consumer and uses its selected workspace', {
       await assertCatalog();
       assert.match(output, /Press Ctrl\+C/);
       assert(output.includes('Local screens: ' + selected));
+      assert(output.includes('Settings directory: ' + env.SMART_VISION_HOME));
+      assert.match(output, /templates\.html/);
       assert.doesNotMatch(output, /tm\.json/);
       const settingsFile = path.join(env.SMART_VISION_HOME, 'tm.json');
       await assert.rejects(fs.access(settingsFile), { code: 'ENOENT' });

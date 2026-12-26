@@ -1035,5 +1035,6 @@ export function tmV2StartupLines(port, host = 'localhost') {
     `Template Manager: http://${host}:${port}${TM_V2_BASE}`,
     `Local screens: ${CACHE_DIR}`,
     `Recordings: ${RECORDINGS_DIR}`,
+    `Settings directory: ${SETTINGS_DIR}`,
   ];
 }

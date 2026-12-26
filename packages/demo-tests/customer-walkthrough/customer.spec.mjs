@@ -4,7 +4,7 @@ const test = createFixture();
 test.use({
   viewport: { width: 600, height: 376 },
   deviceScaleFactor: 1,
-  storageRoot: fileURLToPath(new URL('./screens/', import.meta.url)),
+  storageRoot: fileURLToPath(new URL('../../tools/example/', import.meta.url)),
   actionStrategies: { fill: Strategies.Fill.clearAndType() },
 });
 test.beforeEach(async ({ page }) => {
