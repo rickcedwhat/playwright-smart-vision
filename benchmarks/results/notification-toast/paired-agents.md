@@ -80,12 +80,22 @@ fresh assisted run, the task asked the agent to open the flagged before,
 peak, and after PNGs and cite the files and timestamps in its report. It
 received the same recording, crops, library, app, model, and time budget.
 
-The tool trace shows the agent opened **all 14 PNGs across seven
-candidates** before authoring. It identified **Settings saved** in the
-250 ms flow at **4.48 s** and saw the empty area in the **4.72 s** crop.
+### Which duration did the test actually verify?
 
-The frozen test passed **3/3** on the default 1,000 ms preset. It
-rejected each control **3/3** at the notification message assertion.
-Together with the viewed images, this verifies the crop handoff for
-this rerun. The 250 ms result is still a recording observation.
-[Guided trial and control results](paired-agents.json)
+The agent recognized the **250 ms** toast in the recording. Its test ran
+the **1,000 ms** preset. We regraded the [saved trial evidence](paired-agents.json)
+and rescanned the [original clip](../../notifications/toast-flow.mp4).
+The recording and regenerated evidence hashes matched the guided run.
+
+| Step | Evidence | Result |
+| --- | --- | --- |
+| Scanner | `transitions.json` events 6 and 7 across 157 source frames | The 250 ms preset produced a local change at 4.48 s and another at 4.72 s. |
+| Inspection | `observations.guided-crops.viewedImages` | All 14 crops were opened, including frames 112 and 118. |
+| Identification | [Before](before-toast.png), [message](recorded-toast.png) and the guided observation | The agent identified *Settings saved* at 4.48 s and its disappearance at 4.72 s. |
+| Runtime | `arms.guided-crops.runs` | 1,000 ms passed 3/3. The 250 ms preset was never exercised by this test. |
+
+Missing, wrong-message and wrong-location controls each failed 3/3 at the
+message assertion. All nine final reads were empty. We cannot tell from
+those errors whether the agent's test ever read *Settings failed*.
+The [separate variant experiment](README.md#live-variant-polling) uses a
+handwritten check and gives no additional runtime credit to the agent.

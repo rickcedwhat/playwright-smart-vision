@@ -50,6 +50,14 @@ export type HaveTextOptions = {
   caseInsensitive?: boolean;
 };
 
+const DEFAULT_POLL_INTERVAL = 150;
+
+export type HaveVariantOptions = {
+  timeout?: number;
+  /** Milliseconds to pause after a miss. Defaults to 150. Must be a positive integer. */
+  pollInterval?: number;
+};
+
 export type WaitForOptions = {
   visible?: boolean;
   timeout?: number;
@@ -119,11 +127,15 @@ function appearanceNote(result: ElementResult): string {
 }
 
 function assertVariant(
-  element: ScreenElement, expected: string | readonly string[], negated: boolean, timeout?: number,
+  element: ScreenElement, expected: string | readonly string[], negated: boolean, options?: HaveVariantOptions,
 ): Promise<void> {
   const names = typeof expected === 'string' ? [expected] : Array.isArray(expected) ? Array.from(expected) : [];
   if (!names.length || names.some(name => typeof name !== 'string' || !name.trim())) {
     throw new TypeError('toHaveVariant requires a non-empty variant name or a non-empty list of names.');
+  }
+  const { timeout, pollInterval = DEFAULT_POLL_INTERVAL } = options ?? {};
+  if (!Number.isInteger(pollInterval) || pollInterval < 1 || pollInterval > 2_147_483_647) {
+    throw new RangeError('pollInterval must be an integer from 1 to 2147483647 milliseconds.');
   }
   const allowed = new Set(names);
   const label = JSON.stringify(typeof expected === 'string' ? expected : names);
@@ -145,10 +157,29 @@ function assertVariant(
         }
         return `${prefix} does not have variant ${label}. Actual: "${actual || 'none'}"` +
           (reason ? `. ${reason}` : '') + note;
-      }, expectTimeout(timeout), 'fresh');
+      }, expectTimeout(timeout), 'fresh', { pollInterval, page: i.page });
     } finally {
       await i.overlay();
     }
+  });
+}
+
+type RetryTiming = { pollInterval: number; page: Page | undefined };
+
+async function pauseBeforeRetry(delay: number, page?: Page) {
+  if (!page) return new Promise<void>(resolve => setTimeout(resolve, delay));
+  const closed = () => new Error('Page closed while waiting to retry a variant assertion.');
+  if (page.isClosed()) throw closed();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      page.off('close', onClose);
+      resolve();
+    }, delay);
+    function onClose() {
+      clearTimeout(timer);
+      reject(closed());
+    }
+    page.once('close', onClose);
   });
 }
 
@@ -158,6 +189,7 @@ async function retryUntil(
   check: () => string | undefined,
   timeout: number,
   start: 'cached' | 'fresh' = 'cached',
+  timing?: RetryTiming,
 ): Promise<void> {
   const attempt = async (): Promise<string | undefined> => {
     try {
@@ -169,15 +201,16 @@ async function retryUntil(
       throw error;
     }
   };
-  return retryAttempts(live, attempt, timeout, start);
+  return retryAttempts(live, attempt, timeout, start, timing);
 }
 
 export async function retryAttempts(
   live: LiveScreen | undefined, attempt: () => Promise<string | undefined>,
-  timeout: number, start: 'cached' | 'fresh',
+  timeout: number, start: 'cached' | 'fresh', timing?: RetryTiming,
 ): Promise<void> {
   // State assertions start on a new frame and charge it to their deadline.
   // Existing value assertions may start with a cached read before polling.
+  const pollInterval = timing?.pollInterval ?? DEFAULT_POLL_INTERVAL;
   const fresh = start === 'fresh';
   const started = Date.now();
   if (fresh) live?.markDirty();
@@ -187,8 +220,8 @@ export async function retryAttempts(
   const deadline = (fresh ? started : Date.now()) + timeout;
   let lastErr = first;
   while (Date.now() < deadline) {
-    const delay = fresh ? Math.min(150, deadline - Date.now()) : 150;
-    await new Promise<void>((r) => setTimeout(r, delay));
+    const delay = fresh ? Math.min(pollInterval, deadline - Date.now()) : pollInterval;
+    await pauseBeforeRetry(delay, timing?.page);
     if (fresh && Date.now() >= deadline) break;
     live.markDirty();
     const next = await attempt();
@@ -391,6 +424,7 @@ export class ScreenElement {
     const self = this;
     return {
       live: this.live,
+      page: this.page,
       assertionStep: this.assertionStep.bind(this),
       get result() { return self.result; },
       sync: () => this.syncResult(),
@@ -676,8 +710,8 @@ export class ScreenElement {
   }
 
   /** Require one confirmed state from the supplied names, within one retry budget. */
-  async toHaveVariant(expected: string | readonly string[], options?: { timeout?: number }): Promise<void> {
-    return assertVariant(this, expected, false, options?.timeout);
+  async toHaveVariant(expected: string | readonly string[], options?: HaveVariantOptions): Promise<void> {
+    return assertVariant(this, expected, false, options);
   }
 
   /**
@@ -993,8 +1027,8 @@ export class NegatedScreenElement {
   }
 
   /** Require a confirmed state outside the supplied names. Unknown never proves exclusion. */
-  async toHaveVariant(expected: string | readonly string[], options?: { timeout?: number }): Promise<void> {
-    return assertVariant(this.el, expected, true, options?.timeout);
+  async toHaveVariant(expected: string | readonly string[], options?: HaveVariantOptions): Promise<void> {
+    return assertVariant(this.el, expected, true, options);
   }
 
   async toContainText(expected: string, options?: HaveTextOptions): Promise<void> {

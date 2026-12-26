@@ -5,7 +5,7 @@ offers 1,000, 250, 100 and 50 ms presets.
 
 ![The short notification as it appeared in the agent's recording](recorded-toast.png)
 
-[Jump to the cross-browser retry comparison](#does-faster-polling-help-across-browsers).
+[Compare live variant polling](#live-variant-polling) · [Cross-browser retry experiment](#does-faster-polling-help-across-browsers).
 
 ## Live Playwright checks
 
@@ -288,22 +288,43 @@ Capture and matching took time too. Node RSS changes ranged from
 roughly −12 to +12 MiB. Three idle trials and garbage collection make
 small CPU and memory differences inconclusive.
 
-### What should ship?
+## Live variant polling
 
-Keep 150 ms as the default. For a first opt-in, prefer a **per-assertion**
-`pollInterval` for short-lived states. This is a proposal only.
+**Use a shorter pause for a specific state you expect to disappear.**
+Keep the 150 ms default elsewhere. The earlier experiment scheduled
+screenshots externally. Here the actual assertion owns the retry loop.
 
 ```ts
-// Proposed API, not available today
-await save.toHaveVariant('loading', { timeout: 1000, pollInterval: 40 });
+// The toast has separate saved and failed reference images.
+await toast.toHaveVariant('saved', { timeout: 700, pollInterval: 40 });
 ```
 
-Start immediately. After each miss wait at most the interval, capped by
-the remaining timeout. Never overlap attempts. Stop scheduling on success,
-cancellation or expiry. In-flight work may finish late. A per-call value
-would override any future library setting. Defer a global override because
-it would increase work on unrelated waits. `retryDelay` describes the pause
-well, but could be mistaken for a delay between Playwright test retries.
+Two Chromium runs started the assertion before **Save settings**, with
+five click offsets per short preset. Each successful screenshot had to
+match the saved toast pixels independently. [Raw trials](variant-polling.jsonl)
+include screenshot request times, crop labels and elapsed time.
+
+| Toast duration | Default pause (150 ms) | Short pause (40 ms) |
+| --- | --- | --- |
+| 250 ms | 10/10 | 10/10 |
+| 100 ms | 3/10 | 8/10 |
+| 50 ms | 1/10 | 2/10 |
+
+At 100 ms the faster check caught 5/5 in one run and 3/5 in the other.
+The median gap between screenshot requests fell from 261 to 150 ms.
+A 40 ms pause still leaves time for capture and matching. Neither schedule
+reliably saw a 50 ms toast. These are local observations across offsets,
+not detection probabilities.
+
+Both schedules accepted the 1,000 ms success and rejected the wrong
+message, missing notification and duplicate text elsewhere in both runs.
+The wrong message appeared in captured pixels in all four rejection trials.
+Each no-toast wait took five screenshots instead of three with faster polling.
+Across all 38 trials per setting, screenshot count rose from 96 to 121.
+
+[Run this comparison](../../README.md#compare-live-variant-polling).
+These measurements use a handwritten test. See the [agent evidence](paired-agents.md#which-duration-did-the-test-actually-verify)
+for what the recording-based test covered.
 
 Keep frame signals experimental. A single canvas here was reliable, while
 [earlier multi-canvas trials](#does-tracking-each-canvas-separately-help)

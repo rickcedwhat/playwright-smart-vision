@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import type { Page } from '@playwright/test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ScreenElement, NegatedScreenElement } from './element.js';
 import { expectTimeout } from './ocr-step.js';
@@ -410,6 +412,81 @@ describe('.not.toContainText', () => {
   it('throws when actual contains expected', async () => {
     const el = makeElement({ value: 'HELLO WORLD' });
     await expect(el.not.toContainText('HELLO')).rejects.toThrow(/still contains/);
+  });
+});
+
+describe('variant polling', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('starts immediately, waits after each completed read and resets to the default next time', async () => {
+    vi.useFakeTimers();
+    const live = makeLiveScreen([{ variant: 'ready' }, { variant: 'loading' }]);
+    const read = live.ensureFresh.bind(live);
+    const starts: number[] = [];
+    const start = Date.now();
+    live.ensureFresh = async () => {
+      starts.push(Date.now() - start);
+      await new Promise(resolve => setTimeout(resolve, 25));
+      await read();
+    };
+    const save = makeElement({}, live);
+    const positive = save.toHaveVariant(['loading', 'locked'], { timeout: 200, pollInterval: 40 });
+    await vi.runAllTimersAsync();
+    await positive;
+    expect(starts).toEqual([0, 65]);
+    const negative = expect(save.not.toHaveVariant('loading', { timeout: 200 })).rejects.toThrow(/still has/);
+    await vi.runAllTimersAsync();
+    await negative;
+    expect(starts).toEqual([0, 65, 90, 265]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('caps the last pause at the deadline and reports the last confirmed state', async () => {
+    vi.useFakeTimers();
+    const live = makeLiveScreen([{ variant: 'loading' }, { variant: 'locked' }]);
+    const read = vi.spyOn(live, 'ensureFresh');
+    const start = Date.now();
+    const pending = expect(makeElement({}, live).not.toHaveVariant(['loading', 'locked'],
+      { timeout: 65, pollInterval: 40 })).rejects.toThrow(/still has variant "locked"/);
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(Date.now() - start).toBe(65);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a zero timeout or a failed capture', async () => {
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const read = vi.spyOn(live, 'ensureFresh');
+    const save = makeElement({}, live);
+    await expect(save.toHaveVariant('loading', { timeout: 0, pollInterval: 40 })).rejects.toThrow(/ready/);
+    read.mockRejectedValueOnce(new Error('Page closed'));
+    await expect(save.toHaveVariant('loading', { timeout: 500, pollInterval: 40 })).rejects.toThrow(/Page closed/);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels a pending pause when the page closes and removes old listeners', async () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventEmitter(), { isClosed: () => false });
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const read = vi.spyOn(live, 'ensureFresh');
+    const save = new ScreenElement({ name: 'save', value: '', isEmpty: true, location: zeroRect },
+      page as unknown as Page, live);
+    const pending = expect(save.toHaveVariant('loading', { timeout: 5000, pollInterval: 400 }))
+      .rejects.toThrow(/Page closed/);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(page.listenerCount('close')).toBe(1);
+    page.emit('close');
+    await pending;
+    expect(page.listenerCount('close')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([0, -1, 0.5, NaN, Infinity, 2 ** 31])('rejects interval %s before capture', async pollInterval => {
+    const live = makeLiveScreen([{ variant: 'ready' }]);
+    const read = vi.spyOn(live, 'ensureFresh');
+    await expect(makeElement({}, live).toHaveVariant('ready', { pollInterval })).rejects.toThrow(/pollInterval/);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

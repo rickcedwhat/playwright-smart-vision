@@ -237,6 +237,26 @@ approved image for a legitimate alternate rendering. Match scores use
 grayscale, so a hue change alone can go undetected. Apply-managed indexes
 still use one filename per state.
 
+### Catch a brief state
+
+If progress can disappear between screenshots, check it immediately after
+the click. Skip a separate visibility wait.
+
+```ts
+await save.click()
+await save.toHaveVariant('loading', { timeout: 1000, pollInterval: 40 })
+```
+
+The first check starts immediately. After a miss, Smart Vision pauses up to
+40 ms before starting another capture. The default pause is 150 ms. Capture,
+matching and pauses all count toward the same timeout. Attempts run one at
+a time. A 40 ms pause does **not** guarantee a screenshot every 40 ms.
+
+Both `toHaveVariant` and `not.toHaveVariant` accept this option for a single
+call. Use a whole number from 1 to 2,147,483,647 ms. Use `timeout: 0` for one
+check. Faster retries can increase work on a quiet screen. They cannot
+recover a state that ended before the first screenshot.
+
 ### Check a particular image and its color
 
 Use a variant when either wording is acceptable. Use a specific appearance
