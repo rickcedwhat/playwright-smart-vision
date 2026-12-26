@@ -17,6 +17,9 @@ export function deployments(original) {
   const noLoading = source => replaceOnce(source, "model.state === 'Loading' && model.defect !== 'No loading'", 'false');
   return {
     baseline: original, crm, alternate, lab,
+    // Match the luminance of #2056a4 while changing only the Modern loading fill.
+    wrongFill: replaceOnce(original, '180, 48, unavailable ?',
+      "180, 48, loading && model.copy === 'Modern' ? '#a62734' : unavailable ?"),
     stuckClassic: replaceOnce(original, "'Saving now…'", "'Saving…'"),
     missing: crmControl(original, 'missing').html,
     missingUpdated: crmControl(crm, 'missing').html,

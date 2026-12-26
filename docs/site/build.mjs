@@ -36,7 +36,9 @@ function link(href, source = '') {
   let out = repo + target;
   if (page) out = page[0] + '.html';
   if (/\.(png|mp4|vtt)$/.test(target)) {
-    out = path.basename(target);
+    // Keep dotted template names in the library and flat, preview-safe names on the site.
+    const { name, ext, base } = path.parse(target);
+    out = path.dirname(target).endsWith('/screens/lab/templates') ? 'lab-' + name.replaceAll('.', '-') + ext : base;
     copyFileSync('../../' + target, 'dist/' + out);
   }
   return out + suffix;
