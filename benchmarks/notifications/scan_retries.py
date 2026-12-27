@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from benchmarks.recording.transitions import analyze
 
@@ -19,6 +20,8 @@ ROLES = ("before", "start", "peak", "after")
 def record(root, frames, destination):
     # Use completion times as observation times. Never interpolate a frame
     # in a gap. Each image name commits to the bytes the matcher received.
+    # Only traverse back to the capture root from our private staging directory.
+    prefix = "../" * len(destination.parent.relative_to(root).parts)
     lines = ["ffconcat version 1.0"]
     previous = None
     for frame in frames:
@@ -32,7 +35,7 @@ def record(root, frames, destination):
             if time <= previous:
                 raise ValueError("Screenshot completions must increase")
             lines.append(f"duration {(time - previous) / 1000:.3f}")
-        lines.extend([f"file {name}", "option framerate 1000"])
+        lines.extend([f"file {prefix}{name}", "option framerate 1000"])
         previous = time
     manifest = destination.with_suffix(".ffconcat")
     # FFmpeg resolves relative filenames against the manifest directory.
@@ -63,9 +66,8 @@ def classify(row, events):
     return "missed-by-scanner", None
 
 
-def summarize(root):
+def summarize(root, output):
     """Keep the scanner denominator separate from runtime matches and false accepts."""
-    output = root / "scanner"
     summary = json.loads((root / "summary.json").read_text())["summary"]
     observed = Counter()
     for line in (output / "results.jsonl").read_text().splitlines():
@@ -91,17 +93,28 @@ def summarize(root):
 
 
 def audit(root):
-    output = root / "scanner"
-    output.mkdir()
+    final = root / "scanner"
+    if final.exists() or final.is_symlink():
+        raise FileExistsError(f"Scanner output already exists: {final}")
+    # A same-filesystem rename publishes the evidence and validated CSV together.
+    # An abandoned temporary directory never blocks a fresh run.
+    with tempfile.TemporaryDirectory(dir=root, prefix=".scanner-") as staging:
+        output = Path(staging)
+        counts = scan_trials(root, output)
+        summarize(root, output)
+        output.rename(final)
+    return counts
+
+
+def scan_trials(root, output):
     counts = Counter()
     with (output / "results.jsonl").open("x", encoding="utf-8") as results:
         for number, line in enumerate((root / "runs.jsonl").read_text().splitlines(), 1):
             row = json.loads(line)
             trial = f"trial-{number:03d}"
             directory = output / trial
-            video = root / (trial + ".mkv")
-            record(root, row["frames"], video)
-            source = video.rename(output / video.name)
+            source = output / (trial + ".mkv")
+            record(root, row["frames"], source)
             evidence = analyze(source, directory)
             if evidence["source"]["frames"] != len(row["frames"]):
                 raise ValueError("Recording changed the screenshot count")
@@ -111,7 +124,6 @@ def audit(root):
             result.update(scanner=status, candidates=len(evidence["events"]),
                           report=trial + "/review.html", crop=trial + "/" + crop if crop else None)
             print(json.dumps(result), file=results)
-    summarize(root)
     return counts
 
 

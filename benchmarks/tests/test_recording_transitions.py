@@ -84,6 +84,28 @@ class RecordingTransitionTests(unittest.TestCase):
                               for e in result["events"]], [("broad", 1, 1), ("local", 2, 3), ("local", 4, 4)])
             self.assertLess(result["events"][2]["region"]["width"], 20)
 
+    def test_slow_local_motion_stays_local_as_its_crop_grows(self):
+        # Individual changes span 12x40 pixels. The full path spans 130x40,
+        # exceeding the broad-change threshold of 3,600 pixels.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            video = root / "drift.mkv"
+            frames = []
+            for left in range(10, 131, 2):
+                frame = bytearray([240]) * (160 * 90)
+                for y in range(20, 60):
+                    frame[y*160+left:y*160+left+10] = bytes([60]) * 10
+                frames.append(frame)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+                            "-s", "160x90", "-r", "60", "-i", "-", "-c:v", "ffv1", str(video)],
+                           input=b"".join(frames), check=True)
+            events = analyze(video, root / "review")["events"]
+            self.assertEqual(len(events), 1)
+            event = events[0]
+            self.assertEqual(event["scope"], "local")
+            self.assertEqual((event["start"]["frame"], event["after"]["frame"]), (1, 60))
+            self.assertEqual(event["region"], {"x": 7, "y": 17, "width": 136, "height": 46})
+
     def test_window_translation_stays_one_burst_before_a_local_change(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -235,6 +235,10 @@ to milliseconds. It keeps duplicate observations and gaps. No extra frames
 are captured. These are the frames the matcher received, not a continuous
 recording of the browser.
 
+The scanner publishes `scanner/` only after it validates all trial counts.
+If the scan is interrupted, rerun the Python command against the same captures.
+An existing completed report is preserved.
+
 Open `scanner/comparison.csv` for counts by schedule and surface. Follow
 `scanner/results.jsonl` to the per-search `review.html`, crops and
 `transitions.json`. A scanner hit requires an exported frame with the

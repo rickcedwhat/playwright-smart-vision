@@ -82,12 +82,14 @@ def combine(a, b):
     return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
 
 
+def scope(box, area):
+    changed_area = (box[2] - box[0]) * (box[3] - box[1])
+    return "broad" if changed_area >= area * 0.25 else "local"
+
+
 def same_burst(a, b, area):
     """Keep a local change distinct from a cut or activity elsewhere."""
-    def broad(box):
-        return (box[2] - box[0]) * (box[3] - box[1]) >= area * 0.25
-
-    if broad(a) != broad(b):
+    if scope(a, area) != scope(b, area):
         return False
     return (max(a[0], b[0]) <= min(a[2], b[2]) + MIN_SPAN and
             max(a[1], b[1]) <= min(a[3], b[3]) + MIN_SPAN)
@@ -98,6 +100,7 @@ def scan(recording, width, height, timestamps):
     scaled_height = max(1, round(height * scaled_width / width))
     events = []
     previous = None
+    last_bounds = None
     count = 0
     filters = ["-vf", f"scale={scaled_width}:{scaled_height}:flags=area,format=gray"]
     with decode(recording, filters, "gray") as stream:
@@ -112,7 +115,7 @@ def scan(recording, width, height, timestamps):
             changed, bounds = delta
             event = events[-1] if events else None
             if (event and timestamps[index] - timestamps[event["after"]] <= BURST_GAP_SECONDS + 1e-9
-                    and same_burst(event["bounds"], bounds, scaled_width * scaled_height)):
+                    and same_burst(last_bounds, bounds, scaled_width * scaled_height)):
                 event["after"] = index
                 event["bounds"] = combine(event["bounds"], bounds)
                 if changed > event["changedPixels"]:
@@ -120,7 +123,10 @@ def scan(recording, width, height, timestamps):
                     event["changedPixels"] = changed
             else:
                 events.append({"before": index - 1, "start": index, "peak": index, "after": index,
-                               "bounds": bounds, "changedPixels": changed})
+                               "bounds": bounds, "changedPixels": changed,
+                               "scope": scope(bounds, scaled_width * scaled_height)})
+            # The union is only for cropping. Follow the latest change as it moves.
+            last_bounds = bounds
     if count != len(timestamps):
         raise ValueError("FFprobe and FFmpeg disagree on decoded frame count.")
     for index, event in enumerate(events):
@@ -130,7 +136,6 @@ def scan(recording, width, height, timestamps):
         x1 = min(width, ((right + 3) * width + scaled_width - 1) // scaled_width)
         y1 = min(height, ((bottom + 3) * height + scaled_height - 1) // scaled_height)
         event["region"] = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
-        event["scope"] = "broad" if (right - left) * (bottom - top) >= scaled_width * scaled_height * 0.25 else "local"
         del event["bounds"]
         following = events[index + 1]["start"] if index + 1 < len(events) else len(timestamps) - 1
         event["quietSeconds"] = round(timestamps[following] - timestamps[event["after"]], 6)
