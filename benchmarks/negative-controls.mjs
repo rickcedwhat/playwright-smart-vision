@@ -40,7 +40,13 @@ export function assessControl(evaluation,reports,control) {
       walk(suite.suites,[...parent,suite.title]);
     }};
     walk(reports[index]?.suites);
-    const intended=failures.length>0&&!invalidResult&&!(reports[index]?.errors||[]).length&&!(reports[index]?.stats?.skipped)&&failures.every(f=>f.errorCount===1&&(!control.testTitle||f.title.includes(control.testTitle))&&control.errorIncludes.every(text=>f.messages.includes(text)));
+    const intended = failures.length > 0 && !invalidResult && !(reports[index]?.errors || []).length &&
+      !reports[index]?.stats?.skipped && failures.every(f => {
+        // Preserve full diagnostics in the report, but grade only the terminal cause.
+        const [terminal] = f.messages.split(/\r?\nEarlier observation: attempt \d+\b/, 1);
+        return f.errorCount === 1 && (!control.testTitle || f.title.includes(control.testTitle)) &&
+          control.errorIncludes.every(text => terminal.includes(text));
+      });
     return {run:run.run,outcome:run.passed?'wrong-state-passed':run.exitCode===1&&!run.error&&intended?'rejected-as-expected':'unrelated-or-incomplete-failure',failures};
   });
   const validAssets=!(evaluation.errors||[]).length&&evaluation.screens?.length>0&&evaluation.screens.every(screen=>screen.valid&&screen.roundtrip);

@@ -30,6 +30,27 @@ test('only three intended assertion failures qualify; green, timeout and unrelat
  evaluation.executions[0].passed=false;evaluation.executions[0].error='timeout';assert.equal(assessControl(evaluation,[report,report,report],control).rejectedAsExpected,false);
 });
 
+test('historical OCR evidence cannot qualify an unrelated terminal failure', () => {
+  const evaluation = { errors: [], screens: [{valid:true, roundtrip:true}],
+    executions: [1,2,3].map(run => ({run, exitCode:1, passed:false})) };
+  const control = { errorIncludes: ['does not have value "phone"', 'Actual: "email"'] };
+  const mismatch = 'Element "contact" does not have value "phone". Actual: "email"';
+  const missing = 'Element "contact": live OCR anchor was not located.';
+  function grade(last, earlier) {
+    const message = last + '\nFinal observation: attempt 3 (+500 ms).' +
+      '\nEarlier observation: attempt 1 (+100 ms). ' + earlier;
+    const result = { status: 'failed', errors: [{message}] };
+    const report = { suites: [{specs: [{tests: [{results: [result]}]}]}] };
+    return assessControl(evaluation, [report, report, report], control);
+  }
+  const unrelated = grade(missing, mismatch);
+  assert.equal(unrelated.rejectedAsExpected, false);
+  assert.equal(unrelated.runs[0].outcome, 'unrelated-or-incomplete-failure');
+  assert.ok(unrelated.runs[0].failures[0].messages.includes(mismatch));
+  assert.equal(grade(mismatch, missing).rejectedAsExpected, true);
+  assert.equal(grade(mismatch.replace('email', 'fax'), mismatch).rejectedAsExpected, false);
+});
+
 test('prepared bytes must match provenance before any diagnostic is copied',()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-control-input-'));
  try {

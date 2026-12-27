@@ -1,3 +1,5 @@
+import * as steps from './ocr-step.js';
+import { readCrops } from './read-retry-evidence.js';
 import { EventEmitter } from 'node:events';
 import type { Page } from '@playwright/test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -243,6 +245,107 @@ describe('toHaveText', () => {
     await expect(
       el.toHaveText('USER @ EXAMPLE.COM', { swaps: { '@': 'Q' } }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('live OCR retry evidence', () => {
+  const missing = { valueState: 'unavailable' as const, unavailableReason: 'anchor missing' };
+  const read = (value: string) => ({
+    value, traceName: 'ocr-live:field', traceImage: Buffer.from(value || 'empty'),
+  });
+
+  function setup(sequence: Array<Partial<ElementResult>>, crops = true) {
+    vi.useFakeTimers();
+    const live = makeLiveScreen(sequence);
+    live.matchOptions = () => ({ ocrSource: 'live' });
+    const el = makeElement({}, { ...live, [readCrops]: crops });
+    const attach = vi.spyOn(steps, 'attachOcrImage').mockResolvedValue(true);
+    return { el, attach };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  async function fail(el: ScreenElement, timeout = 150) {
+    const result = el.toHaveText('Settings saved', { timeout }).catch((e: Error) => e.message);
+    await vi.runAllTimersAsync();
+    const message = await result;
+    expect(message).toBeTypeOf('string');
+    return message;
+  }
+
+  it('pairs the first readable mismatch with its own crop and preserves the final reason', async () => {
+    const wrong = read('Settings failed');
+    const { el, attach } = setup([read(''), wrong, read('Later'), missing]);
+    const message = await fail(el, 450);
+    expect(message).toMatch(/^anchor missing\nFinal observation: attempt 4 \(\+450 ms\)/);
+    expect(message).toContain('Earlier observation: attempt 2 (+150 ms)');
+    expect(message).toContain('does not have text "Settings saved". Actual: "Settings failed"');
+    expect(attach).toHaveBeenCalledExactlyOnceWith('field OCR input (attempt 2)', wrong.traceImage);
+    expect(message).toContain('Attachment: field OCR input (attempt 2)');
+  });
+
+  it('pairs the joined parent mismatch with one identified live part from the same attempt', async () => {
+    const part = (name: string, value: string) => ({
+      ...read(value), name, location: zeroRect, isEmpty: !value, traceName: 'ocr-live:' + name,
+    });
+    const status = part('status', 'failed');
+    const parts = [
+      { ...part('prefix', 'Settings'), traceName: 'ocr-changes:prefix' },
+      part('empty', ''), status,
+    ];
+    const { el, attach } = setup([{ value: 'Settings failed', parts }, missing]);
+    const message = await fail(el);
+    expect(message).toContain('Actual: "Settings failed"');
+    expect(message).toContain('Part "status" read "failed"');
+    expect(attach).toHaveBeenCalledExactlyOnceWith('field.status OCR input (attempt 1)', status.traceImage);
+  });
+
+  it('never uses text at a rejected location or invents a read for a missing target', async () => {
+    const { el, attach } = setup([{ ...read('Settings saved'), ...missing }, missing]);
+    expect(await fail(el)).toBe('anchor missing');
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('reports a custom reader without promising an unavailable attachment', async () => {
+    const { el, attach } = setup([{
+      value: 'Settings failed', ocrRead: { reader: 'custom', rawText: 'Settings failed' },
+    }, missing]);
+    const message = await fail(el);
+    expect(message).toContain('OCR reader "custom" returned "Settings failed"');
+    expect(message).not.toContain('Attachment:');
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('describes an empty crop without claiming text was recognized', async () => {
+    const { el } = setup([read(''), missing]);
+    expect(await fail(el)).toContain('No readable text.');
+  });
+
+  it('honors disabled crop attachments and keeps calls independent', async () => {
+    const { el, attach } = setup([read('Settings failed'), missing], false);
+    const message = await fail(el);
+    expect(message).toContain('Settings failed');
+    expect(message).not.toContain('Attachment:');
+    expect(await fail(el)).toBe('anchor missing');
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('discards evidence on eventual success', async () => {
+    const { el, attach } = setup([read('Settings failed'), read('Settings saved'), missing]);
+    const result = el.toHaveText('Settings saved', { timeout: 150 });
+    await vi.runAllTimersAsync();
+    await result;
+    expect(await fail(el)).toBe('anchor missing');
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('keeps a single observation concise', async () => {
+    const { el, attach } = setup([read('Settings failed')]);
+    expect(await fail(el, 0)).toBe('Element "field" does not have text "Settings saved". Actual: "Settings failed"');
+    expect(attach).not.toHaveBeenCalled();
   });
 });
 

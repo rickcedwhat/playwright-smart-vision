@@ -109,7 +109,10 @@ which record owns the control. When records repeat, narrow the search with
 a distinctive record landmark and verify the result on the intended record.
 On `AmbiguousPlacementError`, inspect both candidate crops if available.
 For sensitive screens, use `vision.screen('customer', { placementCrops: false })`
-to omit these attachments.
+to omit these attachments and earlier live OCR crops. Observed text can
+still appear in failures. When a notification disappears, check the earlier
+observation and its OCR input before changing the template or timeout.
+A missing final anchor alone cannot tell you what appeared.
 The `strict` option below belongs to text lookup.
 
 For dynamic text, prefer a strict scoped lookup and the returned element's

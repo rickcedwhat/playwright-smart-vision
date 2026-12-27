@@ -32,7 +32,7 @@ import {
 } from './strategies.js';
 
 export interface BindOcrScreenOptions {
-  /** Attach competing control crops to Playwright reports. Defaults to true. */
+  /** Attach competing control crops and earlier live OCR inputs to Playwright reports. Defaults to true. */
   placementCrops?: boolean;
   /** Known ratio of live screenshot pixels to authored pixels. Does not change browser zoom. */
   scale?: number;

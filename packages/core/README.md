@@ -339,6 +339,16 @@ allowance such as `caseInsensitive` or `swaps`. For exact wording, remove
 Inherited rules can allow clipped reads or extra characters. Regexes operate on the original read. Field values
 keep their existing `toHaveValue()` comparison.
 
+**When a message disappears.** A live OCR check such as
+`await notifications.element('saveFeedback').toHaveText('Settings saved')`
+can read `Settings failed` before the notification disappears. If the check
+times out, the error keeps the final failure and shows the earlier mismatch
+with its attempt number and elapsed time. Elapsed times measure completed
+observations, including OCR. PSV keeps at most one earlier OCR input per
+assertion, preferring readable text. No new capture or OCR pass is needed.
+This also applies to positive `toContainText()` and `toHaveValue()` checks on
+named live OCR elements and parts.
+
 **Where OCR can run indirectly.** A successful visible wait, `getVariant()`
 or a screen refresh can extract other fields on that screen. Retrying
 state, availability, checkbox and confidence assertions can also trigger
@@ -499,10 +509,11 @@ It examines up to 64 locations per template. If that leaves the search
 incomplete, the action stops and asks for a more distinctive template.
 
 **Report privacy.** By default PSV attaches the two candidate crops to
-Playwright, even if you catch the error. These can include entered values.
+Playwright, even if you catch the error. Failed live text checks can also
+attach an earlier OCR input. These images can include entered values.
 Use `vision.screen('customer', { placementCrops: false })` to omit those
-images while keeping the placement check. This setting only affects these
-attachments. Local screenshots, trace settings and other diagnostics are
+images while keeping the checks. This setting only affects these attachments.
+The error message can still include observed text. Local screenshots, trace settings and other diagnostics are
 separate.
 
 The check applies to live template-backed `click`, `dblclick`, `hover`, `fill`,
