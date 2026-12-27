@@ -1,3 +1,4 @@
+import { readCrops, ReadRetryEvidence } from './read-retry-evidence.js';
 import { VISIBLE_CONFIDENCE } from './visual-confidence.js';
 import { scaleRevision } from './screen-scale.js';
 import { PNG } from 'pngjs';
@@ -64,6 +65,7 @@ export type WaitForOptions = {
 };
 
 export type LiveScreen = {
+  readonly [readCrops]?: boolean;
   readonly [scaleRevision]?: number;
   [hasLocationOverride]?(name: string): boolean;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
@@ -194,8 +196,10 @@ async function retryUntil(
   timeout: number,
   start: 'cached' | 'fresh' = 'cached',
   timing?: RetryTiming,
+  evidence?: ReadRetryEvidence,
 ): Promise<void> {
   const attempt = async (): Promise<string | undefined> => {
+    evidence?.beginAttempt();
     try {
       await live?.ensureFresh();
       sync();
@@ -205,12 +209,13 @@ async function retryUntil(
       throw error;
     }
   };
-  return retryAttempts(live, attempt, timeout, start, timing);
+  return retryAttempts(live, attempt, timeout, start, timing, evidence);
 }
 
 export async function retryAttempts(
   live: LiveScreen | undefined, attempt: () => Promise<string | undefined>,
   timeout: number, start: 'cached' | 'fresh', timing?: RetryTiming,
+  evidence?: ReadRetryEvidence,
 ): Promise<void> {
   // State assertions start on a new frame and charge it to their deadline.
   // Existing value assertions may start with a cached read before polling.
@@ -232,7 +237,7 @@ export async function retryAttempts(
     if (next === undefined) return;
     lastErr = next;
   }
-  throw new Error(lastErr);
+  throw new Error(evidence ? await evidence.describe(lastErr) : lastErr);
 }
 
 /**
@@ -531,7 +536,7 @@ export class ScreenElement {
           })
             ? undefined
             : `Element "${this.label}" does not contain text "${expected}". Actual: "${actual}"`;
-        }, expectTimeout(options?.timeout));
+        }, expectTimeout(options?.timeout), 'text');
       } finally {
         await this.withOverlay();
       }
@@ -572,7 +577,7 @@ export class ScreenElement {
           return matches(actual)
             ? undefined
             : `Element "${this.label}" does not have text ${formatExpected(expected)}${formatMatchNote(match)}. Actual: "${actual}"`;
-        }, expectTimeout(options?.timeout));
+        }, expectTimeout(options?.timeout), 'text');
       } finally {
         await this.withOverlay();
       }
@@ -610,7 +615,7 @@ export class ScreenElement {
           return ocrTextMatches(actual, expected, matchOpts)
             ? undefined
             : `Element "${this.label}" does not have value "${expected}"${formatMatchNote(match)}. Actual: "${actual}"`;
-        }, expectTimeout(options?.timeout));
+        }, expectTimeout(options?.timeout), 'text');
       } finally {
         await this.withOverlay();
       }
@@ -966,19 +971,25 @@ export class ScreenElement {
     return match;
   }
 
-  private async retryAssertion(check: () => string | undefined, timeout: number): Promise<void> {
+  private async retryAssertion(check: () => string | undefined, timeout: number, kind?: 'text'): Promise<void> {
     // A selected value may have changed via another screen/menu or direct page input.
-    if (this.resolvedMatch().ocrSource === 'live') this.live?.markDirty();
+    const liveRead = this.resolvedMatch().ocrSource === 'live';
+    if (liveRead) this.live?.markDirty();
+    const evidence = liveRead && kind === 'text'
+      ? new ReadRetryEvidence(this.label, this.live?.[readCrops] ?? true)
+      : undefined;
     return retryUntil(this.live, () => {
       this.syncResult();
       if (this.result.valueState === 'unavailable') throw new LiveValueUnavailableError((this.result.unavailableReason ?? 'Value unavailable') + appearanceNote(this.result));
     }, () => {
       const failure = check();
       const read = this.result.ocrRead;
-      return failure && read
+      const message = failure && read
         ? failure + ` OCR reader "${read.reader}" returned ${JSON.stringify(read.rawText)}.`
         : failure;
-    }, timeout);
+      if (message) evidence?.remember(this.result, message);
+      return message;
+    }, timeout, 'cached', undefined, evidence);
   }
 
   private async copyFromField(timeout?: number): Promise<string> {

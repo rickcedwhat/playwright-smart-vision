@@ -19,12 +19,13 @@ export async function ocrStep<T>(title: string, body: () => Promise<T>): Promise
   return test.step(title, body, { box: true });
 }
 
-export async function attachOcrImage(name: string, buffer: Buffer): Promise<void> {
+export async function attachOcrImage(name: string, buffer: Buffer): Promise<boolean> {
   const test = await getTest();
-  if (!test) return;
+  if (!test) return false;
   try {
     await test.info().attach(name, { body: buffer, contentType: 'image/png' });
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 
 /**

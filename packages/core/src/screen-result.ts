@@ -1,3 +1,4 @@
+import { readCrops } from './read-retry-evidence.js';
 import type { ExtractionOptions } from './field-extractor.js';
 import { scaleRevision, scaledAssets, type ScaledAssets } from './screen-scale.js';
 import { PNG } from 'pngjs';
@@ -236,6 +237,8 @@ export class ScreenResult {
     }
     throw new Error(`Element "${name}" not found in screen results`);
   }
+
+  get [readCrops](): boolean { return this.host?.placementCrops ?? true; }
 
   templateManagerLink(element: string): string | undefined {
     const base = getGlobalConfig().templateManager;
