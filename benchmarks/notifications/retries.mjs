@@ -13,13 +13,15 @@ import { cleanupOCR, getOCRUtil } from '../../packages/core/dist/utils/ocr.js';
 import { notificationControl } from './fixture.mjs';
 import { installReplay, watchSurfaces } from './surfaces.mjs';
 import { checkRetry } from './retry-checks.mjs';
+import { lifecycle, replay, replayModes, saveInputs } from './handoff.mjs';
 import { runCost } from './cost.mjs';
 
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
 const { chromium, firefox, webkit } = require('@playwright/test');
 const engines = { chromium, firefox, webkit };
-const crossEngine = process.argv[3]?.startsWith('--engine=');
-const engine = crossEngine ? process.argv[3].slice('--engine='.length) : 'chromium';
+const handoff = process.argv[3] === '--handoff';
+const crossEngine = handoff || process.argv[3]?.startsWith('--engine=');
+const engine = crossEngine && !handoff ? process.argv[3].slice('--engine='.length) : 'chromium';
 assert(Object.hasOwn(engines, engine), 'Expected chromium, firefox or webkit');
 assert(process.argv.length <= 4 && (!process.argv[3] || crossEngine ||
   ['--surfaces', '--cost', '--limits', '--per-canvas'].includes(process.argv[3])), 'Unknown retry benchmark option');
@@ -38,7 +40,7 @@ const cost = limits || process.argv[3] === '--cost';
 const surfaces = cost || process.argv[3] === '--surfaces';
 const methods = surfaces ? ['poll150', 'first350', 'all350', 'all150'] : ['poll150', 'poll40', 'dedup150', crossEngine ? 'all150' : 'signal'];
 const modes = surfaces ? ['normal', 'second', 'overlay', 'replaced', 'unsupported', 'blocked', 'missing']
-  : ['normal', 'missing', 'wrong', 'duplicate', 'busy'];
+  : ['normal', 'missing', 'wrong', 'duplicate', 'busy', ...(handoff ? replayModes : [])];
 const budget = 700;
 const now = () => performance.now();
 const summary = [];
@@ -205,7 +207,7 @@ async function measure(page, extractor, method, offset, minGap = 0) {
 }
 
 async function run(page, extractor, expected, mode, duration, offset, method, metrics) {
-  if (surfaces) await page.evaluate(ms => { window.duration = ms; }, duration);
+  if (surfaces || replayModes.includes(mode)) await page.evaluate(ms => { window.duration = ms; }, duration);
   else await page.mouse.click(170 + presets.indexOf(duration) * 110, 234);
   await page.evaluate(() => { window.paints = []; window.renderSamples = []; });
   let result, subscriptions, observer;
@@ -261,6 +263,7 @@ async function run(page, extractor, expected, mode, duration, offset, method, me
     ...frame, duplicate: i > 0 && bytes.equals(frames[i - 1].bytes),
     exact: crop(bytes).equals(expected),
   }));
+  if (handoff) await saveInputs(output, frames, observations);
   const last = observations.at(-1);
   const accepted = last.confidence >= VISIBLE_CONFIDENCE;
   if (method === 'follow150' && accepted && last.exact) {
@@ -280,9 +283,13 @@ try {
   await ensureOcrRuntime();
   extractor = new FieldExtractor(await getOCRUtil());
   for (const mode of modes) {
-    const ordinary = surfaces ? mode !== 'missing' : mode === 'normal' || mode === 'busy';
+    const boundary = replayModes.includes(mode);
+    const ordinary = boundary || (surfaces ? mode !== 'missing' : mode === 'normal' || mode === 'busy');
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    if (!surfaces || mode === 'normal') {
+    if (boundary) {
+      await page.addInitScript(instrument, true);
+      await replay(page, output, mode);
+    } else if (!surfaces || mode === 'normal') {
       const file = path.join(temp, mode + '.html');
       await fs.writeFile(file, ordinary ? html : notificationControl(html, mode));
       await page.addInitScript(instrument, !!crossEngine);
@@ -299,7 +306,20 @@ try {
       const check = await extractor.locateOnScreenshot(path.join(output, 'saved.png'), config);
       assert(check.confidence >= VISIBLE_CONFIDENCE && check.location.x === clip.x && check.location.y === clip.y);
     }
-    const expected = PNG.sync.read(await fs.readFile(config.templatePath)).data;
+    let expected = PNG.sync.read(await fs.readFile(config.templatePath)).data;
+    if (boundary) {
+      await page.evaluate(() => window.calibrate(true));
+      const reference = crop(await page.screenshot());
+      if (mode === 'video') {
+        // Video color conversion is lossy. Verify its reference against the
+        // original independently before checking exact replay bytes.
+        const delta = reference.reduce((sum, v, i) => sum + Math.abs(v - expected[i]), 0);
+        assert(delta / reference.length < 5, 'Video reference drifted from the saved toast');
+      } else assert(reference.equals(expected), 'Replay changed reference pixels: ' + mode);
+      expected = reference;
+      await page.evaluate(() => window.calibrate(false));
+      assert(!crop(await page.screenshot()).equals(expected));
+    }
     if (cost) {
       await page.close();
       const trial = (page, ...args) => run(page, extractor, expected, ...args);
@@ -324,7 +344,7 @@ try {
         assert.equal(crop(frame).equals(expected), show, 'Unexpected replay pixels: ' + mode);
       }
     }
-    const durations = surfaces
+    const durations = boundary ? [50, 100, 250] : surfaces
       ? (ordinary ? [100, 500] : [100])
       : mode === 'normal' ? [50, 100, 250] : mode === 'busy' ? [100] : [250];
     for (const duration of durations) {
@@ -334,6 +354,7 @@ try {
         for (const method of methods.slice(first).concat(methods.slice(0, first))) {
           const row = await run(page, extractor, expected, mode, duration, offset, method);
           if (crossEngine) checkRetry(row, VISIBLE_CONFIDENCE);
+          if (mode === 'tainted' && method === 'all150') assert.equal(row.subscriptions, 0);
           rows.push(row);
           await fs.appendFile(path.join(output, 'runs.jsonl'), JSON.stringify(row) + '\n');
         }
@@ -346,6 +367,10 @@ try {
       }
     }
     await page.close();
+  }
+  if (handoff) {
+    const result = await lifecycle(browser);
+    await fs.writeFile(path.join(output, 'lifecycle.json'), JSON.stringify(result, null, 2) + '\n');
   }
   await fs.writeFile(path.join(output, 'summary.json'), JSON.stringify({
     [engine]: browser.version(), threshold: VISIBLE_CONFIDENCE, budget, summary,

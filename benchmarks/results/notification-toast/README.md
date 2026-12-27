@@ -9,6 +9,67 @@ offers 1,000, 250, 100 and 50 ms presets.
 
 [Fresh agent on the 250 ms preset](short-toast/README.md)
 
+## Where did the toast go?
+
+[Reproduce the comparison](../../README.md#replay-retry-screenshots-through-the-recording-scanner) · [All measurements](handoff.csv)
+
+The same **Save settings** click can leave three very different traces.
+These are actual scanner crops from the 50 ms success trial and a
+wrong-message control.
+
+| Before Save | Saved | Failed |
+| --- | --- | --- |
+| ![Empty notification area](handoff-before.png) | ![Settings saved](handoff-saved.png) | ![Settings failed](handoff-failed.png) |
+
+**Capture.** Of 260 positive searches, 189 captured the saved toast. In
+the other 71, the scanner had no saved frame to work with. For example,
+with the 50 ms preset and a 25 ms trigger offset, the default schedule
+missed it. The frame-assisted search exported the saved crop 67 ms after
+its first screenshot completed.
+
+**Discovery.** All 189 captured successes appeared in scanner crops.
+These searches stop at a match, so the saved frame is typically the last
+frame. This measures whether the handoff lost evidence. It cannot predict
+recall on arbitrary recordings or prove an agent inspected a crop.
+
+**Recognition.** All four schedules accepted the wrong message with the
+whole-toast template at 0.70. The independent pixel check rejected all four.
+The four absent and four wrong-location searches stayed negative. Use a
+named live OCR read for wording in a real test, as shown below.
+
+```ts
+await notifications.element('saveSettings').click();
+await notifications.element('saveFeedback').toHaveText('Settings saved', { timeout: 1500 });
+```
+
+### What changed with the schedule?
+
+Five offsets per cell, one Chromium 153.0.8010.12 run. The search started
+before the click. The last column skips duplicate PNGs and wakes on a
+canvas frame or a 150 ms fallback, whichever comes first.
+
+| Surface and duration | 150 ms | 40 ms | 150 ms with deduplication | Frame + fallback |
+| --- | ---: | ---: | ---: | ---: |
+| Demo canvas, 50 ms | 1/5 | 4/5 | 1/5 | 5/5 |
+| WebGL2, 50 ms | 1/5 | 4/5 | 1/5 | 5/5 |
+| Video drawn to canvas, 50 ms | 1/5 | 5/5 | 1/5 | 5/5 |
+| Cross-origin canvas, 50 ms | 1/5 | 5/5 | 1/5 | 1/5 |
+| Demo with unrelated animation, 100 ms | 2/5 | 5/5 | 2/5 | 5/5 |
+
+At 250 ms every schedule caught all five offsets on all four surfaces.
+The cross-origin image made the canvas unreadable to `captureStream()`.
+Page screenshots still worked. The video replay used two local MediaStream
+frames with no remote desktop transport or network jitter. A navigation
+check stopped the observer track on page hide. Opening another tab left
+the fixture reporting `visible`, so hidden-tab behavior remains unverified.
+
+**Keep the default.** On the idle no-toast control, deduplication reduced
+five searches to one without improving short-toast coverage. During unrelated
+animation it skipped just one of 16 screenshots. Frame wakeups helped on
+supported surfaces but could not replace a timer. Keep per-call variant
+polling for known brief states and avoid a global faster default. The
+[agent trial](short-toast/README.md) is separate from this scripted comparison.
+
 ## Live Playwright checks
 
 - **Immediate capture:** a whole-toast template and OCR below the

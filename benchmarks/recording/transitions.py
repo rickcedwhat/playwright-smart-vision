@@ -82,6 +82,17 @@ def combine(a, b):
     return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
 
 
+def same_burst(a, b, area):
+    """Keep a local change distinct from a cut or activity elsewhere."""
+    def broad(box):
+        return (box[2] - box[0]) * (box[3] - box[1]) >= area * 0.25
+
+    if broad(a) != broad(b):
+        return False
+    return (max(a[0], b[0]) <= min(a[2], b[2]) + MIN_SPAN and
+            max(a[1], b[1]) <= min(a[3], b[3]) + MIN_SPAN)
+
+
 def scan(recording, width, height, timestamps):
     scaled_width = min(width, ANALYSIS_WIDTH)
     scaled_height = max(1, round(height * scaled_width / width))
@@ -100,7 +111,8 @@ def scan(recording, width, height, timestamps):
                 continue
             changed, bounds = delta
             event = events[-1] if events else None
-            if event and timestamps[index] - timestamps[event["after"]] <= BURST_GAP_SECONDS + 1e-9:
+            if (event and timestamps[index] - timestamps[event["after"]] <= BURST_GAP_SECONDS + 1e-9
+                    and same_burst(event["bounds"], bounds, scaled_width * scaled_height)):
                 event["after"] = index
                 event["bounds"] = combine(event["bounds"], bounds)
                 if changed > event["changedPixels"]:
@@ -185,6 +197,9 @@ def render_report(output, evidence):
         sections.append(f'<section id="event-{index:03d}"><h2>{index}. {event["start"]["seconds"]:.3f} s · {event["scope"]} change</h2>'
                         f'<div class="frames">{"".join(views)}</div></section>')
     source = evidence["source"]
+    gap = source["largestFrameGapSeconds"]
+    coverage = (f"Longest gap between frames: {gap * 1000:.1f} ms." if gap is not None
+                else "Only one frame was recorded. There are no transitions to compare.")
     (output / "review.html").write_text(f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Recording transitions</title>
@@ -196,7 +211,11 @@ section{{background:white;border:1px solid #d4dfe8;padding:14px;margin:12px 0}}h
 <h1>Recording transitions</h1>
 <p>{html.escape(source["filename"])} · {source["frames"]} decoded frames · {len(sections)} candidate changes</p>
 <p>Times are relative to the first frame. Inspect the crops to decide what changed.
-Small or low-contrast changes can be missed. A state absent from the recording cannot be recovered.</p>
+Small or low-contrast changes can be missed.</p>
+<p>{coverage} A brief state could fall entirely between frames. If timing matters and the
+evidence is incomplete, request a better recording.</p>
+<p>Review each observed state as covered, intentionally deferred or uncertain.
+Record the crop and timestamp separately from the assertion and duration actually tested.</p>
 <p><a href="transitions.json">Download timestamps and crop bounds (JSON)</a></p>
 {''.join(sections) or '<p>No candidate changes were found.</p>'}
 </html>
