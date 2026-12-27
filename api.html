@@ -328,6 +328,15 @@ allowance such as <code>caseInsensitive</code> or <code>swaps</code>. For exact 
 <code>overflow</code> from the assertion and any applicable part, element or OCR strategy.
 Inherited rules can allow clipped reads or extra characters. Regexes operate on the original read. Field values
 keep their existing <code>toHaveValue()</code> comparison.</p>
+<p><strong>When a message disappears.</strong> A live OCR check such as
+<code>await notifications.element(&#39;saveFeedback&#39;).toHaveText(&#39;Settings saved&#39;)</code>
+can read <code>Settings failed</code> before the notification disappears. If the check
+times out, the error keeps the final failure and shows the earlier mismatch
+with its attempt number and elapsed time. Elapsed times measure completed
+observations, including OCR. PSV keeps at most one earlier OCR input per
+assertion, preferring readable text. No new capture or OCR pass is needed.
+This also applies to positive <code>toContainText()</code> and <code>toHaveValue()</code> checks on
+named live OCR elements and parts.</p>
 <p><strong>Where OCR can run indirectly.</strong> A successful visible wait, <code>getVariant()</code>
 or a screen refresh can extract other fields on that screen. Retrying
 state, availability, checkbox and confidence assertions can also trigger
@@ -445,10 +454,11 @@ still escape detection if it looks substantially different.</p>
 It examines up to 64 locations per template. If that leaves the search
 incomplete, the action stops and asks for a more distinctive template.</p>
 <p><strong>Report privacy.</strong> By default PSV attaches the two candidate crops to
-Playwright, even if you catch the error. These can include entered values.
+Playwright, even if you catch the error. Failed live text checks can also
+attach an earlier OCR input. These images can include entered values.
 Use <code>vision.screen(&#39;customer&#39;, { placementCrops: false })</code> to omit those
-images while keeping the placement check. This setting only affects these
-attachments. Local screenshots, trace settings and other diagnostics are
+images while keeping the checks. This setting only affects these attachments.
+The error message can still include observed text. Local screenshots, trace settings and other diagnostics are
 separate.</p>
 <p>The check applies to live template-backed <code>click</code>, <code>dblclick</code>, <code>hover</code>, <code>fill</code>,
 <code>check</code>, <code>uncheck</code> and <code>selectOption</code> calls. For parts it checks the parent.
