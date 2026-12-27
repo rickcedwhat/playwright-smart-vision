@@ -117,7 +117,7 @@ Write tests and screen assets under /app/submission. Run the finished test three
   if (mode === 'guided-crops' || short) {
     fs.appendFileSync(instruction, `
 Before authoring, use /app/input/transitions/transitions.json as an index to the
-flagged PNGs. Open and visually inspect the actual before, peak, and after
+flagged PNGs. Open and visually inspect the actual before, start, peak, and after
 crops for each candidate. A contact sheet is fine if the crops stay legible.
 Reading the timeline or sampling the video alone does not complete this
 review. Use the images to decide which candidates matter for this flow.
@@ -125,7 +125,10 @@ review. Use the images to decide which candidates matter for this flow.
 In AUTHORING-REPORT.md, list the candidate images you inspected and cite the
 filenames and timestamps that support your observations. Distinguish what the
 recording showed from what you verified in the live app. Leave unreadable or
-ambiguous observations unresolved.
+ambiguous observations unresolved. Mark each observed state as covered,
+intentionally deferred or uncertain. Include the tested duration and assertion
+for covered states. If the recording has a gap that could hide the state,
+request a better capture instead of assuming it was absent.
 `);
   }
   fs.copyFileSync(fileURLToPath(new URL('../../packages/demo-app/index.html', import.meta.url)), app);

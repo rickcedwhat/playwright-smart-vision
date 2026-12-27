@@ -206,12 +206,47 @@ gaps in automation. The scanner compares adjacent decoded frames at their
 source timestamps and uses grayscale differences to nominate regions. A
 burst can contain multiple changes. Its evidence includes the frame before
 the burst, the first and largest changes, and the last changed frame.
-It filters isolated thin changes such as a caret. A burst can merge unrelated
-changes, and small, low-contrast, or luminance-equivalent changes can be missed.
+It filters isolated thin changes such as a caret. Nearby changes can share a
+burst, but a distant region or a switch between local and broad changes
+starts a new one. Changes in the same frame still share a bounding box.
+Small, low-contrast, or luminance-equivalent changes can be missed.
 A decoded-frame gap may hide a state entirely.
 
 See the [CRM and synthetic-fixture results](results/recording-transitions/README.md)
 for the observed Saving state and short-hold checks.
+
+### Replay retry screenshots through the recording scanner
+
+Run from the repository root with the core dependencies installed, Chromium
+with WebGL2 and MediaStream support, Python 3.11+, FFmpeg and FFprobe.
+Choose a new local output directory. Only synthetic fixture data is used.
+
+```sh
+pnpm build
+out=$(mktemp -d)/handoff
+node benchmarks/notifications/retries.mjs "$out" --handoff
+python3 -m benchmarks.notifications.scan_retries "$out"
+```
+
+The first command after setup runs 272 searches and saves each distinct
+screenshot by digest after timing the search. The second remuxes each
+search as a lossless PNG sequence using screenshot completion times rounded
+to milliseconds. It keeps duplicate observations and gaps. No extra frames
+are captured. These are the frames the matcher received, not a continuous
+recording of the browser.
+
+The scanner publishes `scanner/` only after it validates all trial counts.
+If the scan is interrupted, rerun the Python command against the same captures.
+An existing completed report is preserved.
+
+Open `scanner/comparison.csv` for counts by schedule and surface. Follow
+`scanner/results.jsonl` to the per-search `review.html`, crops and
+`transitions.json`. A scanner hit requires an exported frame with the
+independently verified saved toast and a region containing the entire toast.
+A missing target, a target present throughout with no transition, and a
+scanner miss have different outcomes. Read `runs.jsonl` for each timed
+observation and `lifecycle.json` for navigation cleanup and actual tab
+visibility. [Measured results](results/notification-toast/README.md#where-did-the-toast-go).
 
 ### Compare fresh CRM agents with and without transition evidence
 

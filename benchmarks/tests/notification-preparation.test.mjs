@@ -77,7 +77,7 @@ test('notification authoring inputs differ only in transition evidence', () => {
     for (const file of sharedFiles(recordingOnly)) assert.deepEqual(read(recordingOnly, file), read(withCrops, file), file);
     const instructions = read(guidedCrops, 'instruction.md').toString();
     assert.ok(instructions.startsWith(read(withCrops, 'instruction.md').toString()));
-    assert.match(instructions, /Open and visually inspect the actual before, peak, and after/);
+    assert.match(instructions, /Open and visually inspect the actual before, start, peak, and after/);
     assert.match(instructions, /cite the\s+filenames and timestamps/);
     const { instructionSha256: guidedInstructions, ...guided } = JSON.parse(read(guidedCrops, provenancePath));
     assert.equal(guidedInstructions, sha(instructions));
@@ -94,7 +94,8 @@ test('notification authoring inputs differ only in transition evidence', () => {
     execFileSync(process.execPath, [prepare, base, short, scanner, 'short-toast']);
     const brief = read(short, 'instruction.md').toString();
     assert.match(brief, /Select the 250 ms preset and verify it is active/);
-    assert.match(brief, /visually inspect the actual/);
+    assert.match(brief, /visually inspect the actual before, start, peak, and after/);
+    assert.match(brief, /intentionally deferred or uncertain/);
     assert.doesNotMatch(brief, /at the default duration|pollInterval|fps/i);
     const contract = read(short, payload + '/acceptance-contract.json');
     assert.deepEqual(contract, read(short, 'tests/acceptance-contract.json'));
