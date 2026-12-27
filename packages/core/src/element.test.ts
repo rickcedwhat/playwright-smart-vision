@@ -287,6 +287,22 @@ describe('live OCR retry evidence', () => {
     expect(message).toContain('Attachment: field OCR input (attempt 2)');
   });
 
+  it('pairs the joined parent mismatch with one identified live part from the same attempt', async () => {
+    const part = (name: string, value: string) => ({
+      ...read(value), name, location: zeroRect, isEmpty: !value, traceName: 'ocr-live:' + name,
+    });
+    const status = part('status', 'failed');
+    const parts = [
+      { ...part('prefix', 'Settings'), traceName: 'ocr-changes:prefix' },
+      part('empty', ''), status,
+    ];
+    const { el, attach } = setup([{ value: 'Settings failed', parts }, missing]);
+    const message = await fail(el);
+    expect(message).toContain('Actual: "Settings failed"');
+    expect(message).toContain('Part "status" read "failed"');
+    expect(attach).toHaveBeenCalledExactlyOnceWith('field.status OCR input (attempt 1)', status.traceImage);
+  });
+
   it('never uses text at a rejected location or invents a read for a missing target', async () => {
     const { el, attach } = setup([{ ...read('Settings saved'), ...missing }, missing]);
     expect(await fail(el)).toBe('anchor missing');

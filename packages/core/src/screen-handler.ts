@@ -192,6 +192,7 @@ export async function runHandlers(shot: string, host: ScreenHost, page: Page): P
         screen: entry.screenConfig,
         ...(host.locator && { locator: host.locator }),
         shotDir: host.shotDir,
+        ...(host.placementCrops !== undefined && { placementCrops: host.placementCrops }),
         ...(host.actions !== undefined && { actions: host.actions }),
         ...(host.unhover !== undefined && { unhover: host.unhover }),
       };

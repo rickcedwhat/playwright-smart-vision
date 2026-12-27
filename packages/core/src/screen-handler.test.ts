@@ -1,3 +1,5 @@
+import * as steps from './ocr-step.js';
+import { loadScreen } from './configure.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { addScreenHandler, removeScreenHandler, clearScreenHandlers, withTestScreenHandlers, runHandlers } from './screen-handler.js';
 import { ScreenResult } from './screen-result.js';
@@ -234,6 +236,29 @@ describe('runHandlers — screen form', () => {
 describe('runHandlers — dotted element form', () => {
   beforeEach(() => {
     clearScreenHandlers();
+  });
+
+  it.each([false, true])('respects placementCrops=%s for a handler OCR mismatch', async placementCrops => {
+    const host = { ...makeHost(), unhover: false, placementCrops };
+    vi.mocked(loadScreen).mockReturnValueOnce({
+      ...host.screen, elementConfigs: [{ name: 'ok', templatePath: '/tmp/ok.png', ocrSource: 'live' }],
+    });
+    const field = { name: 'ok', location: { x: 10, y: 20, width: 80, height: 30 }, isEmpty: false };
+    const crop = Buffer.from('input');
+    host.extractor.extractElements
+      .mockResolvedValueOnce({ elements: [{ ...field, value: 'failed', traceName: 'ocr-live:ok', traceImage: crop }] })
+      .mockResolvedValue({ elements: [{ ...field, value: '', valueState: 'unavailable', unavailableReason: 'anchor missing' }] });
+    const attach = vi.spyOn(steps, 'attachOcrImage').mockResolvedValue(true);
+    try {
+      addScreenHandler('license-warning.ok', async (el: ScreenElement) => {
+        await el.toHaveText('saved', { timeout: 150 });
+      }, { noWaitAfter: true });
+      await expect(runHandlers('/tmp/shot.png', host, makePage())).rejects.toThrow(/anchor missing[\s\S]*Actual: "failed"/);
+      if (placementCrops) expect(attach).toHaveBeenCalledExactlyOnceWith('ok OCR input (attempt 1)', crop);
+      else expect(attach).not.toHaveBeenCalled();
+    } finally {
+      attach.mockRestore();
+    }
   });
 
   it('passes a ScreenElement to the callback', async () => {
