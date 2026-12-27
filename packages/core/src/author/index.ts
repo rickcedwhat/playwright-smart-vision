@@ -41,3 +41,4 @@ export { ReadGeometryError, type ReadGeometry } from '../read-geometry.js';
 
 export { discoverTemplates, type DiscoveredElement } from './discover.js';
 export { validateScreenTemplates, type TemplateIssue } from './validate-templates.js';
+export { validateScreen, type ValidateScreenOptions, type ScreenValidation, type TargetValidation } from './validate-screen.js';

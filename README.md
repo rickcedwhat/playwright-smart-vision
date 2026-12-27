@@ -95,6 +95,27 @@ appearances. Source files and image previews are paths relative to
 Check `issues` for unreadable definitions and missing or unsafe asset paths.
 Use `identifyScreen` or `probeElement` to compare against a fresh screenshot.
 
+### Check a saved screen across several screenshots
+
+After Apply, check whether each target can be located and its read regions
+still fit when the window moves or a panel opens.
+
+```ts
+import { validateScreen } from '@rickcedwhat/playwright-smart-vision/author';
+
+const result = await validateScreen({
+  storageRoot: './screens',
+  screen: 'inventory',
+  screenshots: ['moved.png', 'covered.png'],
+});
+console.log(result.status, result.issues, result.captures);
+```
+
+Inspect `review` results for missing or ambiguous targets. An optional control
+may be hidden on purpose. An `invalid` result flags broken assets, configuration
+or geometry. See the [core guide](packages/core/README.md#validate-a-stored-screen)
+for visual reports and timing.
+
 ### Compare a saved screen with a fresh capture
 
 ```ts

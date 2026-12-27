@@ -60,14 +60,14 @@ function requireUniquePlacement(scope: PlacementScope, name: string, best: Peak,
   throw new AmbiguousTextError(`Ambiguous landmark "${name}" in ${scope}. Candidate bounds (screenshot pixels): ${JSON.stringify(bounds)}. Choose a more distinctive template.`);
 }
 
-function requestedRect(base: Rect, inner: Rect): Rect {
+export function requestedRect(base: Rect, inner: Rect): Rect {
   return {
     x: Math.round(base.x + inner.x), y: Math.round(base.y + inner.y),
     width: Math.round(inner.width), height: Math.round(inner.height),
   };
 }
 
-function boundedValueRect(base: Rect, inner: Rect, width: number, height: number): boolean {
+export function boundedValueRect(base: Rect, inner: Rect, width: number, height: number): boolean {
   if (![inner.x, inner.y, inner.width, inner.height].every(Number.isFinite)) return false;
   const { x, y, width: w, height: h } = requestedRect(base, inner);
   return w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= width && y + h <= height;

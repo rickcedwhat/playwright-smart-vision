@@ -36,10 +36,14 @@ export async function resolveScreenDirectory(storageRoot: string, screen: string
   return directory;
 }
 
-export async function readScreenIndex(directory: string): Promise<unknown[]> {
+export async function readScreenDefinition(directory: string) {
   const index = JSON.parse((await readLibraryFile(directory, 'index.json')).toString('utf8'));
   if (!Array.isArray(index?.elements)) throw new Error('Missing elements array in index.json');
-  return index.elements;
+  return { elements: index.elements as unknown[], ready: index.ready };
+}
+
+export async function readScreenIndex(directory: string): Promise<unknown[]> {
+  return (await readScreenDefinition(directory)).elements;
 }
 
 export async function readTarget(directory: string, row: unknown, maxBytes?: number): Promise<Target> {

@@ -81,6 +81,42 @@ screenshot is valid. Use a running app to verify that each state matches.
 The validator accepts local non-interlaced PNGs up to 64 MiB and 32 million
 pixels each. It leaves the screen and files unchanged.
 
+## Validate a stored screen
+
+Use `validateScreen` after Apply or when maintaining a Template Manager
+screen. It reads the saved `index.json`, reference and templates, then checks
+each target once per representative PNG using the default placement rules.
+Use `validateScreenTemplates` for hand-written definitions.
+
+```ts
+import { validateScreen } from '@rickcedwhat/playwright-smart-vision/author';
+
+const result = await validateScreen({
+  storageRoot: './screens',
+  screen: 'inventory',
+  screenshots: ['moved.png', 'covered.png'],
+});
+console.log(result.status, result.issues, result.captures);
+```
+
+- `ok` means every target matched and the configured regions fit.
+- `review` flags warnings, ambiguous placements or missing targets. Check
+  whether the control should be visible in that particular capture.
+- `invalid` flags errors such as missing files or a read region falling off
+  the image. Check `issues`, capture errors and individual target errors.
+  An inaccessible screen or malformed index can reject the call.
+
+For example, the SKU header may still match when the first row below it
+falls outside the screenshot. Inspect `target.regions` for the requested
+bounds and `fits`. Use `validateRead` to check the actual text separately.
+Placement checks do no OCR, perform no actions and write no files.
+
+Set `includeReport: true` to get `result.reportHtml`. Save it locally with
+`writeFile` or attach it as HTML to a test. It embeds the entire screenshots,
+so treat it as sensitive. Set `timings: true` for per-target `elapsedMs`
+including placement and region checks. These local measurements exclude
+frame loading, retries and OCR. Both options are off by default.
+
 ## Accept interchangeable images
 
 A hand-written `defineScreen` element can use a single filename or several

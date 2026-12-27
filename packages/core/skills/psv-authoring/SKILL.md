@@ -5,7 +5,7 @@ metadata:
   library: "@rickcedwhat/playwright-smart-vision"
   library_version: "0.5.0"
   type: core
-  source_paths: "src/author/detect.ts, src/author/suggest.ts, src/author/observations.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts"
+  source_paths: "src/author/detect.ts, src/author/suggest.ts, src/author/observations.ts, src/author/captures.ts, src/author/apply.ts, src/author/options.ts, src/author/inspect.ts, src/author/compare.ts, src/author/validate-read.ts, src/author/validate-screen.ts"
 ---
 
 # Author editable screen assets
@@ -18,6 +18,13 @@ paths relative to the library root. Check each screen's `issues` for missing
 or unreadable assets. Use `identifyScreen` or `probeElement` when you need to
 compare the saved library with a fresh screenshot. For a new project with no
 storage root yet, start with capture, which creates the directory.
+
+After Apply or during maintenance, use `validateScreen({ storageRoot, screen,
+screenshots })` with representative PNG paths. Inspect issues, per-capture
+errors and target placements before changing templates. A hidden optional
+control can legitimately be unmatched. Check text separately with
+`validateRead`. Only request `includeReport: true` when the full screenshots
+can be included in a local HTML report.
 
 When asked to check Template Manager notes, resolve the configured
 screens directory to its real path. Look beside it in
