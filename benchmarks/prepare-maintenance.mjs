@@ -2,14 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { validatePreparedInputs } from './negative-controls.mjs';
+import { checkReplayGuidance, requireReview } from './creation-gate.mjs';
 import { crmControl } from './recording/crm-control.mjs';
 import { includeSubmissionEntry, submissionHash } from './recording/transition-submission.mjs';
 import { treeHash } from './recovery/fingerprint.mjs';
 
-const [prepared, trial, output, mode] = process.argv.slice(2);
+const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const [prepared, trial, output, mode, baseline, reviewFile] = process.argv.slice(2);
 if (!prepared || !trial || !output || !['baseline', 'maintenance', 'standard', 'alternate', 'regression', 'missing'].includes(mode)) {
-  throw new Error('Usage: prepare-maintenance.mjs <creation-task> <creation-or-maintenance-trial> <new-task> <mode>');
+  throw new Error('Usage: prepare-maintenance.mjs <creation-task> <creation-or-maintenance-trial> <new-task> <mode> [baseline-trial review.json]');
 }
 const repo = fs.realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const root = path.join(repo, 'benchmarks/.prepared');
@@ -26,6 +29,25 @@ treeHash(preparedRoot); // Reject symlinks before copying and rewriting any file
 const preparedProvenance = JSON.parse(fs.readFileSync(path.join(preparedRoot, 'environment/payload/provenance.json')));
 const trialProvenance = JSON.parse(fs.readFileSync(path.join(trial, 'artifacts/provenance.json')));
 validatePreparedInputs(preparedRoot, preparedProvenance);
+// These modes start from the original frozen task. Later controls replay a
+// maintenance trial whose task, instructions and app have deliberately changed.
+if (mode === 'baseline' || mode === 'maintenance') {
+  if (!isDeepStrictEqual(preparedProvenance, trialProvenance)) {
+    throw new Error('Use the exact creation task recorded by the seed trial, including its instructions and guidance.');
+  }
+  const guidance = path.join(preparedRoot, 'environment/payload/AGENTS.md');
+  if ((preparedProvenance.guidanceSha256 || fs.existsSync(guidance)) &&
+      sha(guidance) !== preparedProvenance.guidanceSha256) {
+    throw new Error('Prepared input bytes changed: guidanceSha256');
+  }
+} else if (trialProvenance.creationGate) {
+  const gate = trialProvenance.creationGate;
+  checkReplayGuidance(trialProvenance, path.join(trial, 'artifacts'), gate);
+  checkReplayGuidance(preparedProvenance, path.join(preparedRoot, 'environment/payload'), gate);
+  if (preparedProvenance.taskSha256 !== gate.creationTaskSha256) {
+    throw new Error('Replay must use the reviewed creation task configuration.');
+  }
+}
 if (mode === 'maintenance') {
   const agentContract = fs.readFileSync(path.join(preparedRoot, 'environment/payload/acceptance-contract.json'));
   const verifierContract = fs.readFileSync(path.join(preparedRoot, 'tests/acceptance-contract.json'));
@@ -47,6 +69,11 @@ if (['baseline', 'maintenance'].includes(mode) && (!evaluation.automatedChecksPa
 }
 const submission = path.join(trial, 'artifacts/submission');
 const seedHash = submissionHash(submission);
+const creationGate = mode === 'maintenance' ? requireReview(trial, baseline, reviewFile, seedHash, preparedRoot)
+  : trialProvenance.creationGate;
+if (mode === 'maintenance' && destination.startsWith(fs.realpathSync(baseline) + path.sep)) {
+  throw new Error('Output must be outside the frozen baseline.');
+}
 fs.mkdirSync(destination);
 fs.cpSync(preparedRoot, destination, { recursive: true });
 const payload = path.join(destination, 'environment/payload');
@@ -97,7 +124,7 @@ if (mode === 'maintenance') {
  
 Product context: the New Customer button was permanently renamed to Add Customer. The alternate deployment at http://demo:3456/?alternate=1 legitimately shows Saving now while the standard deployment shows Saving.... Both must satisfy the same loading assertion. Use actual canvas captures and keep canonical definitions regenerable through Apply.
  
-Investigate any other failure and ask for product context if expected behavior is uncertain. Run node /app/ask-user.mjs with a JSON question on stdin and record the response. Preserve assertions and expected business values. Use the public package and screenshot evidence only. Do not inspect the DOM, including canvas boundaries. Do not inspect demo source or use app internals. Leave reproducible failures visible and explain them.
+Investigate any other failure and ask for product context if expected behavior is uncertain. Run node /app/ask-user.mjs with a JSON question on stdin and record the response. Preserve assertions and expected business values. Use the public package and screenshot evidence only. Use named visual actions or scoped text locators. Do not click coordinates, including positions calculated from a live match. Do not inspect the DOM, including canvas boundaries. Do not inspect demo source or use app internals. Leave reproducible failures visible and explain them.
  
 Save submission/AUTHORING-REPORT.md with observed failures, questions, asset decisions and run results. Update the starter submission/coverage.json in place. Use claimed only for observations verified in this maintenance run, unmet for observed failures, and unresolved for checks that could not run. Evidence paths are relative to submission and each reference needs a positive source line and a note. Use /app/baseline-coverage.json only as historical context. Run node /app/check-coverage.mjs before submission and fix any reported schema or reference errors. A valid manifest can include unmet or unresolved observations. Preserve working checks and keep screenshots or traces for review.
 `);
@@ -108,11 +135,11 @@ if (mode === 'alternate') {
   task = task.replace('PSV_INTERACTION_MODE = "crm-maintenance"', 'PSV_INTERACTION_MODE = "crm-maintenance", CRM_DEPLOYMENT = "alternate"');
 }
 fs.writeFileSync(toml, task);
-const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const provenance = path.join(payload, 'provenance.json');
 fs.writeFileSync(provenance, JSON.stringify({
   ...JSON.parse(fs.readFileSync(provenance, 'utf8')),
-  interactionMode: 'crm-maintenance', maintenanceMode: mode,
+  interactionMode: 'crm-maintenance', maintenanceMode: mode, creationGate,
+  creationTaskSha256: preparedProvenance.taskSha256,
   seedSubmissionSha256: seedHash, appSha256: sha(demo),
   taskSha256: sha(toml), instructionSha256: sha(instruction),
 }, null, 2) + '\n');

@@ -608,24 +608,100 @@ for the measured fixture and the [paired agent comparison](results/notification-
 
 ## CRM maintenance exercise (#147)
 
-Start from the prepared task and collected trial for the full acceptance-contract
-creation exercise. Replay the frozen submission against the original app first.
-Use the same prepared task for each command and a fresh destination each time.
+### Review creation before changing the app (#154)
+
+Start from a full acceptance-contract creation task and its collected trial.
+Keep both frozen. Use that exact task for baseline and maintenance, including
+its original instructions, task configuration and installed guidance. Switching
+between plain skills and Intent requires a separate creation and review.
+Use fresh output paths for each run. Prepare a replay against the original
+app and run it with Harbor’s `nop` agent.
 
 ```sh
-node benchmarks/prepare-maintenance.mjs <creation-task> <creation-trial> benchmarks/.prepared/crm-maintenance-baseline baseline
-node benchmarks/prepare-maintenance.mjs <creation-task> <creation-trial> benchmarks/.prepared/crm-maintenance-v2 maintenance
+node benchmarks/prepare-maintenance.mjs "$TASK" "$CREATION" benchmarks/.prepared/crm-maintenance-baseline baseline
 ```
 
-Run the baseline with Harbor's `nop` agent. After independent checks pass, run
-the maintenance task with a fresh authoring agent. Monitor the question files
+Set `BASELINE` to the collected replay trial directory. Baseline preparation
+records the original `task.toml` hash before rewriting the interaction mode.
+If a baseline predates that record, prepare and run a new baseline. Keep the
+old run intact for diagnosis.
+
+Retain `verifier/run-1.json`, `run-2.json` and `run-3.json` from **both**
+trials. The review records a hash of each Playwright report. Replacing
+even one report invalidates approval. Create a review file outside the task
+and both trials. Keep it with the supervisor’s
+evidence. Use a new path so an earlier decision cannot be overwritten.
+
+```sh
+(set -C; node benchmarks/creation-gate.mjs "$CREATION" "$BASELINE" > review.json)
+```
+
+The check compares the submitted tests and assets, recording, app, package,
+contract and verifier. Both trials need three passing executions, regenerable
+screens and complete claims against the full checked-in CRM contract.
+Keep the collected consumer lockfile in both trials, along with `library.tgz`
+and `AGENTS.md` when recorded. The gate rechecks their hashes at review
+and before staging maintenance. Focused exercises cannot qualify as
+maintenance seeds. A replay counts as another execution of the same
+submission. It adds no independent authoring attempts.
+
+Exit 1 means invalid inputs. Exit 2 lists blockers in the JSON, including
+direct coordinate actions and unanswered product questions. The gate uses
+the core workspace’s TypeScript parser (run `pnpm install --frozen-lockfile`
+first) to inspect direct mouse and touchscreen calls and inline action
+positions. Comments and examples in strings do not count. Review aliases,
+helpers and indirect options manually. Keep the
+original trial for diagnosis. Resolve the issue in a separate run and
+repeat verification. Exit 0 produces a **pending** checklist.
+
+A human reviewer records their name in `reviewer`, cites the evidence in
+`rationale` and sets each decision to `approved` only after reviewing it.
+
+| Decision | What to review |
+| --- | --- |
+| `contract` | Check the recording, expected product behavior and scope exclusions. |
+| `coverage` | Read the assertion and actual run evidence for each claimed observation. |
+| `negativeControls` | Confirm wrong states failed for the intended reason. Cite the control runs. |
+| `namedActions` | Inspect source flags and helpers for coordinate actions, DOM shortcuts or weakened expectations. Use named controls or scoped text locators, even when the coordinates came from OCR. |
+| `maintainability` | Look for redundant crops, record-specific data and unnecessarily custom logic. |
+
+The scan covers common direct calls and cannot prove the absence of indirect
+ones. The review file records a human decision under the supervised-trial
+trust model. It does not authenticate reviewers. Keep it out of the agent’s
+workspace. Approval applies only to these frozen inputs. It leaves original
+rewards and coverage records unchanged.
+
+For example, the [archived CRM creation](results/acceptance-creation-001.json)
+passed all three executions and its four negative controls. The test verified
+the VIN, then clicked the center of the OCR result. That click at
+`tests/crm-flow.spec.ts:71` blocks promotion under the current rule. Ask
+about the user-visible action when escalating (for example, “Should opening
+the VIN use a named result row?”). Keep a request for clarification pending
+until the product owner actually answers. An answer about the click alone
+does not approve the suite.
+
+### Run maintenance
+
+```sh
+node benchmarks/prepare-maintenance.mjs "$TASK" "$CREATION" benchmarks/.prepared/crm-maintenance-v2 maintenance "$BASELINE" review.json
+```
+
+Preparation repeats the checks before creating the destination. The
+maintenance task and subsequent replays carry the trial IDs and file hashes.
+The reviewer’s text stays outside the task. Older replays remain gradable as
+historical diagnostics with `creationGate: null`.
+
+Run the maintenance task with a fresh authoring agent. Monitor the question files
 and respond with product context. Product context for the intentionally changed
 email is held by the supervisor and supplied when asked. The original
 acceptance contract is authoritative. The exercise reuses the frozen library
 version so a library upgrade cannot account for a visual failure.
 
 To replay the collected maintenance submission, pass its trial directory as the
-second argument and use separate task directories for the `standard`,
+second argument and the original creation task as the first. Each gated
+replay checks the guidance settings and `AGENTS.md` against the approved
+creation. Grading repeats this check on the collected artifacts.
+Use separate task directories for the `standard`,
 `alternate`, and `regression` modes. Use `nop` for all three. Standard and
 alternate should pass, while regression should fail on the unchanged customer
 email assertion. Inspect the failing assertion, the asset diffs, and the
