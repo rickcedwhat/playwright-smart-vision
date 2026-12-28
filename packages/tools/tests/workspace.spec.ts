@@ -1298,6 +1298,64 @@ test('moves a selection as one operation and shares its source capture', async (
   }
 });
 
+test('separate moves reuse only identical shared checkbox images', async ({ page }, info) => {
+  const root = info.outputPath('screens');
+  const source = path.join(root, 'source');
+  const destination = path.join(root, 'destination');
+  const reserved = path.join(root, 'reserved');
+  const checkboxStates = { checked: 'tick.png', unchecked: 'empty.png' };
+  const move = (name: string) => {
+    const preview = previewElementMove(source, destination, name);
+    moveScreenElement(source, destination, name, preview.token);
+  };
+  try {
+    await configure({ storage: { root } });
+    await page.setContent(`
+      <style>
+        b, i { display: inline-block }
+        b { border:2px solid gray; line-height:0 }
+        i { width:20px; height:20px; background:white }
+      </style>
+      <div><b><i></i></b><span>Email</span></div>
+      <div><b><i></i></b><span>SMS</span></div>
+    `);
+    const detect = (selector: string) => page.locator(selector).evaluateAll(nodes =>
+      nodes.map((node, i) => ({ ...node.getBoundingClientRect().toJSON(), id: i + 1 })));
+    const regions = JSON.stringify({ boxes: await detect('b'), labels: await detect('span') });
+    const blank = await page.screenshot();
+    for (const dir of [source, destination, reserved]) {
+      await fs.mkdir(path.join(dir, 'templates'), { recursive: true });
+      await fs.writeFile(path.join(dir, 'blank.png'), blank);
+      await fs.writeFile(path.join(dir, 'boxes.json'), regions);
+    }
+    const box = page.locator('i').first();
+    await box.screenshot({ path: path.join(source, 'templates', checkboxStates.unchecked) });
+    await box.evaluate(el => el.style.background = 'black');
+    const checked = await box.screenshot({ path: path.join(source, 'templates', checkboxStates.checked) });
+    applyScreen('source', { ready: 'sms', elements: ['email', 'sms'].map((name, index) => ({
+      name, type: 'checkbox', boxIds: [index + 1], labelIds: [index + 1], checkboxStates,
+    })) });
+    applyScreen('destination', { elements: [{ name: 'title', boxIds: [1] }] });
+    applyScreen('reserved', { elements: [{ name: 'tick', boxIds: [1] }] });
+    await fs.writeFile(path.join(reserved, 'templates', checkboxStates.checked), checked);
+    expect(() => previewElementMove(source, reserved, 'email')).toThrow(/already contains template/);
+
+    move('email');
+    const target = path.join(destination, 'templates', checkboxStates.checked);
+    expect(await fs.readFile(target)).toEqual(checked);
+    await box.evaluate(el => el.style.background = 'purple');
+    await box.screenshot({ path: target });
+    expect(() => previewElementMove(source, destination, 'sms')).toThrow(/already contains template/);
+    await fs.writeFile(target, checked);
+    move('sms');
+    expect(await fs.readFile(target)).toEqual(checked);
+    const index = JSON.parse(await fs.readFile(path.join(destination, 'index.json'), 'utf8'));
+    expect(index.elements.slice(1)).toMatchObject([{ name: 'email', checkboxStates }, { name: 'sms', checkboxStates }]);
+  } finally {
+    await release();
+  }
+});
+
 test('retains concurrent authoring and reports backup cleanup separately from a committed move', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-staged-move-'));
   const source = path.join(root, 'source');

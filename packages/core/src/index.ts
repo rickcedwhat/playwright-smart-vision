@@ -34,6 +34,7 @@ export type { TextQuery, TextElementOptions, TextLookupOptions, TextMatch, WordB
 
 export { ElementType } from './field-extractor.js';
 export type { AppearanceCandidate, AppearanceEvidence } from './template-evidence.js';
+export type { CheckboxStates, CheckboxEvidence } from './checkbox-states.js';
 export type { ElementConfig, ElementResult, ScreenComparison } from './field-extractor.js';
 
 export type {

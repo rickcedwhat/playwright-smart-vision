@@ -1,3 +1,4 @@
+import { usesCheckboxStates } from './checkbox-states.js';
 import { readCrops } from './read-retry-evidence.js';
 import type { ExtractionOptions } from './field-extractor.js';
 import { scaleRevision, scaledAssets, type ScaledAssets } from './screen-scale.js';
@@ -249,6 +250,10 @@ export class ScreenResult {
     url.searchParams.set('screen', this.host.screen.name);
     url.searchParams.set('element', element);
     return url.href;
+  }
+
+  [usesCheckboxStates](name: string): boolean {
+    return !!this.host?.screen.elementConfigs.find(item => item.name === name)?.checkboxStates;
   }
 
   [hasLocationOverride](name: string): boolean {

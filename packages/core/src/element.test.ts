@@ -508,7 +508,21 @@ describe('.not assertions — simple inverses', () => {
 
   it('not.toBeChecked throws when checked', async () => {
     const el = makeElement({ value: 'checked' });
-    await expect(el.not.toBeChecked()).rejects.toThrow(/is not unchecked/);
+    await expect(el.not.toBeChecked()).rejects.toThrow(/is still checked/);
+  });
+
+  it('indeterminate excludes both binary states', async () => {
+    const el = makeElement({ value: 'indeterminate' });
+    await el.not.toBeChecked();
+    await el.not.toBeUnchecked();
+    await expect(el.toBeChecked()).rejects.toThrow();
+    await expect(el.toBeUnchecked()).rejects.toThrow();
+  });
+
+  it.each(['', 'unreadable', 'unknown'])('an unrecognized value %j cannot exclude either state', async value => {
+    const el = makeElement({ value });
+    await expect(el.not.toBeChecked()).rejects.toThrow();
+    await expect(el.not.toBeUnchecked()).rejects.toThrow();
   });
 
   it('not.toBeUnchecked passes when checked', async () => {

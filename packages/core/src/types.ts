@@ -8,8 +8,9 @@ export class LiveValueUnavailableError extends Error {
 export class AmbiguousTextError extends Error {}
 
 export class AmbiguousPlacementError extends Error {
-  constructor(public readonly target: string, public readonly candidates: { rect: Rect; confidence: number; file: string }[], public readonly similarity?: number) {
-    super(`Ambiguous placement for "${target}". No action dispatched.${similarity === undefined ? '' : ` Live crop similarity: ${similarity.toFixed(3)}.`} Candidates (screenshot pixels): ${JSON.stringify(candidates)}. Choose a more distinctive landmark.`);
+  constructor(public readonly target: string, public readonly candidates: { rect: Rect; confidence: number; file: string }[], public readonly similarity?: number, afterClick = false) {
+    const context = afterClick ? 'Verification failed after one click.' : 'No action dispatched.';
+    super(`Ambiguous placement for "${target}". ${context}${similarity === undefined ? '' : ` Live crop similarity: ${similarity.toFixed(3)}.`} Candidates (screenshot pixels): ${JSON.stringify(candidates)}. Choose a more distinctive landmark.`);
     this.name = 'AmbiguousPlacementError';
   }
 }
@@ -149,6 +150,9 @@ export interface ElementConfig {
    */
   customMatcher?: CustomMatcherFunction | undefined;
   
+  /** Explicit references for the live checkbox region, independent of appearance names. */
+  checkboxStates?: import('./checkbox-states.js').CheckboxStates;
+
   /** Deprecated: Use type: ElementType.CHECKBOX instead */
   isCheckbox?: boolean | undefined;
 
@@ -199,6 +203,7 @@ export interface FieldPart extends Rect {
  * Result from extracting a single element
  */
 export interface ElementResult {
+  checkbox?: import('./checkbox-states.js').CheckboxEvidence;
   /** Evidence from the last template lookup. Label confidence alone cannot confirm a value. */
   appearance?: import('./template-evidence.js').AppearanceEvidence;
   /** Element name/identifier */

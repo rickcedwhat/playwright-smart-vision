@@ -1,3 +1,4 @@
+import { checkboxSummary, classifyCheckbox, validateCheckbox } from './checkbox-states.js';
 import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
@@ -175,6 +176,15 @@ function liveRegions(config: ElementConfig, filledRect: Rect, confidence: number
   return { ...(readLocation && { ocrLocation: readLocation }), ...(parts.length && { parts }) };
 }
 
+// Clip the mask only. The full value region still drives reading and input.
+function templateIntersection(box: Rect, width: number, height: number): Rect | undefined {
+  const x = Math.max(0, box.x), y = Math.max(0, box.y);
+  const right = Math.min(width, box.x + box.width);
+  const bottom = Math.min(height, box.y + box.height);
+  if (right <= x || bottom <= y) return;
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 function fitsInside(inner: { cols: number; rows: number }, outer: { cols: number; rows: number }): boolean {
   return inner.cols <= outer.cols && inner.rows <= outer.rows;
 }
@@ -324,6 +334,7 @@ export class FieldExtractor {
       if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new ValueReadConfigurationError(`Element "${config.name}": ocrSource must be changes or live.`);
     }
 
+    if (config.checkboxStates !== undefined) validateCheckbox(config);
     if (config.customMatcher && config.valueMask === undefined) {
       return await this.extractWithCustomMatcher(config, blankForm);
     }
@@ -332,9 +343,34 @@ export class FieldExtractor {
     // Legacy value reads can align to a label smaller than the field. Never
     // use that whole-frame fallback to dispatch an action.
     const strictSection = !!config.sectionTemplatePath && (options.strictSection || !this.usesValueAppearance(config));
-    const alternatives = !!options.placement || !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
+    const alternatives = !!config.checkboxStates || !!options.placement || !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
     const best = alternatives
       ? await this.bestTemplateMatch(this.filledForm, config, choices, strictSection, options.placement) : undefined;
+    // State references are local comparisons only. Never search for a tick
+    // elsewhere on the screen or align it against the blank form.
+    if (config.checkboxStates) {
+      if (!best || best.confidence < VISIBLE_CONFIDENCE) {
+        return unavailableTarget(config, 'Checkbox anchor was not located.');
+      }
+      const location = best.location;
+      const target = { name: config.name, type: config.type, location, confidence: best.confidence,
+        ...best.decision, ...liveRegions(config, location, best.confidence, this.filledForm) };
+      if (options.locateOnly) return { ...target, value: '', isEmpty: true };
+      const region = target.ocrLocation;
+      if (!region) return { ...target, value: '', isEmpty: false, valueState: 'unavailable',
+        unavailableReason: 'Checkbox region extends outside the live screenshot.' };
+      const crop = this.visionUtil.extractROI(this.filledColor, region);
+      let observed: Buffer;
+      try { observed = this.visionUtil.matToBuffer(crop); } finally { crop.delete(); }
+      const checkbox = await classifyCheckbox(config, observed);
+      const summary = checkboxSummary(checkbox, location, region);
+      return {
+        ...target, checkbox, isEmpty: false, traceImage: observed, traceName: config.name + ' ' + summary,
+        ...(checkbox.decision === 'unreadable'
+          ? { value: '', valueState: 'unavailable' as const, unavailableReason: summary }
+          : { value: checkbox.decision }),
+      };
+    }
     if (options.placement && !best) return unavailableTarget(config, 'No placement fits the live frame.');
     if (config.valueMask && !best) return unavailableTarget(config, 'No usable field match outside the value region.');
     if (strictSection && !best) {
@@ -692,7 +728,7 @@ export class FieldExtractor {
     const scores = new Map<string, number>();
     const pixelMatches = new Set<TemplateChoice>();
     const visualStates = !!config.variants && !this.usesValueAppearance(config);
-    let best: { choice: TemplateChoice; confidence: number; location: Rect; peak: MatchResult } | undefined;
+    let best: { choice: TemplateChoice; confidence: number; location: Rect; peak: MatchResult; mask: Rect | undefined } | undefined;
     for (const choice of choices) {
       const candidate: AppearanceCandidate = { file: choice.file, ...(choice.variant && { variant: choice.variant }), skipped: 'does not fit' };
       candidates.push(candidate);
@@ -708,21 +744,27 @@ export class FieldExtractor {
           if (!fitsInside(template, image)) continue;
         }
         // Reject an oversized appearance even if its label alone would fit.
-        if ((config.sectionTemplatePath || choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
+        if ((config.checkboxStates || config.sectionTemplatePath || choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         // Only value-checked fields can rely on the label alone for location.
         // A button or icon must prove its state with the whole image.
-        needle = visualStates || config.valueMask ? template : this.labelNeedle(template, config);
+        // An authored label may include the checkbox. Exclude that changing
+        // patch for plain anchors, but preserve explicit whole-image variants.
+        const excludeValue = (config.checkboxStates && !visualStates) || (config.valueMask && !choice.placeholder);
+        const mask = excludeValue ? templateIntersection(
+          scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!,
+          template.cols, template.rows,
+        ) : undefined;
+        needle = visualStates || config.valueMask || config.checkboxStates ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         if (scaledAssets(config)) this.checkScaledNeedle(needle, config);
-        else if (scope || Array.isArray(config.templatePath) || visualStates) {
+        else if (scope || config.checkboxStates || Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
           }
         }
-        const response = config.valueMask && !choice.placeholder
-          ? this.visionUtil.matchOutsideValue(image, template,
-            scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, peakSearch(scope))
+        const response = mask
+          ? this.visionUtil.matchOutsideValue(image, template, mask, peakSearch(scope))
           : this.visionUtil.matchTemplate(image, needle, undefined, peakSearch(scope));
         if (!response || !Number.isFinite(response.confidence)) {
           candidate.skipped = 'no finite score';
@@ -767,7 +809,7 @@ export class FieldExtractor {
         const hint = choice.placeholder === true && match.confidence >= 0.7;
         const bestHint = best?.choice.placeholder === true && best.confidence >= 0.7;
         if (!best || (hint === bestHint ? match.confidence > best.confidence : hint)) {
-          best = { choice, peak: match, confidence: match.confidence, location: templateRectAt(match, template, image) };
+          best = { choice, mask, peak: match, confidence: match.confidence, location: templateRectAt(match, template, image) };
         }
       } finally {
         if (needle !== template) needle.delete();
@@ -779,7 +821,7 @@ export class FieldExtractor {
       return;
     }
     if (scope) requireUniquePlacement(scope, config.name, { ...best.peak, file: best.choice.file }, peaks,
-      this.visionUtil, image, origin, config.type === ElementType.FIELD ? config.ocrRect : undefined);
+      this.visionUtil, image, origin, config.type === ElementType.FIELD ? config.ocrRect : best.mask);
     requireCompleteSearch(config.name, incomplete);
     // Evidence from another image of the same state must not validate a
     // different winning location.
