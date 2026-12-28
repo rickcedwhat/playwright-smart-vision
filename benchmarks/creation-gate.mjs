@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { submissionHash } from './recording/transition-submission.mjs';
 
+const requireCore = createRequire(new URL('../packages/core/package.json', import.meta.url));
+const fullContract = JSON.parse(fs.readFileSync(new URL('./recording-crm/acceptance-contract.json', import.meta.url)));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = (dir, file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
 const criteria = ['contract', 'coverage', 'negativeControls', 'namedActions', 'maintainability'];
@@ -17,6 +20,9 @@ function inspectTrial(dir, role) {
   const evaluation = JSON.parse(bytes);
   const contractBytes = fs.readFileSync(path.join(dir, 'artifacts/acceptance-contract.json'));
   const contract = JSON.parse(contractBytes);
+  if (!isDeepStrictEqual(contract, fullContract)) {
+    throw new Error(`${role} needs the full CRM creation contract and all required observations.`);
+  }
   const acceptance = evaluation.acceptance;
   if (!result.id || result.exception_info || evaluation.automatedChecksPassed !== true ||
       evaluation.errors?.length !== 0 || !evaluation.screens?.length ||
@@ -40,6 +46,45 @@ function inspectTrial(dir, role) {
   };
 }
 
+const mouseActions = new Set(['click', 'dblclick', 'move', 'down', 'up']);
+const positionActions = new Set(['click', 'dblclick', 'hover', 'tap', 'check', 'uncheck', 'setChecked']);
+
+function coordinateLines(file, source) {
+  // Parse without loading or running any code from the submission.
+  const ts = requireCore('typescript');
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const lines = [];
+  function member(expr) {
+    if (ts.isPropertyAccessExpression(expr)) return expr.name.text;
+    if (ts.isElementAccessExpression(expr) && ts.isStringLiteralLike(expr.argumentExpression)) {
+      return expr.argumentExpression.text;
+    }
+  }
+  function isCoordinateCall(call) {
+    const callee = call.expression;
+    const action = member(callee);
+    if (!action) return false;
+    const device = member(callee.expression);
+    if (device === 'mouse' && mouseActions.has(action)) return true;
+    if (device === 'touchscreen' && action === 'tap') return true;
+    const drag = action === 'dragTo' || action === 'dragAndDrop';
+    if (!drag && !positionActions.has(action)) return false;
+    return call.arguments.some(arg => ts.isObjectLiteralExpression(arg) &&
+      arg.properties.some(property => {
+        const key = property.name?.text;
+        return drag ? key === 'sourcePosition' || key === 'targetPosition' : key === 'position';
+      }));
+  }
+  function visit(node) {
+    if (ts.isCallExpression(node) && isCoordinateCall(node)) {
+      lines.push(tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return lines;
+}
+
 // Check the frozen source itself, including helpers from older verifiers.
 // This catches common direct actions. A reviewer still checks indirect calls.
 export function blockersFor(root) {
@@ -48,9 +93,7 @@ export function blockersFor(root) {
     if (file.split(path.sep).some(name => ['test-results', 'playwright-report'].includes(name))) continue;
     if (!/\.[cm]?[jt]sx?$/.test(file) || !fs.statSync(path.join(root, file)).isFile()) continue;
     const source = fs.readFileSync(path.join(root, file), 'utf8');
-    const actions = /\.\s*(?:mouse\s*\.\s*(?:click|dblclick|move|down|up)|touchscreen\s*\.\s*tap)\s*\(|\bposition\s*:\s*\{\s*[xy]\s*:/g;
-    for (const match of source.matchAll(actions)) {
-      const line = source.slice(0, match.index).split('\n').length;
+    for (const line of coordinateLines(file, source)) {
       blockers.push(`${file}:${line} uses a coordinate action. Use a named PSV action and rerun creation.`);
     }
   }

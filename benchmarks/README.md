@@ -628,11 +628,16 @@ evidence. Use a new path so an earlier decision cannot be overwritten.
 
 The check compares the submitted tests and assets, recording, app, package,
 contract and verifier. Both trials need three passing executions, regenerable
-screens and complete claims. A replay counts as another execution of the
+screens and complete claims against the full checked-in CRM contract.
+Focused exercises cannot qualify as maintenance seeds. A replay counts as another execution of the
 same submission. It adds no independent authoring attempts.
 
 Exit 1 means invalid inputs. Exit 2 lists blockers in the JSON, including
-direct coordinate actions and unanswered product questions. Keep the
+direct coordinate actions and unanswered product questions. The gate uses
+the core workspace’s TypeScript parser (run `pnpm install --frozen-lockfile`
+first) to inspect direct mouse and touchscreen calls and inline action
+positions. Comments and examples in strings do not count. Review aliases,
+helpers and indirect options manually. Keep the
 original trial for diagnosis. Resolve the issue in a separate run and
 repeat verification. Exit 0 produces a **pending** checklist.
 

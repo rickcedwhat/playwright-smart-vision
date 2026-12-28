@@ -9,12 +9,16 @@ import { spawnSync } from 'node:child_process';
 import { treeHash } from '../recovery/fingerprint.mjs';
 import { withPreparationLock } from '../recovery/preparation-lock.mjs';
 
+const gate = new URL('../creation-gate.mjs', import.meta.url);
+
 function copyMaintenanceTools(root) {
-  for (const file of ['prepare-maintenance.mjs', 'creation-gate.mjs', 'recovery/check-coverage.mjs', 'recording/transition-submission.mjs', 'recording/crm-control.mjs']) {
+  for (const file of ['prepare-maintenance.mjs', 'recovery/check-coverage.mjs', 'recording/transition-submission.mjs', 'recording/crm-control.mjs']) {
     const target = path.join(root, 'benchmarks', file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(new URL('../' + file, import.meta.url), target);
   }
+  // Use the repository gate with its checked-in contract and TypeScript parser.
+  fs.writeFileSync(path.join(root, 'benchmarks/creation-gate.mjs'), `export * from ${JSON.stringify(gate.href)};\n`);
 }
 
 async function fixture(supervised = false, packed = false, maintenanceMode) {
@@ -131,7 +135,9 @@ for (const mode of ['supervised-creation', 'supervised-installed-guidance']) {
   });
 }
 
-async function gateFixture(t) {
+const fullContract = JSON.parse(fs.readFileSync(new URL('../recording-crm/acceptance-contract.json', import.meta.url)));
+
+async function gateFixture(t, contract = fullContract) {
   const { root, source } = await fixture(true, true, 'supervised-creation');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   copyMaintenanceTools(root);
@@ -140,13 +146,12 @@ async function gateFixture(t) {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, JSON.stringify(value));
   };
-  const contract = { id: 'example', revision: 1, required: [{ id: 'contact' }] };
   const evaluation = {
     automatedChecksPassed: true, errors: [], sourceFlags: [],
     screens: [{ valid: true, roundtrip: true }],
     executions: [1, 2, 3].map(run => ({ run, exitCode: 0, tests: 1, skipped: 0, passed: true })),
-    acceptance: { contractId: contract.id, revision: 1, claimsComplete: true, errors: [],
-      requirements: [{ id: 'contact', claimedStatus: 'claimed', evidence: [{ file: 'tests/flow.mjs', line: 1 }] }] },
+    acceptance: { contractId: contract.id, revision: contract.revision, claimsComplete: true, errors: [],
+      requirements: contract.required.map(({ id }) => ({ id, claimedStatus: 'claimed', evidence: [{ file: 'tests/flow.mjs', line: 1 }] })) },
   };
   json('task/tests/acceptance-contract.json', contract);
   json('task/environment/payload/acceptance-contract.json', contract);
@@ -169,7 +174,7 @@ async function gateFixture(t) {
   };
   replay();
   const run = (...args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
-  const review = () => run('benchmarks/creation-gate.mjs', 'trial', 'replay');
+  const review = () => run(fileURLToPath(gate), 'trial', 'replay');
   const destination = path.join(fs.realpathSync(root), 'benchmarks/.prepared/v2');
   const prepare = (...args) => run('benchmarks/prepare-maintenance.mjs', 'task', 'trial', destination, 'maintenance', ...args);
   const approveFixture = draft => {
@@ -283,4 +288,63 @@ test('maintenance grades keep one creation review and flag new coordinate action
   const blocked = grade();
   assert.equal(blocked.status, 1);
   assert.match(JSON.parse(blocked.stdout).blockers[0], /coordinate action/);
+});
+
+test('matching trial and replay still require the full CRM contract and its observations', async t => {
+  const focused = fullContract.required.slice(0, 3);
+  for (const contract of [
+    { ...fullContract, id: 'crm-transition-focus-v1', required: focused },
+    { ...fullContract, id: 'another-app' },
+    { ...fullContract, revision: fullContract.revision + 1 },
+    { ...fullContract, required: fullContract.required.filter(row => row.id !== 'john-identity') },
+    { ...fullContract, required: fullContract.required.map(row =>
+      row.id === 'john-identity' ? { ...row, observation: 'Check the name only.' } : row) },
+  ]) {
+    const f = await gateFixture(t, contract);
+    const result = f.review();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /full CRM creation contract/);
+    assert.equal(result.stdout, '');
+    assert.match(f.prepare('replay', 'review.json').stderr, /full CRM creation contract/);
+    assert.equal(fs.existsSync(f.destination), false);
+  }
+});
+
+test('comments, literal examples and non-interaction position data do not block maintenance', async t => {
+  const f = await gateFixture(t);
+  fs.writeFileSync(f.source, [
+    '// Replaced page.mouse.click(x, y) with a named action',
+    '/* await page.touchscreen.tap(x, y) */',
+    'const example = "page.mouse.move(1, 2)";',
+    'const note = `page.mouse.dblclick(1, 2)`;',
+    'const cursor = { position: { x: 4, y: 5 } };',
+    'log({ position: { x: 1, y: 2 } });',
+    "await form.element('save').click();",
+  ].join('\n'));
+  f.replay();
+  const result = f.review();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).blockers, []);
+});
+
+test('actual calls still block promotion inside typed helpers and template expressions', async t => {
+  const f = await gateFixture(t);
+  fs.writeFileSync(path.join(path.dirname(f.source), 'helper.ts'), [
+    'async function act(page: Page, result: Locator) {',
+    '  await page.mouse /* computed */ .click(point.x, point.y);',
+    '  await result.click({position: {x: 10, y: 20}});',
+    '  const note = `side effect ${await page.touchscreen.tap(x, y)}`;',
+    "  await page['mouse']['move'](x, y);",
+    '  await result.dragTo(target, { targetPosition: point });',
+    '  await result.hover({ position });',
+    '}',
+  ].join('\n'));
+  f.replay();
+  const result = f.review();
+  assert.equal(result.status, 2, result.stderr);
+  const { blockers } = JSON.parse(result.stdout);
+  assert.deepEqual(blockers.map(message => message.split(' ')[0]), [
+    'tests/helper.ts:2', 'tests/helper.ts:3', 'tests/helper.ts:4',
+    'tests/helper.ts:5', 'tests/helper.ts:6', 'tests/helper.ts:7',
+  ]);
 });
