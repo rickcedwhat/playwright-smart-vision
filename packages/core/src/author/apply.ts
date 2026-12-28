@@ -1,5 +1,5 @@
 import { readPng } from './validate-templates.js';
-import { stateFiles, type CheckboxStates } from '../checkbox-states.js';
+import { isCheckboxRegion, stateFiles, type CheckboxStates } from '../checkbox-states.js';
 import { enabledFlag } from '../template-files.js';
 import { safeTemplatePath } from '../template-path.js';
 import { captureDirectory } from './captures.js';
@@ -743,8 +743,8 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
     }
     if (checkboxStates != null) {
       const region = applied.ocrRect;
-      if (applied.type !== 'checkbox' || !region || parts.length) {
-        throw new Error(`${el.name}: checkboxStates requires a checkbox with one detected value region.`);
+      if (applied.type !== 'checkbox' || !isCheckboxRegion(region) || parts.length) {
+        throw new Error(`${el.name}: checkboxStates requires a checkbox with one integer value region.`);
       }
       const states = new Map<string, string>();
       for (const [state, file] of stateFiles(checkboxStates)) {

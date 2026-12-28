@@ -31,6 +31,7 @@ async function form(page: Page, info: TestInfo, oddSizes = false) {
       .tick i::before, .maybe i::before { content:"✓" }
       .maybe i { background:#f3f3f3 }
       .dash i { background:linear-gradient(white 40%, #555 40% 60%, white 60%) }
+      .absent { visibility:hidden }
       .unknown i { background:tomato }
       .noise i { background:repeating-linear-gradient(#fff, #fafafa 2px) }
       .focused b { outline: 3px solid #07f }
@@ -132,6 +133,45 @@ test('shared state images follow each label and verify transitions without a sec
   await display('Email alerts', 'stuck');
   await expect(email.check({ timeout: 0 })).rejects.toThrow(/is not checked.*Checkbox unchecked/);
   expect(await clicks()).toHaveLength(4);
+});
+
+test('a duplicate revealed by a click cannot confirm the transition', async ({ page, vision }, info) => {
+  const { display, clicks } = await form(page, info);
+  await display('Email alerts', 'stuck');
+  await page.locator('label').first().evaluate(row => {
+    row.addEventListener('click', () => {
+      const copy = row.cloneNode(true) as HTMLElement;
+      copy.className = 'tick';
+      row.before(copy);
+    }, { once: true });
+  });
+  const email = vision.screen('preferences').element('Email alerts');
+  await expect(email.check({ timeout: 0 })).rejects.toThrow(/Ambiguous placement.*after one click/);
+  expect(await clicks()).toEqual(['Email alerts']);
+});
+
+test('verification waits for a slow transition without repeating input', async ({ page, vision }, info) => {
+  const { display, clicks } = await form(page, info);
+  await display('Email alerts', 'stuck');
+  await page.locator('label').first().evaluate(row => {
+    row.addEventListener('click', () => {
+      setTimeout(() => { row.className = 'tick'; }, 300);
+    }, { once: true });
+  });
+  const email = vision.screen('preferences').element('Email alerts');
+  await email.check({ timeout: 3000 });
+  expect(email.value()).toBe('checked');
+  expect(await clicks()).toEqual(['Email alerts']);
+});
+
+test('a zero-timeout checkbox assertion refreshes a previously missing caption', async ({ page, vision }, info) => {
+  const { display } = await form(page, info);
+  const prefs = vision.screen('preferences');
+  await display('SMS', 'absent');
+  await prefs.element('Email alerts').toBeChecked({ timeout: 0 });
+  expect(prefs.elementResult('SMS')?.valueState).toBe('unavailable');
+  await display('SMS', 'tick');
+  await prefs.element('SMS').toBeChecked({ timeout: 0 });
 });
 
 test('an unused handle observes a change after another checkbox populated the screen cache', async ({ page, vision }, info) => {

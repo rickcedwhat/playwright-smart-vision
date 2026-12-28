@@ -275,7 +275,9 @@ value region. Raw `ElementConfig` uses resolved file paths.
   Variant names never imply a value. An optional `indeterminate` PNG adds
   a third value readable through `value()` after refresh.
 - `check()` and `uncheck()` read before acting. They skip an already correct
-  state and verify a change after one click. They refuse to toggle an
+  state and verify a change after one click. Verification requires a
+  unique match on each retry. If another matching caption appears, the
+  action fails without clicking again. They refuse to toggle an
   unreadable or indeterminate value, a rejected variant, or an appearance
   explicitly marked `enabled: false`.
 - Lower RGB root mean square error is better. The winner must score at

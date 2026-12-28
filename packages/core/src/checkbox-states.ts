@@ -4,6 +4,8 @@ import { scaledAssets } from './screen-scale.js';
 import { safeTemplatePath } from './template-path.js';
 import { ValueReadConfigurationError, type ElementConfig, type Rect } from './types.js';
 
+export const usesCheckboxStates = Symbol('uses checkbox state images');
+
 export interface CheckboxStates {
   checked: string;
   unchecked: string;
@@ -35,10 +37,14 @@ export function resolveCheckboxStates(directory: string, states: CheckboxStates)
   return resolved;
 }
 
+export function isCheckboxRegion(box: Rect | undefined): box is Rect {
+  return !!box && [box.x, box.y, box.width, box.height].every(Number.isSafeInteger) &&
+    box.width > 0 && box.height > 0;
+}
+
 export function validateCheckbox(config: ElementConfig) {
-  const box = config.ocrRect;
-  if (config.type !== 'checkbox' || !box || ![box.x, box.y, box.width, box.height].every(Number.isSafeInteger) ||
-      box.width <= 0 || box.height <= 0 || config.customMatcher || config.parts?.length || config.animated ||
+  if (config.type !== 'checkbox' || !isCheckboxRegion(config.ocrRect) ||
+      config.customMatcher || config.parts?.length || config.animated ||
       config.valueMask !== undefined || (config.templatePath && config.variants)) {
     throw new ValueReadConfigurationError(`Element "${config.name}": checkboxStates requires a template-backed checkbox with one integer ocrRect.`);
   }

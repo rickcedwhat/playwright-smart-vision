@@ -119,6 +119,14 @@ describe('safe authoring round trips', () => {
     applyScreen('form');
     expect(read().elements[0].checkboxStates).toEqual(pair);
     const before = snapshot();
+    const generated = index.elements[0].ocrRect;
+    for (const axis of ['x', 'y']) {
+      box.ocrRect = { ...generated, [axis]: generated[axis] + 0.5 };
+      expect(validateScreenAuthoring('form', input).valid).toBe(false);
+      expect(() => applyScreen('form', input)).toThrow(/integer/);
+      expect(snapshot()).toEqual(before);
+    }
+    delete box.ocrRect;
     for (const checked of ['../bad.png', 'missing.png', 'save.png']) {
       box.checkboxStates = { ...pair, checked };
       expect(() => applyScreen('form', input)).toThrow();

@@ -1,4 +1,4 @@
-import { checkboxSummary } from './checkbox-states.js';
+import { checkboxSummary, usesCheckboxStates } from './checkbox-states.js';
 import { readCrops, ReadRetryEvidence } from './read-retry-evidence.js';
 import { VISIBLE_CONFIDENCE } from './visual-confidence.js';
 import { scaleRevision } from './screen-scale.js';
@@ -6,7 +6,7 @@ import { PNG } from 'pngjs';
 import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
 import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
-import { LiveValueUnavailableError } from './types.js';
+import { AmbiguousPlacementError, LiveValueUnavailableError } from './types.js';
 import type { ElementResult, Rect, ElementType } from './types.js';
 import type { Page } from '@playwright/test';
 import {
@@ -69,6 +69,7 @@ export type LiveScreen = {
   readonly [readCrops]?: boolean;
   readonly [scaleRevision]?: number;
   [hasLocationOverride]?(name: string): boolean;
+  [usesCheckboxStates]?(name: string): boolean;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
   locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
@@ -635,10 +636,8 @@ export class ScreenElement {
     const method = state === 'checked' ? 'toBeChecked' : 'toBeUnchecked';
     return this.assertionStep(`element('${this.label}').${method}()`, async () => {
       try {
-        // A sibling handle may already have populated the shared cache while
-        // this handle still has only its initial placeholder.
-        const latest = this.live?.elementResult(this.rootName, this.partName);
-        if (latest?.checkbox || this.result.checkbox) this.live?.markDirty();
+        // A cached anchor miss has no state evidence. Consult the definition.
+        if (this.live?.[usesCheckboxStates]?.(this.rootName)) this.live.markDirty();
         await this.retryAssertion(
           () => this.result.value !== state ? `Element "${this.label}" is not ${state}` : undefined,
           expectTimeout(timeout),
@@ -794,8 +793,10 @@ export class ScreenElement {
   private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
     const currentRect = await this.actionRect(timeout, true);
     const { checkbox, enabled, variantRejection } = this.result;
+    const observe = checkbox && this.live?.locateForAction?.bind(this.live);
     try {
       if (this.value() === state) return;
+      if (checkbox && !observe) throw new Error('Checkbox verification requires strict placement checks. No click dispatched.');
       if (checkbox && (checkbox.decision === 'indeterminate' || enabled === false || variantRejection)) {
         const reason = variantRejection ?? (enabled === false ? 'disabled' : 'indeterminate');
         throw new Error(`Cannot set "${this.label}" to ${state}: ${reason}. No click dispatched.`);
@@ -808,8 +809,31 @@ export class ScreenElement {
       // Even a no-op may have observed an external change since the last comparison.
       this.live?.markDirty();
     }
-    // Verify a transition without ever retrying the click.
-    if (checkbox && this.live) await this.assertCheckbox(state, timeout);
+    if (observe) await this.verifyCheckbox(state, expectTimeout(timeout), observe);
+  }
+
+  private async verifyCheckbox(state: 'checked' | 'unchecked', timeout: number, observe: NonNullable<LiveScreen['locateForAction']>) {
+    const deadline = Date.now() + timeout;
+    let observed = false;
+    try {
+      // Repeat only the strict observation. A newly revealed copy of the
+      // caption must never confirm a change to the original control.
+      await retryAttempts(this.live, async () => {
+        observed = false;
+        const remaining = Math.max(0, deadline - Date.now());
+        const { result } = await observe(this.rootName, this.partName, remaining, true);
+        this.result = result;
+        observed = true;
+        if (result.valueState === 'unavailable') return result.unavailableReason ?? 'Checkbox unavailable';
+        return result.value === state ? undefined : `Element "${this.label}" is not ${state}`;
+      }, timeout, 'fresh');
+    } catch (error) {
+      if (error instanceof AmbiguousPlacementError) {
+        throw new AmbiguousPlacementError(error.target, error.candidates, error.similarity, true);
+      }
+      if (observed) await this.describeCheckboxFailure(error);
+      throw error;
+    }
   }
 
   async selectOption(value: string, options?: { timeout?: number; strategy?: SelectOptionStrategy }): Promise<void> {
