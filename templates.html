@@ -170,7 +170,10 @@ making another edit. If the old name is still referenced, retry the edit.</p>
 <li>Check saved elements in the sidebar, for example two boxes that should
 form one message. This includes all their saved variants, with a limit
 of 500 templates per note. For a generated
-screen, open <strong>Manage appearances</strong> and check just the images you mean.</li>
+screen, open <strong>Manage appearances</strong>. Select individual images or check
+<strong>Identical group 1</strong> to include every image with that badge. Press
+Space to toggle a checkbox. A partially checked group means some of
+its images are selected.</li>
 <li>Choose <strong>Add note</strong>, review the crops and describe the intended change.
 For example, “Keep the classic Saving… crop and the distinct Saving now
 wording. Remove only the duplicate copy.”</li>
@@ -193,7 +196,17 @@ or use <strong>Check for changes</strong> while the dialog stays open. The left 
 stay frozen. A replacement gets a second preview. A missing path could mean
 a rename, archive or deletion. Start a new note for the new selection.
 Copy and export are disabled when the selection is stale.</p>
-<p><img src="template-review-note.png" alt="The original classic and duplicate crops after the copy was archived"></p>
+<p>For a changed generated screen, <strong>Now in</strong> shows the readable images
+currently in each reviewed element and state, including alternatives outside
+the original selection. Compare them with the frozen previews above. If the
+group no longer exists or the screen cannot be read, check the library
+directly before approving the change.</p>
+<p>For example, the reviewer selected two copies of <em>Saving…</em> in
+<code>save / loading</code>. They asked the agent to archive only <code>loading.copy.png</code>.
+The original selection still shows both copies. The current group shows
+<code>loading.classic.png</code> and the distinct <em>Saving now</em> image. That last image
+was never selected, but seeing it here lets the reviewer check it survived.</p>
+<p><img src="template-review-note.png" alt="Two original Saving crops above the current Saving and Saving now appearances"></p>
 <h3 id="where-feedback-lives">Where feedback lives</h3><p>Notes live beside the resolved screens folder, outside the Hub’s served
 screens and recordings. For <code>tests/screens</code>, each <code>tests/.screens-reviews/&lt;id&gt;/</code>
 contains <code>note.json</code> and one original PNG per distinct SHA-256 hash,
