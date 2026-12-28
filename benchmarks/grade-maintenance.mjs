@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { blockersFor } from './creation-gate.mjs';
+import { blockersFor, checkReplayGuidance } from './creation-gate.mjs';
 import { submissionHash } from './recording/transition-submission.mjs';
 import { assessControl } from './negative-controls.mjs';
 
@@ -29,7 +29,12 @@ if (evaluations.some(item => !isDeepStrictEqual(item.provenance.creationGate, fi
 // a reviewed creation baseline forward to a maintenance result.
 let blockers = [];
 if (first.creationGate) {
-  for (const trial of trials) {
+  for (const [index, trial] of trials.entries()) {
+    const { provenance } = evaluations[index];
+    checkReplayGuidance(provenance, path.join(trial, 'artifacts'), first.creationGate);
+    if (provenance.creationTaskSha256 !== first.creationGate.creationTaskSha256) {
+      throw new Error('Replay differs from the reviewed creation task configuration.');
+    }
     const submission = path.join(trial, 'artifacts/submission');
     if (submissionHash(submission) !== first.seedSubmissionSha256) throw new Error('Changed maintenance submission.');
   }

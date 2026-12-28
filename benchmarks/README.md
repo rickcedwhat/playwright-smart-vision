@@ -621,8 +621,15 @@ app and run it with Harbor’s `nop` agent.
 node benchmarks/prepare-maintenance.mjs "$TASK" "$CREATION" benchmarks/.prepared/crm-maintenance-baseline baseline
 ```
 
-Set `BASELINE` to the collected replay trial directory. Create a review
-file outside the task and both trials. Keep it with the supervisor’s
+Set `BASELINE` to the collected replay trial directory. Baseline preparation
+records the original `task.toml` hash before rewriting the interaction mode.
+If a baseline predates that record, prepare and run a new baseline. Keep the
+old run intact for diagnosis.
+
+Retain `verifier/run-1.json`, `run-2.json` and `run-3.json` from **both**
+trials. The review records a hash of each Playwright report. Replacing
+even one report invalidates approval. Create a review file outside the task
+and both trials. Keep it with the supervisor’s
 evidence. Use a new path so an earlier decision cannot be overwritten.
 
 ```sh
@@ -691,7 +698,10 @@ acceptance contract is authoritative. The exercise reuses the frozen library
 version so a library upgrade cannot account for a visual failure.
 
 To replay the collected maintenance submission, pass its trial directory as the
-second argument and use separate task directories for the `standard`,
+second argument and the original creation task as the first. Each gated
+replay checks the guidance settings and `AGENTS.md` against the approved
+creation. Grading repeats this check on the collected artifacts.
+Use separate task directories for the `standard`,
 `alternate`, and `regression` modes. Use `nop` for all three. Standard and
 alternate should pass, while regression should fail on the unchanged customer
 email assertion. Inspect the failing assertion, the asset diffs, and the

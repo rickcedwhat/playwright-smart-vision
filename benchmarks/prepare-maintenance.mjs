@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validatePreparedInputs } from './negative-controls.mjs';
-import { requireReview } from './creation-gate.mjs';
+import { checkReplayGuidance, requireReview } from './creation-gate.mjs';
 import { crmControl } from './recording/crm-control.mjs';
 import { includeSubmissionEntry, submissionHash } from './recording/transition-submission.mjs';
 import { treeHash } from './recovery/fingerprint.mjs';
@@ -39,6 +39,13 @@ if (mode === 'baseline' || mode === 'maintenance') {
   if ((preparedProvenance.guidanceSha256 || fs.existsSync(guidance)) &&
       sha(guidance) !== preparedProvenance.guidanceSha256) {
     throw new Error('Prepared input bytes changed: guidanceSha256');
+  }
+} else if (trialProvenance.creationGate) {
+  const gate = trialProvenance.creationGate;
+  checkReplayGuidance(trialProvenance, path.join(trial, 'artifacts'), gate);
+  checkReplayGuidance(preparedProvenance, path.join(preparedRoot, 'environment/payload'), gate);
+  if (preparedProvenance.taskSha256 !== gate.creationTaskSha256) {
+    throw new Error('Replay must use the reviewed creation task configuration.');
   }
 }
 if (mode === 'maintenance') {
@@ -132,6 +139,7 @@ const provenance = path.join(payload, 'provenance.json');
 fs.writeFileSync(provenance, JSON.stringify({
   ...JSON.parse(fs.readFileSync(provenance, 'utf8')),
   interactionMode: 'crm-maintenance', maintenanceMode: mode, creationGate,
+  creationTaskSha256: preparedProvenance.taskSha256,
   seedSubmissionSha256: seedHash, appSha256: sha(demo),
   taskSha256: sha(toml), instructionSha256: sha(instruction),
 }, null, 2) + '\n');

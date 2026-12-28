@@ -115,7 +115,11 @@ for (const mode of ['supervised-creation', 'supervised-installed-guidance']) {
       assert.equal(run.status, 0, run.stderr);
       const payload = path.join(destination, 'environment/payload');
       assert.equal(treeHash(path.join(payload, 'submission')), expected);
-      assert.equal(JSON.parse(fs.readFileSync(path.join(payload, 'provenance.json'))).seedSubmissionSha256, expected);
+      const baseline = JSON.parse(fs.readFileSync(path.join(payload, 'provenance.json')));
+      assert.equal(baseline.seedSubmissionSha256, expected);
+      const original = JSON.parse(fs.readFileSync(path.join(trial, 'artifacts/provenance.json')));
+      assert.equal(baseline.creationTaskSha256, original.taskSha256);
+      assert.notEqual(baseline.taskSha256, original.taskSha256);
       const task = fs.readFileSync(path.join(destination, 'task.toml'), 'utf8');
       assert.match(task, /interaction_mode = "crm-maintenance"/);
       assert.match(task, /PSV_INTERACTION_MODE = "crm-maintenance"/);
@@ -174,11 +178,18 @@ async function gateFixture(t, contract = fullContract, guidance = false) {
   json('trial/artifacts/acceptance-contract.json', contract);
   json('trial/result.json', { id: 'author', agent_info: { name: 'codex' } });
   json('trial/verifier/evaluation.json', evaluation);
+  for (const { run } of evaluation.executions) {
+    json(`trial/verifier/run-${run}.json`, {
+      stats: { expected: 1, skipped: 0, unexpected: 0 },
+      suites: [{ specs: [{ tests: [{ results: [{ status: 'passed' }] }] }] }],
+    });
+  }
   fs.writeFileSync(source, "await form.element('phone').click();");
   const replay = () => {
     fs.cpSync(path.join(root, 'trial'), path.join(root, 'replay'), { recursive: true });
     json('replay/result.json', { id: 'baseline', agent_info: { name: 'nop' } });
     json('replay/artifacts/provenance.json', { ...provenance, maintenanceMode: 'baseline',
+      taskSha256: 'b'.repeat(64), creationTaskSha256: provenance.taskSha256,
       seedSubmissionSha256: treeHash(path.join(root, 'trial/artifacts/submission')) });
   };
   replay();
@@ -290,6 +301,10 @@ test('maintenance grades keep one creation review and flag new coordinate action
   const result = grade();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).creationGate, provenance.creationGate);
+  f.json('alternate/artifacts/provenance.json', { ...provenance, maintenanceMode: 'alternate', creationTaskSha256: 'c'.repeat(64) });
+  assert.match(grade().stderr, /creation task configuration/);
+  f.json('alternate/artifacts/provenance.json', { ...provenance, maintenanceMode: 'alternate', guidanceMode: 'intent' });
+  assert.match(grade().stderr, /guidance/);
   f.json('alternate/artifacts/provenance.json', { ...provenance, maintenanceMode: 'alternate', creationGate: null });
   assert.match(grade().stderr, /reviews disagree/);
   fs.writeFileSync(f.source, 'await page.touchscreen.tap(point.x, point.y);');
@@ -423,4 +438,71 @@ test('transparent TypeScript wrappers cannot hide direct coordinate actions', as
   assert.equal(result.status, 2, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).blockers.map(message => message.split(' ')[0]),
     [1, 2, 3, 4, 5, 6, 7].map(line => 'tests/wrapper.ts:' + line));
+});
+
+test('baseline must record the same original task before the nop rewrite', async t => {
+  const f = await gateFixture(t);
+  const file = 'replay/artifacts/provenance.json';
+  const baseline = JSON.parse(fs.readFileSync(path.join(f.root, file)));
+  for (const creationTaskSha256 of [undefined, 'f'.repeat(64)]) {
+    f.json(file, { ...baseline, creationTaskSha256 });
+    const result = f.review();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /original creation task/);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('approval binds all six Playwright reports and refuses missing or inconsistent evidence', async t => {
+  const f = await gateFixture(t);
+  const draft = JSON.parse(f.review().stdout);
+  f.approveFixture(draft);
+  for (const trial of ['trial', 'replay']) {
+    for (const run of [1, 2, 3]) {
+      const file = `${trial}/verifier/run-${run}.json`;
+      const target = path.join(f.root, file);
+      const original = fs.readFileSync(target);
+      fs.appendFileSync(target, '\n');
+      assert.match(f.prepare('replay', 'review.json').stderr, /does not match the current evidence/);
+      fs.unlinkSync(target);
+      assert.ok(f.prepare('replay', 'review.json').stderr.includes(`run-${run}.json`));
+      fs.writeFileSync(target, original);
+    }
+  }
+  f.json('trial/verifier/run-2.json', { suites: [], stats: { expected: 0 } });
+  assert.match(f.review().stderr, /run-2.json/);
+  assert.equal(fs.existsSync(f.destination), false);
+});
+
+test('all gated replay modes retain the approved guidance route and bytes', async t => {
+  const f = await gateFixture(t, fullContract, true);
+  f.approveFixture(JSON.parse(f.review().stdout));
+  assert.equal(f.prepare('replay', 'review.json').status, 0);
+  const payload = path.join(f.destination, 'environment/payload');
+  const maintenance = path.join(f.root, 'maintenance');
+  fs.cpSync(payload, path.join(maintenance, 'artifacts'), { recursive: true });
+  f.json('maintenance/verifier/evaluation.json', f.evaluation);
+  const file = 'task/environment/payload/provenance.json';
+  const original = JSON.parse(fs.readFileSync(path.join(f.root, file)));
+  const guidance = path.join(f.root, 'task/environment/payload/AGENTS.md');
+  const intent = 'Use Intent instead';
+  const intentHash = createHash('sha256').update(intent).digest('hex');
+  for (const mode of ['standard', 'alternate', 'regression', 'missing']) {
+    const output = path.join(path.dirname(f.destination), mode);
+    const run = () => spawnSync(process.execPath,
+      ['benchmarks/prepare-maintenance.mjs', 'task', 'maintenance', output, mode], { cwd: f.root, encoding: 'utf8' });
+    fs.writeFileSync(guidance, intent);
+    f.json(file, { ...original, guidanceMode: 'intent', guidanceSha256: intentHash });
+    assert.match(run().stderr, /guidance/);
+    f.json(file, original);
+    assert.match(run().stderr, /guidance/);
+    assert.equal(fs.existsSync(output), false);
+    fs.writeFileSync(guidance, 'Use plain skills');
+    const collected = path.join(maintenance, 'artifacts/AGENTS.md');
+    fs.writeFileSync(collected, intent);
+    assert.match(run().stderr, /guidance/);
+    fs.writeFileSync(collected, 'Use plain skills');
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+  }
 });

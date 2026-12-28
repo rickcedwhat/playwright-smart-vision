@@ -12,6 +12,42 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = (dir, file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
 const criteria = ['contract', 'coverage', 'negativeControls', 'namedActions', 'maintainability'];
 
+function guidanceIdentity(provenance) {
+  const keys = ['guidanceMode', 'guidanceSha256', 'skillHashes', 'intentVersion', 'packageVersion', 'installedLibrarySha256'];
+  return Object.fromEntries(keys.filter(key => key in provenance).map(key => [key, provenance[key]]));
+}
+
+export function checkReplayGuidance(provenance, directory, gate) {
+  if (!isDeepStrictEqual(guidanceIdentity(provenance), gate.guidance)) {
+    throw new Error('Replay guidance differs from the reviewed creation task.');
+  }
+  const file = path.join(directory, 'AGENTS.md');
+  const expected = gate.guidance.guidanceSha256;
+  if (expected || fs.existsSync(file)) {
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() || digest(fs.readFileSync(file)) !== expected) {
+      throw new Error('Replay guidance bytes do not match the reviewed AGENTS.md.');
+    }
+  }
+}
+
+function executionReportHash(dir, role, execution) {
+  const name = `run-${execution.run}.json`;
+  const file = path.join(dir, 'verifier', name);
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`${role} needs the original Playwright report ${name}.`);
+  }
+  const bytes = fs.readFileSync(file);
+  let report;
+  try { report = JSON.parse(bytes); }
+  catch { throw new Error(`${role} has an invalid Playwright report ${name}.`); }
+  if (!Array.isArray(report?.suites) || !report.suites.length ||
+      report.stats?.expected !== execution.tests || report.stats.unexpected !== 0 ||
+      report.stats.skipped !== execution.skipped) {
+    throw new Error(`${role} report ${name} does not match the passing execution.`);
+  }
+  return digest(bytes);
+}
+
 function inspectTrial(dir, role) {
   const result = read(dir, 'result.json');
   const provenanceBytes = fs.readFileSync(path.join(dir, 'artifacts/provenance.json'));
@@ -51,7 +87,8 @@ function inspectTrial(dir, role) {
   return {
     result, provenance, evaluation,
     binding: { trialId: result.id, evaluationSha256: digest(bytes),
-      provenanceSha256: digest(provenanceBytes) },
+      provenanceSha256: digest(provenanceBytes),
+      reportSha256: evaluation.executions.map(run => executionReportHash(dir, role, run)) },
   };
 }
 
@@ -157,9 +194,14 @@ export function creationReview(trial, baselineDir) {
     'videoSha256', 'appSha256', 'acceptanceContractSha256', 'verifierInputsSha256', 'consumerLockSha256']) {
     if (!a[key] || a[key] !== b[key]) throw new Error('Baseline differs from creation on ' + key);
   }
-  // The replay rewrites task.toml for nop, but keeps the original instructions and guidance.
-  for (const key of ['instructionSha256', 'guidanceMode', 'guidanceSha256', 'skillHashes']) {
-    if (!isDeepStrictEqual(a[key], b[key])) throw new Error('Baseline differs from creation on ' + key);
+  // Baseline preparation rewrites task.toml, so compare its recorded source.
+  if (!a.taskSha256 || a.taskSha256 !== b.creationTaskSha256) {
+    throw new Error('Baseline must record the original creation task hash. Prepare and run a new baseline.');
+  }
+  const guidance = guidanceIdentity(a);
+  if (!a.instructionSha256 || a.instructionSha256 !== b.instructionSha256 ||
+      !isDeepStrictEqual(guidance, guidanceIdentity(b))) {
+    throw new Error('Baseline instructions or guidance differ from creation.');
   }
   const source = path.join(trial, 'artifacts/submission');
   const seed = submissionHash(source);
@@ -168,7 +210,8 @@ export function creationReview(trial, baselineDir) {
   }
   return {
     schemaVersion: 1,
-    evidence: { creation: creation.binding, baseline: baseline.binding, submissionSha256: seed },
+    evidence: { creation: creation.binding, baseline: baseline.binding, submissionSha256: seed,
+      creationTaskSha256: a.taskSha256, guidance },
     blockers: blockersFor(source),
     sourceFlags: creation.evaluation.sourceFlags ?? [],
     reviewer: '', rationale: '',
