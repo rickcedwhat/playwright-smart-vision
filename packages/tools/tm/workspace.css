@@ -94,3 +94,12 @@ dialog { padding:24px;width:min(520px,90vw);background:#1a2229;color:#e0e6ea;bor
 #savedNotes small { color:#acd7c7; }
 #savedNotes small.changed { color:#ffda98; }
 #savedNotes span { grid-column:1/-1; color:#c0cdd7; white-space:pre-line; }
+
+.review-actions, #duplicateSets, #currentAppearances>div { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+#duplicateSets:empty { display:none; }
+#duplicateSets label { display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; }
+#currentAppearances { max-height:24vh; overflow:auto; }
+#currentAppearances h3 { font-size:14px; margin:12px 0 6px; }
+#currentAppearances figure { margin:0; min-width:0; }
+#currentAppearances img { max-width:100%; max-height:60px; }
+#currentAppearances figcaption { color:#aebcc6; font-size:12px; overflow-wrap:anywhere; }

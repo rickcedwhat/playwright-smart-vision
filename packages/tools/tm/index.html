@@ -718,9 +718,12 @@
 <dialog id="appearancesDialog" aria-labelledby="appearancesTitle">
   <form method="dialog"><button style="float:right">Close</button></form>
   <h2 id="appearancesTitle">Appearances</h2>
-  <p class="muted">Expand an image name to see its path or edit it. Reviewing leaves files unchanged.</p>
+  <p class="muted">Select images for a note. Expand a filename for manual edits. Reviewing leaves files unchanged.</p>
   <p id="appearanceStatus" role="status"></p>
-  <button type="button" class="primary" id="noteAppearances" disabled>Add note…</button>
+  <div class="review-actions">
+    <div id="duplicateSets"></div>
+    <button type="button" class="primary" id="noteAppearances" disabled>Add note…</button>
+  </div>
   <div id="appearanceGroups"></div>
 </dialog>
 <dialog id="notesList" aria-labelledby="notesHeading">
@@ -734,6 +737,7 @@
   <h2 id="noteTitle">Review note</h2>
   <p id="noteScreen"></p>
   <div id="noteItems"></div>
+  <div id="currentAppearances"></div>
   <label>Feedback for the agent
     <textarea id="noteText" maxlength="16000" autofocus rows="3" placeholder="What should change? What should stay the same?"></textarea>
   </label>

@@ -753,8 +753,11 @@ $('manageAppearances').onclick = async () => {
 
   async function refresh(message) {
     groups.replaceChildren();
+    groups.inert = false;
+    $('duplicateSets').inert = false;
     const selected = new Map();
     const note = $('noteAppearances');
+    $('duplicateSets').replaceChildren();
     note.disabled = true;
     note.textContent = 'Add note…';
     status.textContent = 'Checking templates…';
@@ -788,6 +791,7 @@ $('manageAppearances').onclick = async () => {
         }
         groups.append(checks);
       }
+      const setsByNumber = new Map();
       for (const group of view.groups) {
         const heading = document.createElement('h3');
         heading.textContent = group.element + (group.state ? ' / ' + group.state : '');
@@ -809,15 +813,21 @@ $('manageAppearances').onclick = async () => {
           select.type = 'checkbox';
           select.setAttribute('aria-label', 'Select ' + file + ' for feedback');
           select.disabled = !group.usable.includes(file);
-          select.onchange = () => {
+          const set = matches.get(relative);
+          const updateSelection = () => {
             if (select.checked) selected.set(file, { element: group.element, variant: group.state || undefined, file: relative });
             else selected.delete(file);
             note.disabled = !selected.size;
             note.textContent = selected.size ? 'Add note (' + selected.size + ')…' : 'Add note…';
           };
+          select.onchange = () => {
+            updateSelection();
+            setsByNumber.get(set)?.sync();
+          };
           row.append(select, preview, info);
-          const set = matches.get(relative);
           if (set) {
+            if (!setsByNumber.has(set)) setsByNumber.set(set, { members: [] });
+            if (!select.disabled) setsByNumber.get(set).members.push({ select, updateSelection });
             row.classList.add('identical');
             const badge = document.createElement('span');
             badge.textContent = 'Identical · ' + set;
@@ -836,18 +846,44 @@ $('manageAppearances').onclick = async () => {
               } else if (!confirm('Remove ' + file + ' from matching? A hidden backup will stay beside the original.')) return;
               note.disabled = true;
               groups.inert = true;
+              $('duplicateSets').inert = true;
               try {
                 const result = await api(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ action, file, suffix, revision: view.revision }) });
                 if (dialog.session === session) await refresh((action === 'rename' ? 'Renamed to ' : 'Archived as ') + result.path);
               } catch (error) {
                 if (dialog.session === session) await refresh(error.message);
-              } finally { groups.inert = false; }
+              } finally {
+                if (dialog.session === session) {
+                  groups.inert = false;
+                  $('duplicateSets').inert = false;
+                }
+              }
             };
             info.append(button);
           }
           groups.append(row);
         }
+      }
+      for (const [number, set] of setsByNumber) {
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.disabled = !set.members.length;
+        set.sync = () => {
+          const count = set.members.filter(member => member.select.checked).length;
+          toggle.checked = count > 0 && count === set.members.length;
+          toggle.indeterminate = count > 0 && count < set.members.length;
+        };
+        toggle.onchange = () => {
+          for (const { select, updateSelection } of set.members) {
+            select.checked = toggle.checked;
+            updateSelection();
+          }
+          set.sync();
+        };
+        const label = document.createElement('label');
+        label.append(toggle, 'Identical group ' + number);
+        $('duplicateSets').append(label);
       }
     } catch (error) {
       if (dialog.session === session) status.textContent = error.message;
@@ -1017,6 +1053,7 @@ function openReviewNote(screen, items, version, saved) {
     window.removeEventListener('beforeunload', beforeUnload);
     for (const url of urls) URL.revokeObjectURL(url);
     list.replaceChildren();
+    $('currentAppearances').replaceChildren();
     text.value = '';
     text.oninput = save.onclick = check.onclick = copy.onclick = close.onclick = dialog.oncancel = dialog.onclose = null;
     refreshNotes();
@@ -1030,7 +1067,36 @@ function openReviewNote(screen, items, version, saved) {
     return image;
   }
 
+  // Keep the reviewed selection frozen. Show siblings from the current
+  // element/state separately, even if the note covered only the duplicates.
+  function showCurrent(view) {
+    if (!view?.editable) {
+      $('currentAppearances').textContent = 'Could not confirm the current generated references. Check the screen files.';
+      return;
+    }
+    for (const group of view.groups) {
+      if (!items.some(item => item.element === group.element && (item.variant ?? '') === group.state)) continue;
+      const heading = document.createElement('h3');
+      heading.textContent = 'Now in ' + [group.element, group.state].filter(Boolean).join(' / ');
+      const strip = document.createElement('div');
+      for (const file of group.usable) {
+        const image = document.createElement('img');
+        image.alt = 'Current appearance ' + file;
+        image.loading = 'lazy';
+        image.src = TM_BASE + '/file?path=' + encodeURIComponent('screens/' + screen + '/templates/' + file) + '&v=' + view.revision;
+        const figure = document.createElement('figure');
+        const caption = document.createElement('figcaption');
+        caption.textContent = file.split('/').pop();
+        figure.append(image, caption);
+        strip.append(figure);
+      }
+      if (!strip.childElementCount) strip.textContent = 'No readable images.';
+      $('currentAppearances').append(heading, strip);
+    }
+  }
+
   async function verify(action) {
+    $('currentAppearances').replaceChildren();
     current = false;
     sync();
     check.disabled = true;
@@ -1050,8 +1116,11 @@ function openReviewNote(screen, items, version, saved) {
         if (!result.ok) throw new Error('Original preview unavailable.');
         return result.blob();
       })) : null;
+      const view = version.revision
+        ? await api('/api/appearances?name=' + encodeURIComponent(screen), { cache: 'no-store' }).catch(() => null)
+        : null;
       const sameSource = version.revision
-        ? (await api('/api/appearances?name=' + encodeURIComponent(screen), { cache: 'no-store' }).catch(() => ({}))).revision === version.revision
+        ? view?.revision === version.revision
         : (await reviewFile(screen, 'index.json'))?.sha256 === version.indexSha256;
       if (!active()) return;
       if (!original.length) {
@@ -1092,6 +1161,7 @@ function openReviewNote(screen, items, version, saved) {
         if (files[i]) after.append(preview(files[i].blob, 'Current ' + item.file));
       }
       if (changed || !sameSource) {
+        if (version.revision) showCurrent(view);
         status.classList.add('stale');
         status.textContent = changed
           ? 'Changed since review. Original previews are on the left. Reload before starting a new note.'
@@ -1104,7 +1174,7 @@ function openReviewNote(screen, items, version, saved) {
       if (action === 'copy') {
         const instruction = 'Review the Template Manager note at ' + JSON.stringify(saved.path) +
           '. First verify the SHA-256 of note.json is ' + saved.token +
-          '. Stop and ask if it differs. Verify the crop hashes before editing, address my feedback and show me the before and after with test results.';
+          '. Stop and ask if it differs. Verify the selected crop hashes and the screen revision or index hash before editing. Stop if they changed. Preserve unrelated appearances, address my feedback and show me the before and after with test results.';
         try {
           await navigator.clipboard.writeText(instruction);
           status.textContent = 'Copied. Paste into your agent conversation.';

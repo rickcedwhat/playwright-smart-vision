@@ -55,6 +55,26 @@ test('review groups matching pixels without marking alternate wording or shared 
     await expect(row(file)).toBeVisible();
     await expect(row(file).locator('span')).toHaveCount(0);
   }
+  const loading = dialog.getByLabel('Identical group 1');
+  const ready = dialog.getByLabel('Identical group 2');
+  const choice = (file: string) => row(file).getByRole('checkbox');
+  await loading.press('Space');
+  await expect(choice('save/loading.classic.png')).toBeChecked();
+  await expect(choice('save/loading.copy.png')).toBeChecked();
+  await expect(choice('save/loading.modern.png')).not.toBeChecked();
+  await expect(choice('submit.png')).not.toBeChecked();
+  await expect(ready).not.toBeChecked();
+  await ready.press('Space');
+  await expect(dialog.getByRole('button', { name: 'Add note (4)…' })).toBeEnabled();
+  await choice('save/loading.copy.png').press('Space');
+  await expect(loading).toHaveJSProperty('indeterminate', true);
+  await loading.press('Space');
+  await expect(loading).toBeChecked();
+  await loading.press('Space');
+  await expect(ready).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Add note (2)…' })).toBeEnabled();
+  await ready.press('Space');
+  await expect(dialog.getByRole('button', { name: 'Add note…' })).toBeDisabled();
   const modern = row('save/loading.modern.png');
   await expect(modern.getByText('Remove')).toBeHidden();
   await modern.locator('summary').press('Enter');
