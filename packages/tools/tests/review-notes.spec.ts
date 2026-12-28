@@ -75,9 +75,7 @@ test('autosaves, copies a local instruction and retains both crops after a real 
   await page.goto('/template-manager');
   await page.locator('#screenList [data-screen="review-form"]').click();
   await page.locator('#manageAppearances').click();
-  for (const name of ['classic', 'copy']) {
-    await page.getByRole('checkbox', { name: 'Select save/loading.' + name + '.png for feedback' }).check();
-  }
+  await page.getByLabel('Identical group 1').press('Space');
   await page.locator('#noteAppearances').click();
   const dialog = page.locator('#noteDialog');
   const text = page.locator('#noteText');
@@ -94,6 +92,8 @@ test('autosaves, copies a local instruction and retains both crops after a real 
   const instruction = await page.evaluate(() => navigator.clipboard.readText());
   expect(instruction).toContain(JSON.stringify(first.path));
   expect(instruction).toContain(first.token);
+  expect(instruction).toContain('screen revision or index hash');
+  expect(first.note.items.map(item => item.file)).toEqual(['templates/save/loading.classic.png', 'templates/save/loading.copy.png']);
   expect(createHash('sha256').update(await readFile(first.path)).digest('hex')).toBe(first.token);
   await text.fill('Archive only the second crop.');
   await page.keyboard.press('Escape');
@@ -118,8 +118,23 @@ test('autosaves, copies a local instruction and retains both crops after a real 
   await row.click();
   await expect(text).toHaveValue(latest.note.note);
   await expect(dialog.getByText('File missing')).toBeVisible();
+  const current = dialog.locator('#currentAppearances');
+  await expect(current.getByRole('heading')).toHaveText('Now in save / loading');
+  await expect(current.locator('figcaption')).toHaveText(['loading.classic.png', 'loading.modern.png']);
+  await expect.poll(() => current.locator('img').evaluateAll(images =>
+    images.filter(image => (image as HTMLImageElement).naturalWidth > 0).length)).toBe(2);
+  await page.locator('#noteCheck').click();
+  await expect(dialog.getByRole('status')).toContainText('Changed since review');
+  await expect(current.locator('img')).toHaveCount(2);
+  await page.route('**/api/appearances?name=review-form', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), editable: false } });
+  });
+  await page.locator('#noteCheck').click();
+  await expect(current).toContainText('Could not confirm');
+  await expect(current.locator('img')).toHaveCount(0);
   await expect(dialog.getByText('Unchanged')).toBeVisible();
-  await expect.poll(() => dialog.getByRole('img').evaluateAll(images =>
+  await expect.poll(() => page.locator('#noteItems img').evaluateAll(images =>
     images.filter(image => (image as HTMLImageElement).naturalWidth > 0).length)).toBe(2);
   await expect(page.locator('#copyNote')).toBeDisabled();
 });

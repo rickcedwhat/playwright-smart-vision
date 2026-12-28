@@ -168,7 +168,10 @@ making another edit. If the old name is still referenced, retry the edit.
 1. Check saved elements in the sidebar, for example two boxes that should
    form one message. This includes all their saved variants, with a limit
    of 500 templates per note. For a generated
-   screen, open **Manage appearances** and check just the images you mean.
+   screen, open **Manage appearances**. Select individual images or check
+   **Identical group 1** to include every image with that badge. Press
+   Space to toggle a checkbox. A partially checked group means some of
+   its images are selected.
 2. Choose **Add note**, review the crops and describe the intended change.
    For example, “Keep the classic Saving… crop and the distinct Saving now
    wording. Remove only the duplicate copy.”
@@ -196,7 +199,19 @@ stay frozen. A replacement gets a second preview. A missing path could mean
 a rename, archive or deletion. Start a new note for the new selection.
 Copy and export are disabled when the selection is stale.
 
-![The original classic and duplicate crops after the copy was archived](template-review-note.png)
+For a changed generated screen, **Now in** shows the readable images
+currently in each reviewed element and state, including alternatives outside
+the original selection. Compare them with the frozen previews above. If the
+group no longer exists or the screen cannot be read, check the library
+directly before approving the change.
+
+For example, the reviewer selected two copies of *Saving…* in
+`save / loading`. They asked the agent to archive only `loading.copy.png`.
+The original selection still shows both copies. The current group shows
+`loading.classic.png` and the distinct *Saving now* image. That last image
+was never selected, but seeing it here lets the reviewer check it survived.
+
+![Two original Saving crops above the current Saving and Saving now appearances](template-review-note.png)
 
 ### Where feedback lives
 
