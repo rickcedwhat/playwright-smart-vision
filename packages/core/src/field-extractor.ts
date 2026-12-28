@@ -14,6 +14,10 @@ import type { ElementConfig, ElementResult, ScreenComparison } from './types.js'
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
 
+export function partReadSource(config: ElementConfig, part: NonNullable<ElementConfig['parts']>[number]) {
+  return (part.read ?? config.read) === 'clipboard' ? 'changes' : part.ocrSource ?? config.ocrSource;
+}
+
 type Peak = Pick<MatchResult, 'confidence' | 'rect'> & { file: string };
 // Text scopes carry the landmark label. Actions carry the screen for diagnostics.
 type PlacementScope = string | { screen: string };
@@ -23,6 +27,8 @@ export type ExtractionOptions = {
   placement?: { screen: string };
 };
 type ElementOptions = ExtractionOptions & {
+  /** Placement-only callers that do not consume blankLocation. */
+  skipBlankAlignment?: boolean;
   ocrThreshold?: number;
   onRead?: (evidence: FieldReadEvidence) => void;
 };
@@ -338,10 +344,12 @@ export class FieldExtractor {
     // must never force a section-scoped action to relocate on the whole frame.
     const visualOnly = options.locateOnly ||
       (!config.read && (config.type === ElementType.BUTTON || config.type === ElementType.ICON));
-    if (visualOnly && best && !config.charset && !config.ocrRect && !config.parts?.length &&
+    const livePlacementOnly = options.locateOnly && options.skipBlankAlignment;
+    const simpleVisual = visualOnly && !config.charset && !config.ocrRect && !config.parts?.length &&
         !config.isCheckbox && !config.animated && !config.ocrSource &&
         config.type !== ElementType.CHECKBOX && config.type !== ElementType.FIELD &&
-        config.type !== ElementType.DROPDOWN) {
+        config.type !== ElementType.DROPDOWN;
+    if (best && (livePlacementOnly || simpleVisual)) {
       return { name: config.name, type: config.type, value: '', isEmpty: true,
         location: best.location, confidence: best.confidence, ...best.decision };
     }
@@ -382,7 +390,7 @@ export class FieldExtractor {
 
       const source = config.read === 'clipboard' ? 'changes' : config.ocrSource;
       const partSource = (part: NonNullable<ElementConfig['parts']>[number]) =>
-        (part.read ?? config.read) === 'clipboard' ? 'changes' : part.ocrSource ?? config.ocrSource;
+        partReadSource(config, part);
       if (options.locateOnly) {
         // An overlay needs locations even when a value cannot be read. Reading
         // validation and anchor-confidence gates belong below this branch.

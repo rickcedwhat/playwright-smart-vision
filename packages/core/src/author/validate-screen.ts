@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { storageElementConfig, type StorageElement } from '../configure.js';
-import { boundedValueRect, FieldExtractor, requestedRect } from '../field-extractor.js';
+import { boundedValueRect, FieldExtractor, partReadSource, requestedRect } from '../field-extractor.js';
 import { safeTemplatePath } from '../template-path.js';
 import { AmbiguousPlacementError, type ElementConfig, type Rect } from '../types.js';
 import { OCRUtil } from '../utils/ocr.js';
@@ -24,7 +24,7 @@ export interface TargetValidation {
   element: string;
   status: 'matched' | 'ambiguous' | 'unmatched' | 'invalid';
   candidates: Array<{ bounds: Rect; confidence: number }>;
-  regions: Array<{ part?: string; bounds: Rect; fits: boolean }>;
+  regions: Array<{ part?: string; bounds: Rect; fits: boolean; referenceFits?: boolean }>;
   errors: string[];
   elapsedMs?: number;
 }
@@ -40,8 +40,12 @@ export interface ScreenValidation {
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function readRegions(config: ElementConfig) {
-  if (config.parts?.length) return config.parts.map(part => ({ part: part.name, relative: part }));
-  return config.ocrRect ? [{ relative: config.ocrRect, part: undefined }] : [];
+  const regions = (config.parts ?? []).map(part => ({
+    part: part.name, relative: part, needsReference: partReadSource(config, part) !== 'live',
+  }));
+  return config.ocrRect
+    ? [{ relative: config.ocrRect, part: undefined, needsReference: false }, ...regions]
+    : regions;
 }
 
 function checkConfig(config: ElementConfig, entry: Partial<Rect>, reference?: { width: number; height: number }): string[] {
@@ -73,9 +77,12 @@ function checkConfig(config: ElementConfig, entry: Partial<Rect>, reference?: { 
 }
 
 async function locate(extractor: FieldExtractor, screen: string, config: ElementConfig,
-  frame: { width: number; height: number }, target: TargetValidation) {
+  frame: { width: number; height: number }, target: TargetValidation,
+  reference?: { width: number; height: number }) {
   try {
+    const regions = readRegions(config);
     const result = await extractor.extractElement(config, {
+      skipBlankAlignment: !regions.some(region => region.needsReference),
       locateOnly: true, strictSection: true, placement: { screen },
     });
     const confidence = Number.isFinite(result.confidence) ? result.confidence! : 0;
@@ -85,10 +92,15 @@ async function locate(extractor: FieldExtractor, screen: string, config: Element
       target.errors.push(result.unavailableReason ?? 'No placement reached the visibility threshold.');
       return;
     }
-    for (const { part, relative } of readRegions(config)) {
+    for (const { part, relative, needsReference } of regions) {
       const fits = boundedValueRect(result.location, relative, frame.width, frame.height);
       const bounds = requestedRect(result.location, relative);
-      target.regions.push({ ...(part !== undefined && { part }), bounds, fits });
+      const referenceFits = needsReference
+        ? !!reference && !!result.blankLocation && boundedValueRect(result.blankLocation, relative, reference.width, reference.height)
+        : undefined;
+      target.regions.push({ ...(part !== undefined && { part }), bounds, fits,
+        ...(referenceFits !== undefined && { referenceFits }) });
+      if (referenceFits === false) target.errors.push(`Part ${part} is invalid or outside the reference capture.`);
       if (!fits) target.errors.push(`${part === undefined ? 'ocrRect' : 'Part ' + part} is invalid or outside the screenshot.`);
     }
     target.status = target.errors.length ? 'invalid' : 'matched';
@@ -175,7 +187,8 @@ export async function validateScreen(options: ValidateScreenOptions): Promise<Sc
           };
           if (!target.errors.length) {
             const start = performance.now();
-            await locate(extractor, screen, config, frame, target);
+            const size = config.alternateCapturePath ? alternates.get(config.alternateCapturePath) : reference;
+            await locate(extractor, screen, config, frame, target, size);
             if (options.timings) target.elapsedMs = performance.now() - start;
           }
           targets.push(target);

@@ -278,3 +278,48 @@ test('validateScreen checks stored assets and regions without changing the libra
     assert.ok(broken.issues.some(issue => issue.file === key), key);
   }
 });
+
+test('validateScreen keeps parent geometry and checks only required reference placements', async t => {
+  const storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-regions-'));
+  t.after(() => fs.rm(storageRoot, { recursive: true, force: true }));
+  const dir = path.join(storageRoot, 'inventory');
+  const screenshot = path.join(storageRoot, 'live.png');
+  const template = pattern(75);
+  const capture = async (file, y, height = 80) => {
+    const frame = new PNG({ width: 80, height });
+    PNG.bitblt(template, frame, 0, 0, 18, 18, 5, y);
+    await fs.writeFile(file, PNG.sync.write(frame));
+  };
+  await fs.mkdir(path.join(dir, 'templates'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'captures/short'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'templates/header.png'), PNG.sync.write(template));
+  const blank = path.join(dir, 'blank.png');
+  await capture(blank, 5);
+  await capture(screenshot, 30);
+  await capture(path.join(dir, 'captures/short/blank.png'), 10, 32);
+  const part = { name: 'sku', x: 0, y: -10, width: 10, height: 5 };
+  const validate = async overrides => {
+    const element = { name: 'header', type: 'field', filename: 'header.png', parts: [part], ...overrides };
+    await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ elements: [element] }));
+    const result = await validateScreen({ storageRoot, screen: 'inventory', screenshots: [screenshot] });
+    return result.captures[0].targets[0];
+  };
+  const clipped = await validate({ ocrSource: 'live', ocrRect: { x: -15, y: 20, width: 32, height: 12 } });
+  assert.equal(clipped.status, 'invalid');
+  assert.deepEqual(clipped.regions.map(r => [r.part, r.fits]), [[undefined, false], ['sku', true]]);
+  assert.match((await validate({ ocrRect: {} })).errors[0], /ocrRect/);
+  const changes = await validate({});
+  assert.equal(changes.status, 'invalid');
+  assert.match(changes.errors[0], /sku.*reference/);
+  assert.equal(changes.regions[0].fits, true);
+  assert.equal(changes.regions[0].referenceFits, false);
+  assert.equal((await validate({ ocrSource: 'live' })).status, 'matched');
+  assert.equal((await validate({ ocrSource: 'live', parts: [{ ...part, read: 'clipboard' }] })).status, 'invalid');
+  assert.equal((await validate({ capture: 'short' })).status, 'matched');
+  assert.equal((await validate({ capture: 'short', parts: [{ ...part, y: 20 }] })).status, 'invalid');
+
+  await fs.writeFile(blank, PNG.sync.write(new PNG({ width: 10, height: 10 })));
+  assert.equal((await validate({ parts: [] })).status, 'matched');
+  assert.equal((await validate({ parts: [{ ...part, ocrSource: 'live' }] })).status, 'matched');
+  assert.equal((await validate({})).status, 'invalid');
+});

@@ -108,7 +108,10 @@ console.log(result.status, result.issues, result.captures);
 
 For example, the SKU header may still match when the first row below it
 falls outside the screenshot. Inspect `target.regions` for the requested
-bounds and `fits`. Use `validateRead` to check the actual text separately.
+bounds and `fits`. A composite includes both its parent `ocrRect`, when
+configured, and each part. Parts compared with saved pixels also report
+`referenceFits` against the default or alternate capture. Live-only parts
+need no reference match. Use `validateRead` to check the actual text separately.
 Placement checks do no OCR, perform no actions and write no files.
 
 Set `includeReport: true` to get `result.reportHtml`. Save it locally with
