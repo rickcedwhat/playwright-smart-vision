@@ -7,23 +7,32 @@ const source = fs.readFileSync(new URL('../report-feedback.js', import.meta.url)
 const storageKey = 'psv-review-notes:job';
 const pathname = '/review.html';
 
-function report(storage, { maxWrite = () => Infinity } = {}) {
+function report(storage, { maxWrite = () => Infinity, blocked = false } = {}) {
   const nodes = new Map();
   const listeners = new Map();
-  const editor = anchor => ({
-    dataset: { trial: anchor, revision: 'a'.repeat(64), label: anchor },
-    value: '',
-    closest: () => ({}),
-    addEventListener: (_, callback) => listeners.set(anchor, callback),
+  function element(tag) {
+    const events = new Map();
+    return {
+      tag, textContent: '', children: [], value: '',
+      get childElementCount() { return this.children.length; },
+      replaceChildren() { this.children = []; },
+      append(...children) { this.children.push(...children); },
+      setAttribute(name, value) { this[name] = value; },
+      addEventListener(name, callback) { events.set(name, callback); },
+      fire(name) { return events.get(name)({ preventDefault() {} }); },
+    };
+  }
+  const editors = ['x', 'y'].map(anchor => {
+    const details = element('details');
+    return {
+      ...element('textarea'),
+      dataset: { trial: anchor, revision: 'a'.repeat(64), label: anchor },
+      closest: () => details,
+    };
   });
-  const editors = [editor('x'), editor('y')];
+  const panel = index => editors[index].closest().children[0];
   function node(id) {
-    if (!nodes.has(id)) nodes.set(id, {
-      textContent: '', childElementCount: 0,
-      replaceChildren() { this.childElementCount = 0; },
-      append() { this.childElementCount++; },
-      addEventListener: (event, callback) => listeners.set(id + ':' + event, callback),
-    });
+    if (!nodes.has(id)) nodes.set(id, element(id));
     return nodes.get(id);
   }
   vm.runInNewContext(source, {
@@ -31,11 +40,15 @@ function report(storage, { maxWrite = () => Infinity } = {}) {
       querySelector: () => ({ dataset: { reportId: 'job', reportRevision: 'b'.repeat(64) } }),
       querySelectorAll: () => editors,
       getElementById: node,
-      createElement: node,
+      createElement: element,
     },
+    URL,
     location: { pathname },
     localStorage: {
-      getItem: key => storage.get(key) ?? null,
+      getItem(key) {
+        if (blocked) throw new Error('Storage unavailable');
+        return storage.get(key) ?? null;
+      },
       setItem(key, value) {
         if (value.length > maxWrite()) throw new Error('QuotaExceededError');
         storage.set(key, value);
@@ -48,12 +61,21 @@ function report(storage, { maxWrite = () => Infinity } = {}) {
     status: () => node('notes-status').textContent,
     edit(index, value) {
       editors[index].value = value;
-      listeners.get(editors[index].dataset.trial)();
+      editors[index].fire('input');
+    },
+    history: index => panel(index).children[0],
+    archive: () => node('previous-note-list'),
+    readOnly: index => editors[index].readOnly,
+    reply(index, text, state) {
+      const form = panel(index).children[1];
+      form.children[0].value = text;
+      form.children[1].value = state;
+      form.fire('submit');
     },
     storageChanged: () => listeners.get('storage')({ key: storageKey }),
     importNotes: payload => {
       node('notes-file').files = [{ text: async () => JSON.stringify(payload) }];
-      return listeners.get('notes-file:change')();
+      return node('notes-file').fire('change');
     },
   };
 }
@@ -108,4 +130,103 @@ test('an unsaved deletion and another page’s update both survive retry', () =>
   const reloaded = report(storage);
   assert.equal(reloaded.value(0), '');
   assert.equal(reloaded.value(1), 'keep me');
+});
+
+const agentReply = {
+  author: 'agent', state: 'needs-context', text: '<strong>Which record?</strong>',
+  link: 'https://example.org/commit/123',
+};
+
+test('imports an agent reply on a v2 note and keeps the reviewer response across older imports', async () => {
+  const old = { schemaVersion: 2, reportId: 'job', notes: [
+    { anchor: 'x', revision: 'a'.repeat(64), label: 'x', text: 'Check the ID' },
+  ] };
+  const storage = new Map([[storageKey, JSON.stringify(old)]]);
+  const page = report(storage);
+  assert.equal(page.history(0).children[0].textContent, 'Open');
+  page.edit(0, 'Check the customer ID');
+  const exported = JSON.parse(storage.get(storageKey));
+  assert.equal(exported.schemaVersion, 3);
+  assert.deepEqual(exported.notes[0].replies, []);
+  exported.notes[0].replies.push(agentReply);
+  await page.importNotes(exported);
+  assert.equal(page.readOnly(0), true);
+  const [state, reply] = page.history(0).children;
+  assert.equal(state.textContent, 'Needs context');
+  assert.equal(reply.children[2].textContent, agentReply.text);
+  assert.equal(reply.children[4].href, agentReply.link);
+  assert.equal(reply.children[4].rel, 'noopener noreferrer');
+
+  page.reply(0, 'Confirmed the ID for Ada', 'addressed');
+  await page.importNotes(exported);
+  const reloaded = report(storage);
+  assert.equal(reloaded.history(0).children[0].textContent, 'Addressed');
+  assert.deepEqual(JSON.parse(storage.get(storageKey)).notes[0].replies, [
+    agentReply, { author: 'reviewer', state: 'addressed', text: 'Confirmed the ID for Ada' },
+  ]);
+  reloaded.reply(0, 'Please also check John', 'open');
+  assert.equal(report(storage).history(0).children[0].textContent, 'Open');
+});
+
+test('a changed revision archives the entire discussion and leaves the current note editable', async () => {
+  const storage = new Map();
+  const page = report(storage);
+  page.edit(0, 'old evidence');
+  const old = JSON.parse(storage.get(storageKey));
+  old.notes[0].revision = 'b'.repeat(64);
+  old.notes[0].replies.push(agentReply);
+  page.edit(0, 'different evidence');
+  await page.importNotes(old);
+  const reloaded = report(storage);
+  assert.equal(reloaded.value(0), 'different evidence');
+  assert.equal(reloaded.readOnly(0), false);
+  assert.equal(reloaded.archive().children[0].children[3].children[0].textContent, 'Needs context');
+  const archived = JSON.parse(storage.get(storageKey)).notes.find(note => note.status === 'stale');
+  assert.deepEqual(archived.replies, [agentReply]);
+});
+
+test('rejects conflicting histories and malformed replies before applying any notes', async () => {
+  const storage = new Map();
+  const page = report(storage);
+  page.edit(0, 'a note');
+  page.reply(0, 'my reply', 'open');
+  const saved = storage.get(storageKey);
+  for (const change of [
+    {}, { author: 'other' }, { state: 'current' }, { text: '  ' }, { link: 'javascript:alert(1)' },
+    { link: 'https://someone@example.com' }, { link: '/relative' },
+  ]) {
+    const file = JSON.parse(saved);
+    file.notes.unshift({ ...file.notes[0], anchor: 'y' });
+    file.notes[1].replies = [{ ...agentReply, ...change }];
+    await page.importNotes(file);
+    assert.match(page.status(), /conflicts|reply|links/i);
+    assert.equal(storage.get(storageKey), saved);
+    assert.equal(page.value(1), '');
+  }
+});
+
+test('a delayed storage event cannot let another tab silently replace a reply', () => {
+  const storage = new Map();
+  const first = report(storage);
+  first.edit(0, 'the original');
+  const second = report(storage);
+  first.reply(0, 'my answer', 'addressed');
+  second.edit(0, 'parallel edit');
+  second.storageChanged();
+  assert.match(second.status(), /Another page changed/);
+  assert.equal(second.value(0), 'parallel edit');
+  assert.equal(report(storage).history(0).children[0].textContent, 'Addressed');
+});
+
+test('with storage blocked, a reviewer can import and answer in memory with a save warning', async () => {
+  const storage = new Map();
+  report(storage).edit(0, 'a note');
+  const page = report(new Map(), { blocked: true });
+  const file = JSON.parse(storage.get(storageKey));
+  file.notes[0].replies.push(agentReply);
+  await page.importNotes(file);
+  assert.equal(page.history(0).children[0].textContent, 'Needs context');
+  page.reply(0, 'response', 'addressed');
+  assert.equal(page.history(0).children[0].textContent, 'Addressed');
+  assert.match(page.status(), /Export your notes/);
 });

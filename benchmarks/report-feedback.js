@@ -11,10 +11,33 @@
     anchor: editor.dataset.trial, revision: editor.dataset.revision,
   })));
   const notes = new Map();
-  const dirty = new Set();
+  const dirty = new Map();
+
+  // Keep the last saved version while retrying failed writes or working across tabs.
+  function markDirty(key) {
+    if (!dirty.has(key)) dirty.set(key, JSON.stringify(notes.get(key)));
+  }
+
+  const states = new Map([['open', 'Open'], ['needs-context', 'Needs context'], ['addressed', 'Addressed']]);
+
+  function readReply(reply) {
+    if (!['agent', 'reviewer'].includes(reply?.author) || !states.has(reply.state) ||
+        typeof reply.text !== 'string' || !reply.text.trim()) {
+      throw new Error('Each reply needs an author, a review state and text.');
+    }
+    const result = { author: reply.author, state: reply.state, text: reply.text };
+    if (reply.link !== undefined) {
+      const url = typeof reply.link === 'string' && URL.canParse(reply.link) && new URL(reply.link);
+      if (!url || url.protocol !== 'https:' || url.username || url.password) {
+        throw new Error('Reply links must be HTTPS URLs without credentials.');
+      }
+      result.link = url.href;
+    }
+    return result;
+  }
 
   function load(payload) {
-    if (payload?.schemaVersion !== 2 || payload.reportId !== reportId || !Array.isArray(payload.notes)) {
+    if (![2, 3].includes(payload?.schemaVersion) || payload.reportId !== reportId || !Array.isArray(payload.notes)) {
       throw new Error('This notes file does not belong to this report or uses an unsupported format.');
     }
     const incoming = new Map();
@@ -26,8 +49,11 @@
       }
       const key = keyOf(note);
       if (incoming.has(key)) throw new Error('The notes file contains duplicate notes.');
+      const replies = payload.schemaVersion === 2 && note.replies === undefined ? [] : note.replies;
+      if (!Array.isArray(replies)) throw new Error('Missing or invalid reply history.');
       incoming.set(key, {
         anchor: note.anchor, revision: note.revision, label: note.label, text: note.text,
+        replies: replies.map(readReply),
       });
     }
     return incoming;
@@ -41,14 +67,14 @@
     for (const [anchor, text] of Object.entries(values)) {
       if (typeof text !== 'string' || !text.trim()) continue;
       if (!anchor.trim()) throw new Error('The old notes file contains an empty anchor.');
-      const note = { anchor, revision: 'legacy', label: anchor, text };
+      const note = { anchor, revision: 'legacy', label: anchor, text, replies: [] };
       historical.set(keyOf(note), note);
     }
     return historical;
   }
 
   function payload() {
-    return { schemaVersion: 2, reportId, reportRevision, notes: [...notes.values()].map(note => ({
+    return { schemaVersion: 3, reportId, reportRevision, notes: [...notes.values()].map(note => ({
       ...note,
       status: active.has(keyOf(note)) ? 'current' : 'stale',
     })) };
@@ -63,6 +89,7 @@
     for (const [key, note] of stored) {
       if (!dirty.has(key)) notes.set(key, note);
     }
+    return stored;
   }
 
   function saveWarning() {
@@ -71,7 +98,14 @@
 
   function persist() {
     try {
-      syncSaved();
+      const stored = syncSaved();
+      for (const [key, previous] of dirty) {
+        const saved = JSON.stringify(stored.get(key));
+        if (previous !== saved && JSON.stringify(notes.get(key)) !== saved) {
+          status.textContent = 'Another page changed this note. Export your unsaved version before reloading.';
+          return;
+        }
+      }
       localStorage.setItem(storageKey, JSON.stringify(payload()));
       dirty.clear();
       status.textContent = 'Saved in this browser.';
@@ -80,16 +114,43 @@
     }
   }
 
+  function renderHistory(container, note) {
+    container.replaceChildren();
+    if (!note) return;
+    const heading = document.createElement('strong');
+    heading.textContent = states.get(note.replies.at(-1)?.state ?? 'open');
+    container.append(heading);
+    for (const reply of note.replies) {
+      const entry = document.createElement('p');
+      const author = document.createElement('strong');
+      author.textContent = (reply.author === 'agent' ? 'Agent' : 'Reviewer') + ' · ' + states.get(reply.state);
+      const text = document.createElement('span');
+      text.textContent = reply.text;
+      entry.append(author, document.createElement('br'), text);
+      if (reply.link) {
+        const link = document.createElement('a');
+        link.href = reply.link;
+        link.textContent = reply.link;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        entry.append(document.createElement('br'), link);
+      }
+      container.append(entry);
+    }
+  }
+
   function showArchive() {
     list.replaceChildren();
     for (const note of notes.values()) {
       if (active.has(keyOf(note))) continue;
-      const entry = document.createElement('p');
+      const entry = document.createElement('div');
       const label = document.createElement('strong');
       label.textContent = note.label;
       const text = document.createElement('span');
       text.textContent = note.text;
-      entry.append(label, document.createElement('br'), text);
+      const history = document.createElement('div');
+      renderHistory(history, note);
+      entry.append(label, document.createElement('br'), text, history);
       list.append(entry);
     }
     archive.hidden = !list.childElementCount;
@@ -101,36 +162,88 @@
     const oldNotes = JSON.parse(localStorage.getItem(legacyKey) || '{}');
     for (const [key, note] of legacyNotes(oldNotes)) {
       if (notes.has(key)) continue;
+      markDirty(key);
       notes.set(key, note);
-      dirty.add(key);
     }
     if (dirty.size) persist();
   } catch {
     status.textContent = 'Saved notes could not be read. Export new notes before leaving.';
   }
 
-  function refreshEditors() {
-    for (const editor of editors) {
-      const key = keyOf({ anchor: editor.dataset.trial, revision: editor.dataset.revision });
-      const text = notes.get(key)?.text ?? '';
-      if (editor.value !== text) editor.value = text;
-      if (editor.value) editor.closest('details').open = true;
+  const threads = editors.map(editor => {
+    const { trial: anchor, revision, label } = editor.dataset;
+    const key = keyOf({ anchor, revision });
+    const panel = document.createElement('div');
+    panel.className = 'review-thread';
+    const history = document.createElement('div');
+    const form = document.createElement('form');
+    const draft = document.createElement('textarea');
+    draft.placeholder = 'Add context or explain the status change';
+    draft.rows = 2;
+    draft.setAttribute('aria-label', 'Reviewer reply');
+    draft.required = true;
+    const state = document.createElement('select');
+    state.setAttribute('aria-label', 'Review status');
+    for (const [value, title] of states) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = title;
+      state.append(option);
     }
-    showArchive();
-  }
+    const submit = document.createElement('button');
+    submit.textContent = 'Save reply locally';
+    form.append(draft, state, submit);
+    panel.append(history, form);
+    editor.closest('details').append(panel);
 
-  for (const editor of editors) {
+    function showThread(note) {
+      panel.hidden = !note && !draft.value;
+      submit.disabled = !note;
+      renderHistory(history, note);
+    }
+
+    function refresh() {
+      const note = notes.get(key);
+      const text = note?.text ?? '';
+      if (editor.value !== text) editor.value = text;
+      editor.readOnly = Boolean(note?.replies.length);
+      if (note) editor.closest('details').open = true;
+      if (!draft.value) state.value = note?.replies.at(-1)?.state ?? 'open';
+      showThread(note);
+    }
+
     editor.addEventListener('input', () => {
-      const note = {
-        anchor: editor.dataset.trial, revision: editor.dataset.revision,
-        label: editor.dataset.label, text: editor.value,
-      };
-      const key = keyOf(note);
-      if (note.text.trim()) notes.set(key, note);
+      if (editor.readOnly || notes.get(key)?.replies.length) return refresh();
+      markDirty(key);
+      if (editor.value.trim()) notes.set(key, { anchor, revision, label, text: editor.value, replies: [] });
       else notes.delete(key);
-      dirty.add(key);
       persist();
+      showThread(notes.get(key));
     });
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const note = notes.get(key);
+      if (!note || !draft.value.trim()) return;
+      markDirty(key);
+      note.replies.push({ author: 'reviewer', state: state.value, text: draft.value });
+      draft.value = '';
+      persist();
+      refresh();
+    });
+    return { refresh, draft };
+  });
+
+  window.addEventListener('beforeunload', event => {
+    if (dirty.size || threads.some(thread => thread.draft.value)) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+
+  function refreshEditors() {
+    for (const thread of threads) thread.refresh();
+    showArchive();
   }
   refreshEditors();
   window.addEventListener('storage', event => {
@@ -168,15 +281,22 @@
       const incoming = imported?.schemaVersion === 1 && imported.job === location.pathname
         ? legacyNotes(imported.notes)
         : load(imported);
-      syncSaved();
+      // With storage disabled the page can still exchange notes in memory.
+      try { syncSaved(); } catch { saveWarning(); }
       for (const [key, note] of incoming) {
-        if (notes.has(key) && notes.get(key).text !== note.text) {
-          throw new Error('Import contains a different note for the same evidence. Existing notes were kept.');
+        const existing = notes.get(key);
+        if (!existing) continue;
+        // Only accept a continuation of the same conversation. Never overwrite a fork.
+        const shared = Math.min(existing.replies.length, note.replies.length);
+        if (existing.text !== note.text ||
+            JSON.stringify(existing.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
+          throw new Error('Import conflicts with an existing note or reply. Existing notes were kept.');
         }
+        if (existing.replies.length >= note.replies.length) incoming.delete(key);
       }
       for (const [key, note] of incoming) {
+        markDirty(key);
         notes.set(key, note);
-        dirty.add(key);
       }
       refreshEditors();
       persist();
