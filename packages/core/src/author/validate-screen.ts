@@ -160,7 +160,7 @@ export async function validateScreen(options: ValidateScreenOptions): Promise<Sc
     const errors = checkConfig(config, entry, size);
     for (const text of errors) issue(config.name, text);
     if (alternate && !size) errors.push('Alternate capture is unreadable.');
-    const files = [config.templatePath, config.sectionTemplatePath,
+    const files = [config.templatePath, config.sectionTemplatePath, ...Object.values(config.checkboxStates ?? {}),
       ...Object.values(config.variants ?? {}).map(v => v.template)].flat();
     for (const file of files) {
       if (!file) continue;

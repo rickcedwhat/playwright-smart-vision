@@ -77,6 +77,34 @@ describe('safe authoring round trips', () => {
     expect(result.elements[1].parts[0]).toMatchObject({ x: 5, read: 'clipboard', charset: 'digits' });
     expect(loadScreen('form').elementConfigs[0]?.variants?.loading?.enabled).toBe(false);
   });
+  it('preserves a stored checkbox pair until explicitly cleared and rejects broken replacements atomically', () => {
+    const input = pass();
+    const box = input.elements[0]!;
+    box.type = 'checkbox';
+    applyScreen('form', input);
+    const index = read();
+    const { width, height } = index.elements[0].ocrRect;
+    const pair = { checked: 'tick.png', unchecked: 'empty.png' };
+    const png = new PNG({ width, height });
+    for (const [value, file] of [[120, pair.checked], [255, pair.unchecked]] as const) {
+      png.data.fill(value);
+      fs.writeFileSync(path.join(dir, 'templates', file), PNG.sync.write(png));
+    }
+    index.elements[0].checkboxStates = pair;
+    fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+    applyScreen('form');
+    applyScreen('form');
+    expect(read().elements[0].checkboxStates).toEqual(pair);
+    const before = snapshot();
+    for (const checked of ['../bad.png', 'missing.png', 'save.png']) {
+      box.checkboxStates = { ...pair, checked };
+      expect(() => applyScreen('form', input)).toThrow();
+      expect(snapshot()).toEqual(before);
+    }
+    box.checkboxStates = null;
+    applyScreen('form', input);
+    expect(read().elements[0].checkboxStates).toBeUndefined();
+  });
   it('supports canonical refinements and explicit clearing', () => {
     const input = pass();input.elements[0]!.variants = { disabled: { filename: 'save.png' } };
     input.elements[1]!.ocrRect = { x: 2, y: 2, width: 20, height: 15 };

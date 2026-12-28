@@ -1,3 +1,4 @@
+import { resolveCheckboxStates } from './checkbox-states.js';
 import { enabledFlag, resolveTemplates } from './template-files.js';
 import type { ElementConfig, FieldPart, Rect, ScreenComparison, ElementType } from './types.js';
 import * as fs from 'fs';
@@ -117,6 +118,7 @@ export function defineScreen(config: {
     section?: string;  // Filename in templates/, locates a parent region first
     sectionTemplatePath?: string;
     options?: string[];
+    checkboxStates?: ElementConfig['checkboxStates'];
     valueMask?: ElementConfig['valueMask'];
     ocrRect?: { x: number; y: number; width: number; height: number };
     charset?: string;
@@ -160,6 +162,9 @@ export function defineScreen(config: {
     }
     if (el.options?.length) {
       elementConfig.options = el.options;
+    }
+    if (el.checkboxStates !== undefined) {
+      elementConfig.checkboxStates = resolveCheckboxStates(path.join(config.baseDir, 'templates'), el.checkboxStates);
     }
     if (el.valueMask !== undefined) elementConfig.valueMask = el.valueMask;
     if (el.ocrRect) {

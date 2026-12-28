@@ -73,7 +73,8 @@ function assertApplied(dir, firstPass, index) {
 function ownedTemplates(index) {
   return new Set([
     ...(index.sections || []).map(section => section.filename),
-    ...index.elements.flatMap(element => [element.filename, ...Object.values(element.variants || {}).map(variant => variant.filename)]),
+    ...index.elements.flatMap(element => [element.filename, ...Object.values(element.variants || {}).map(variant => variant.filename),
+      ...Object.values(element.checkboxStates || {})]),
   ].filter(Boolean));
 }
 
@@ -145,7 +146,8 @@ function planElementMove(from, to, selection) {
   const rows = pairs.map(({ element, applied }) => {
     const { name } = element;
     const variants = element.variants !== undefined ? element.variants : applied.variants;
-    const filenames = [...new Set([applied.filename, ...Object.values(variants || {}).map(variant => variant.filename)].filter(Boolean))];
+    const filenames = [...new Set([applied.filename, ...Object.values(variants || {}).map(variant => variant.filename),
+      ...Object.values(applied.checkboxStates || {})].filter(Boolean))];
     const generated = kebab(name) + '.png';
     if (reserved.has(generated) || (!filenames.includes(generated) && fs.existsSync(templatePath(to, generated)))) {
       throw new Error(`The destination reserves generated template "${generated}" for "${name}". Rename the conflicting target before moving.`);

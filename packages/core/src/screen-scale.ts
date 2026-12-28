@@ -65,7 +65,7 @@ export function scaleScreen(screen: ScreenConfig, resize: Resize, scale = 1): Sc
     ...screen, [assets]: references,
     elementConfigs: screen.elementConfigs.map(config => ({
       ...config, [assets]: references,
-      ...(config.valueMask && config.ocrRect && { [authoredMask]: config.ocrRect }),
+      ...((config.valueMask || config.checkboxStates) && config.ocrRect && { [authoredMask]: config.ocrRect }),
       ...(config.ocrRect && { ocrRect: region(config.ocrRect, !!config.valueMask) }),
       ...(config.parts && { parts: config.parts.map(part => region(part)) }),
     })),

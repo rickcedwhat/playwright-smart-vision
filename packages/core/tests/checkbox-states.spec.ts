@@ -1,0 +1,169 @@
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createFixture } from '../src/index.js';
+import { applyScreen, validateScreenTemplates } from '../src/author/index.js';
+import { configure, loadScreen } from '../src/configure.js';
+
+const test = createFixture();
+const names = ['Email alerts', 'Notifications', 'Billing', 'Privacy', 'Reports', 'SMS'];
+const pair = { checked: 'states/tick.png', unchecked: 'states/empty.png' };
+
+// Only fixture setup sees the DOM. Derive Detect input from the rendered
+// controls and save the interior images once, independently of each label.
+async function form(page: Page, info: TestInfo) {
+  const dir = info.outputPath('screens', 'preferences');
+  mkdirSync(dir + '/templates/states', { recursive: true });
+  await configure({ storage: { root: info.outputPath('screens') } });
+  await page.setViewportSize({ width: 480, height: 340 });
+  await page.setContent(`
+    <style>
+      main { margin: 20px; width: fit-content }
+      label { display:flex; align-items:center; gap:12px; padding:4px; margin:12px; width:fit-content }
+      span { font: bold 18px/24px Arial; width:150px }
+      b { border:2px solid #495668; display:block }
+      i { display:block; width:20px; height:20px; background:white }
+      .tick i, .maybe i { background:#e7e7e7; color:white; font: bold 18px/20px Arial; text-align:center }
+      .tick i::before, .maybe i::before { content:"✓" }
+      .maybe i { background:#f3f3f3 }
+      .dash i { background:linear-gradient(white 40%, #555 40% 60%, white 60%) }
+      .unknown i { background:tomato }
+      .noise i { background:repeating-linear-gradient(#fff, #fafafa 2px) }
+      .focused b { outline: 3px solid #07f }
+      .disabled span { color:#999 }
+      .hover b { outline: 2px solid #099 }
+    </style>
+    <main>${names.map(name => `<label><b><i></i></b><span>${name}</span></label>`).join('')}</main>
+    <script>
+      window.clicks = [];
+      document.addEventListener('click', e => {
+        const row = e.target.closest('label');
+        clicks.push(row?.textContent);
+        if (e.target.closest('b') && row.className !== 'stuck') row.className = row.className === 'tick' ? '' : 'tick';
+      });
+    </script>
+  `);
+  const rows = page.locator('label');
+  const display = (name: string, style: string) =>
+    rows.nth(names.indexOf(name)).evaluate((row, style) => row.className = style, style);
+  const save = async (name: string, style: string, file: string) => {
+    await display(name, style);
+    await rows.nth(names.indexOf(name)).locator('i').screenshot({ path: dir + '/templates/' + file });
+  };
+  await save('Email alerts', 'tick', pair.checked);
+  await save('Email alerts', '', pair.unchecked);
+  await save('Billing', 'dash', 'states/dash.png');
+  await display('Notifications', 'focused');
+  await display('Privacy', 'disabled');
+  await display('Reports', 'hover');
+  await page.screenshot({ path: dir + '/blank.png' });
+  const detect = (selector: string) => page.locator(selector).evaluateAll(elements =>
+    elements.map((el, index) => ({ ...el.getBoundingClientRect().toJSON(), id: index + 1 })));
+  writeFileSync(dir + '/boxes.json', JSON.stringify({
+    ...page.viewportSize(), boxes: await detect('b'), labels: await detect('span'),
+  }));
+
+  const appearances: Record<string, string> = {
+    Notifications: 'focus-ring', Billing: 'horizontal-line', Privacy: 'gray-label', Reports: 'hover-border',
+  };
+  applyScreen('preferences', { elements: names.map((name, i) => ({
+    name, type: 'checkbox', boxIds: [i + 1], labelIds: [i + 1],
+    checkboxStates: name === 'Billing' ? { ...pair, indeterminate: 'states/dash.png' } : pair,
+    ...(appearances[name] && { variants: {
+      [appearances[name]!]: { filename: name.toLowerCase() + '.png', enabled: name !== 'Privacy' },
+    } }),
+  })) });
+  applyScreen('preferences');
+  const loaded = loadScreen('preferences');
+  expect(loaded.elementConfigs.every(element => element.checkboxStates?.checked === dir + '/templates/' + pair.checked)).toBe(true);
+  expect(await validateScreenTemplates(loaded)).toEqual([]);
+  await display('Email alerts', 'tick');
+  return { display, clicks: () => page.evaluate(() => Reflect.get(window, 'clicks')) };
+}
+
+test('shared state images follow each label and verify transitions without a second click', async ({ page, vision }, info) => {
+  const { clicks, display } = await form(page, info);
+  const prefs = vision.screen('preferences');
+  const email = prefs.element('Email alerts');
+  const notifications = prefs.element('Notifications');
+  const billing = prefs.element('Billing');
+  const privacy = prefs.element('Privacy');
+  const sms = prefs.element('SMS');
+  const reports = prefs.element('Reports');
+  await email.toBeChecked({ timeout: 0 });
+  await sms.toBeUnchecked({ timeout: 0 });
+  await notifications.toHaveVariant('focus-ring');
+  await notifications.toBeUnchecked({ timeout: 0 });
+  await reports.toHaveVariant('hover-border');
+  await reports.toBeUnchecked({ timeout: 0 });
+  await billing.toHaveVariant('horizontal-line');
+  expect(billing.value()).toBe('indeterminate');
+  await expect(billing.check()).rejects.toThrow(/indeterminate/);
+  await expect(billing.uncheck()).rejects.toThrow(/indeterminate/);
+  await privacy.toBeDisabled();
+  await privacy.toBeUnchecked({ timeout: 0 });
+  await expect(privacy.check()).rejects.toThrow(/disabled/);
+  await email.check();
+  await notifications.uncheck();
+  expect(await clicks()).toEqual([]);
+
+  const before = email.location();
+  await page.locator('main').evaluate(el => el.style.marginLeft = 'auto');
+  await email.uncheck();
+  expect(email.location()).not.toEqual(before);
+  await email.uncheck();
+  await email.toBeUnchecked({ timeout: 0 });
+  await email.check();
+  await email.check();
+  await email.toBeChecked({ timeout: 0 });
+  await notifications.toBeUnchecked({ timeout: 0 });
+  expect(await clicks()).toEqual(['Email alerts', 'Email alerts']);
+
+  await sms.check();
+  await sms.check();
+  await sms.toBeChecked({ timeout: 0 });
+  await email.toBeChecked({ timeout: 0 });
+  expect(await clicks()).toEqual(['Email alerts', 'Email alerts', 'SMS']);
+
+  await display('Email alerts', 'stuck');
+  await expect(email.check({ timeout: 0 })).rejects.toThrow(/is not checked.*Checkbox unchecked/);
+  expect(await clicks()).toHaveLength(4);
+});
+
+test('ambiguous and unfamiliar crops show both references and never trigger input', async ({ page, vision }, info) => {
+  const { clicks, display } = await form(page, info);
+  const prefs = vision.screen('preferences');
+  const email = prefs.element('Email alerts');
+  await display('Email alerts', 'noise');
+  await email.toBeUnchecked({ timeout: 0 });
+  await display('Email alerts', 'maybe');
+  await expect(email.check()).rejects.toThrow(/unreadable.*ambiguous scores.*checked=.*unchecked=.*region/);
+  expect(info.attachments.map(item => item.name)).toEqual(expect.arrayContaining([
+    'Email alerts observed checkbox', 'Email alerts expected checked', 'Email alerts expected unchecked',
+  ]));
+  await expect(email.uncheck()).rejects.toThrow(/ambiguous scores/);
+  await expect(email.toBeUnchecked({ timeout: 0 })).rejects.toThrow(/ambiguous scores/);
+  await expect(email.toBeChecked({ timeout: 0 })).rejects.toThrow(/ambiguous scores/);
+  // A recognized visual variant can coexist with an unreadable value.
+  await display('Notifications', 'focused maybe');
+  const notifications = prefs.element('Notifications');
+  await notifications.toHaveVariant('focus-ring', { timeout: 0 });
+  await expect(notifications.check()).rejects.toThrow(/ambiguous scores/);
+  await display('Email alerts', 'unknown');
+  await expect(email.check()).rejects.toThrow(/weak match/);
+  expect(await clicks()).toEqual([]);
+});
+
+test('a known scale resizes the original shared pair with the anchored crop', async ({ page, vision }, info) => {
+  await form(page, info);
+  const frame = await page.screenshot();
+  const prefs = vision.screen('preferences');
+  const email = prefs.element('Email alerts');
+  await email.toBeChecked({ timeout: 0 });
+  const scale = 1.5;
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width: width * scale, height: height * scale });
+  await page.setContent(`<body style="margin:0"><img style="width:100%" src="data:image/png;base64,${frame.toString('base64')}">`);
+  prefs.setScale(scale);
+  await email.toBeChecked({ timeout: 0 });
+  await prefs.element('SMS').toBeUnchecked({ timeout: 0 });
+});

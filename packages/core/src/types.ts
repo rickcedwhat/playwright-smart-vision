@@ -149,6 +149,9 @@ export interface ElementConfig {
    */
   customMatcher?: CustomMatcherFunction | undefined;
   
+  /** Explicit references for the live checkbox region, independent of appearance names. */
+  checkboxStates?: import('./checkbox-states.js').CheckboxStates;
+
   /** Deprecated: Use type: ElementType.CHECKBOX instead */
   isCheckbox?: boolean | undefined;
 
@@ -199,6 +202,7 @@ export interface FieldPart extends Rect {
  * Result from extracting a single element
  */
 export interface ElementResult {
+  checkbox?: import('./checkbox-states.js').CheckboxEvidence;
   /** Evidence from the last template lookup. Label confidence alone cannot confirm a value. */
   appearance?: import('./template-evidence.js').AppearanceEvidence;
   /** Element name/identifier */

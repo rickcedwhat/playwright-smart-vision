@@ -1,3 +1,4 @@
+import { checkboxSummary, classifyCheckbox, validateCheckbox } from './checkbox-states.js';
 import { scaledAssets, type ScaledAssets } from './screen-scale.js';
 import path from 'node:path';
 import type { AppearanceCandidate } from './template-evidence.js';
@@ -324,6 +325,7 @@ export class FieldExtractor {
       if (entry.ocrSource !== undefined && entry.ocrSource !== 'changes' && entry.ocrSource !== 'live') throw new ValueReadConfigurationError(`Element "${config.name}": ocrSource must be changes or live.`);
     }
 
+    if (config.checkboxStates !== undefined) validateCheckbox(config);
     if (config.customMatcher && config.valueMask === undefined) {
       return await this.extractWithCustomMatcher(config, blankForm);
     }
@@ -332,9 +334,34 @@ export class FieldExtractor {
     // Legacy value reads can align to a label smaller than the field. Never
     // use that whole-frame fallback to dispatch an action.
     const strictSection = !!config.sectionTemplatePath && (options.strictSection || !this.usesValueAppearance(config));
-    const alternatives = !!options.placement || !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
+    const alternatives = !!config.checkboxStates || !!options.placement || !!config.valueMask || strictSection || Array.isArray(config.templatePath) || !!config.variants;
     const best = alternatives
       ? await this.bestTemplateMatch(this.filledForm, config, choices, strictSection, options.placement) : undefined;
+    // State references are local comparisons only. Never search for a tick
+    // elsewhere on the screen or align it against the blank form.
+    if (config.checkboxStates) {
+      if (!best || best.confidence < VISIBLE_CONFIDENCE) {
+        return unavailableTarget(config, 'Checkbox anchor was not located.');
+      }
+      const location = best.location;
+      const target = { name: config.name, type: config.type, location, confidence: best.confidence,
+        ...best.decision, ...liveRegions(config, location, best.confidence, this.filledForm) };
+      if (options.locateOnly) return { ...target, value: '', isEmpty: true };
+      const region = target.ocrLocation;
+      if (!region) return { ...target, value: '', isEmpty: false, valueState: 'unavailable',
+        unavailableReason: 'Checkbox region extends outside the live screenshot.' };
+      const crop = this.visionUtil.extractROI(this.filledColor, region);
+      let observed: Buffer;
+      try { observed = this.visionUtil.matToBuffer(crop); } finally { crop.delete(); }
+      const checkbox = await classifyCheckbox(config, observed);
+      const summary = checkboxSummary(checkbox, location, region);
+      return {
+        ...target, checkbox, isEmpty: false, traceImage: observed, traceName: config.name + ' ' + summary,
+        ...(checkbox.decision === 'unreadable'
+          ? { value: '', valueState: 'unavailable' as const, unavailableReason: summary }
+          : { value: checkbox.decision }),
+      };
+    }
     if (options.placement && !best) return unavailableTarget(config, 'No placement fits the live frame.');
     if (config.valueMask && !best) return unavailableTarget(config, 'No usable field match outside the value region.');
     if (strictSection && !best) {
@@ -708,19 +735,24 @@ export class FieldExtractor {
           if (!fitsInside(template, image)) continue;
         }
         // Reject an oversized appearance even if its label alone would fit.
-        if ((config.sectionTemplatePath || choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
+        if ((config.checkboxStates || config.sectionTemplatePath || choice.variant || Array.isArray(config.templatePath)) && !fitsInside(template, image)) continue;
         // Only value-checked fields can rely on the label alone for location.
         // A button or icon must prove its state with the whole image.
-        needle = visualStates || config.valueMask ? template : this.labelNeedle(template, config);
+        // An authored label may include the checkbox. Exclude that changing
+        // patch for plain anchors, but preserve explicit whole-image variants.
+        const box = config.ocrRect;
+        const maskCheckbox = config.checkboxStates && !visualStates && box &&
+          box.x >= 0 && box.y >= 0 && box.x + box.width <= template.cols && box.y + box.height <= template.rows;
+        needle = visualStates || config.valueMask || config.checkboxStates ? template : this.labelNeedle(template, config);
         if (needle.cols > image.cols || needle.rows > image.rows) continue;
         if (scaledAssets(config)) this.checkScaledNeedle(needle, config);
-        else if (scope || Array.isArray(config.templatePath) || visualStates) {
+        else if (scope || config.checkboxStates || Array.isArray(config.templatePath) || visualStates) {
           const { minVal, maxVal } = getCv().minMaxLoc(needle);
           if (minVal === maxVal) {
             throw new ValueReadConfigurationError(`Element "${config.name}": constant-color template "${choice.file}" cannot locate an element.`);
           }
         }
-        const response = config.valueMask && !choice.placeholder
+        const response = maskCheckbox || (config.valueMask && !choice.placeholder)
           ? this.visionUtil.matchOutsideValue(image, template,
             scaledAssets(config)?.matchingMask(config, choice.file, template.cols, template.rows) ?? config.ocrRect!, peakSearch(scope))
           : this.visionUtil.matchTemplate(image, needle, undefined, peakSearch(scope));

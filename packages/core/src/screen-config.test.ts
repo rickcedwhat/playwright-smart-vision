@@ -25,6 +25,20 @@ test.each(['', '../other.png', 'data.txt', 'D:private.png', 'c:/private.png'])('
   expect(() => storageElementConfig('/screens', { name: 'title', variants })).toThrow(/title.*gold.*filename/);
 });
 
+test('resolves shared checkbox references independently of the label and rejects invalid pairs', () => {
+  const baseDir = path.join(os.tmpdir(), 'psv-checkboxes');
+  const pair = { checked: 'states/tick.png', unchecked: 'states/empty.png' };
+  const config = defineScreen({ baseDir, name: 'form', elements: [
+    { name: 'email', type: ElementType.CHECKBOX, template: 'email.png', checkboxStates: pair },
+  ] });
+  expect(config.elementConfigs[0]?.checkboxStates).toEqual({
+    checked: path.join(baseDir, 'templates', pair.checked), unchecked: path.join(baseDir, 'templates', pair.unchecked),
+  });
+  for (const checked of ['', '../tick.png', 'tick.txt']) {
+    expect(() => storageElementConfig(baseDir, { name: 'email', checkboxStates: { ...pair, checked } })).toThrow();
+  }
+});
+
 test('defineScreen resolves interchangeable images without inventing variants', () => {
   const baseDir = path.join(os.tmpdir(), 'psv-appearances');
   const { elementConfigs } = defineScreen({ baseDir, name: 'lab', elements: [

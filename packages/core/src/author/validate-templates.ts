@@ -1,3 +1,4 @@
+import { stateFiles, validateCheckbox } from '../checkbox-states.js';
 import { themeTargets } from '../appearance-check.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,6 +78,18 @@ export async function checkTemplates(screen: ScreenConfig, options: { visual?: b
       if (names.has(name)) report(name, 'Duplicate element name. Rename one of the elements.');
       names.add(name);
       if (element.sectionTemplatePath) check(element.sectionTemplatePath, name + ' section', true);
+      if (element.checkboxStates !== undefined) {
+        try {
+          validateCheckbox(element);
+          const region = element.ocrRect!;
+          for (const [state, file] of stateFiles(element.checkboxStates)) {
+            const image = check(file, name + '.checkboxStates.' + state, true);
+            if (image && (image.width !== region.width || image.height !== region.height)) {
+              report(relative(file), `Expected a ${region.width}×${region.height} checkbox region for ${name}.`);
+            }
+          }
+        } catch (error) { report(name, String(error)); }
+      }
       const groups = [
         ...(element.templatePath !== undefined ? [{ label: name, input: element.templatePath }] : []),
         ...Object.entries(element.variants ?? {}).map(([state, variant]) => ({
