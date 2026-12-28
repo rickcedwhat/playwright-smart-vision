@@ -1,0 +1,135 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { submissionHash } from './recording/transition-submission.mjs';
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const read = (dir, file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+const criteria = ['contract', 'coverage', 'negativeControls', 'namedActions', 'maintainability'];
+
+function inspectTrial(dir, role) {
+  const result = read(dir, 'result.json');
+  const provenanceBytes = fs.readFileSync(path.join(dir, 'artifacts/provenance.json'));
+  const provenance = JSON.parse(provenanceBytes);
+  const bytes = fs.readFileSync(path.join(dir, 'verifier/evaluation.json'));
+  const evaluation = JSON.parse(bytes);
+  const contractBytes = fs.readFileSync(path.join(dir, 'artifacts/acceptance-contract.json'));
+  const contract = JSON.parse(contractBytes);
+  const acceptance = evaluation.acceptance;
+  if (!result.id || result.exception_info || evaluation.automatedChecksPassed !== true ||
+      evaluation.errors?.length !== 0 || !evaluation.screens?.length ||
+      !evaluation.screens.every(s => s.valid === true && s.roundtrip === true) ||
+      evaluation.executions?.length !== 3 || !evaluation.executions.every((run, i) =>
+        run.run === i + 1 && run.passed === true && run.exitCode === 0 && run.tests > 0 && run.skipped === 0)) {
+    throw new Error(`${role} needs valid, regenerable screens and three successful executions.`);
+  }
+  if (digest(contractBytes) !== provenance.acceptanceContractSha256 ||
+      acceptance?.claimsComplete !== true || acceptance.errors?.length !== 0 ||
+      acceptance.contractId !== contract.id || acceptance.revision !== contract.revision ||
+      !contract.required?.length || acceptance.requirements?.length !== contract.required.length ||
+      !contract.required.every(({ id }) => acceptance.requirements.some(row =>
+        row.id === id && row.claimedStatus === 'claimed' && row.evidence?.length && !row.referenceIssues?.length))) {
+    throw new Error(`${role} needs complete claims for the recorded contract.`);
+  }
+  return {
+    result, provenance, evaluation,
+    binding: { trialId: result.id, evaluationSha256: digest(bytes),
+      provenanceSha256: digest(provenanceBytes) },
+  };
+}
+
+// Check the frozen source itself, including helpers from older verifiers.
+// This catches common direct actions. A reviewer still checks indirect calls.
+export function blockersFor(root) {
+  const blockers = [];
+  for (const file of fs.readdirSync(root, { recursive: true }).sort()) {
+    if (file.split(path.sep).some(name => ['test-results', 'playwright-report'].includes(name))) continue;
+    if (!/\.[cm]?[jt]sx?$/.test(file) || !fs.statSync(path.join(root, file)).isFile()) continue;
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    const actions = /\.\s*(?:mouse\s*\.\s*(?:click|dblclick|move|down|up)|touchscreen\s*\.\s*tap)\s*\(|\bposition\s*:\s*\{\s*[xy]\s*:/g;
+    for (const match of source.matchAll(actions)) {
+      const line = source.slice(0, match.index).split('\n').length;
+      blockers.push(`${file}:${line} uses a coordinate action. Use a named PSV action and rerun creation.`);
+    }
+  }
+  if (fs.existsSync(path.join(root, 'questions.json'))) {
+    const pending = read(root, 'questions.json');
+    if (!Array.isArray(pending) || pending.length) blockers.push('Unresolved product intent in questions.json.');
+  }
+  const questions = path.join(root, 'questions');
+  if (fs.existsSync(questions)) {
+    for (const file of fs.readdirSync(questions).sort().filter(name => name.endsWith('.question.json'))) {
+      const id = file.slice(0, -'.question.json'.length);
+      const question = read(questions, file);
+      const answerFile = id + '.answer.json';
+      const answer = fs.existsSync(path.join(questions, answerFile)) && read(questions, answerFile);
+      if (!id || question.id !== id || answer?.questionId !== id || typeof answer.answer !== 'string' || !answer.answer.trim()) {
+        blockers.push(`Unanswered product question in ${file}. Escalate it before continuing.`);
+      }
+    }
+  }
+  return blockers;
+}
+
+export function creationReview(trial, baselineDir) {
+  const creation = inspectTrial(trial, 'Creation');
+  const baseline = inspectTrial(baselineDir, 'Baseline');
+  const a = creation.provenance;
+  const b = baseline.provenance;
+  if (a.maintenanceMode || a.negativeControlId || !creation.result.agent_info?.name ||
+      creation.result.agent_info.name === 'nop' ||
+      baseline.result.agent_info?.name !== 'nop' || b.maintenanceMode !== 'baseline' ||
+      creation.result.id === baseline.result.id) {
+    throw new Error('Expected a creation trial and a separate nop baseline replay.');
+  }
+  for (const key of ['libraryCommit', a.tarballSha256 ? 'tarballSha256' : 'libraryDistributionSha256',
+    'videoSha256', 'appSha256', 'acceptanceContractSha256', 'verifierInputsSha256', 'consumerLockSha256']) {
+    if (!a[key] || a[key] !== b[key]) throw new Error('Baseline differs from creation on ' + key);
+  }
+  const source = path.join(trial, 'artifacts/submission');
+  const seed = submissionHash(source);
+  if (seed !== b.seedSubmissionSha256 || seed !== submissionHash(path.join(baselineDir, 'artifacts/submission'))) {
+    throw new Error('Baseline must replay the unchanged creation submission.');
+  }
+  return {
+    schemaVersion: 1,
+    evidence: { creation: creation.binding, baseline: baseline.binding, submissionSha256: seed },
+    blockers: blockersFor(source),
+    sourceFlags: creation.evaluation.sourceFlags ?? [],
+    reviewer: '', rationale: '',
+    decisions: Object.fromEntries(criteria.map(key => [key, 'pending'])),
+  };
+}
+
+export function requireReview(trial, baselineDir, decisionFile, seed, preparedRoot) {
+  if (!baselineDir || !decisionFile) throw new Error('Maintenance requires a baseline trial and a separate human review file.');
+  const current = creationReview(trial, baselineDir);
+  if (current.blockers.length) throw new Error(current.blockers.join('\n'));
+  const file = fs.realpathSync(decisionFile);
+  for (const dir of [trial, baselineDir, preparedRoot]) {
+    if (file.startsWith(fs.realpathSync(dir) + path.sep)) throw new Error('Store human review outside both frozen trials and the source task.');
+  }
+  const bytes = fs.readFileSync(file);
+  const review = JSON.parse(bytes);
+  if (review.schemaVersion !== 1 || seed !== current.evidence.submissionSha256 ||
+      !isDeepStrictEqual(review.evidence, current.evidence) ||
+      !isDeepStrictEqual(review.sourceFlags, current.sourceFlags) ||
+      !isDeepStrictEqual(review.blockers, current.blockers)) {
+    throw new Error('Review does not match the current evidence. Repeat the review.');
+  }
+  if (![review.reviewer, review.rationale].every(v => typeof v === 'string' && v.trim()) ||
+      !criteria.every(key => review.decisions?.[key] === 'approved')) {
+    throw new Error('Human review is pending or declined. Check all five decisions, reviewer and rationale.');
+  }
+  return { ...current.evidence, reviewSha256: digest(bytes) };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [trial, baseline] = process.argv.slice(2);
+  if (!trial || !baseline) throw new Error('Usage: node benchmarks/creation-gate.mjs <creation-trial> <baseline-trial>');
+  const review = creationReview(trial, baseline);
+  console.log(JSON.stringify(review, null, 2));
+  if (review.blockers.length) process.exitCode = 2;
+}

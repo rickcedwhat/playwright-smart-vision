@@ -3,11 +3,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { treeHash } from '../recovery/fingerprint.mjs';
 import { withPreparationLock } from '../recovery/preparation-lock.mjs';
+
+function copyMaintenanceTools(root) {
+  for (const file of ['prepare-maintenance.mjs', 'creation-gate.mjs', 'recovery/check-coverage.mjs', 'recording/transition-submission.mjs', 'recording/crm-control.mjs']) {
+    const target = path.join(root, 'benchmarks', file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(new URL('../' + file, import.meta.url), target);
+  }
+}
 
 async function fixture(supervised = false, packed = false, maintenanceMode) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-control-preparation-'));
@@ -85,11 +93,7 @@ for (const mode of ['supervised-creation', 'supervised-installed-guidance']) {
   test(`CRM maintenance matches the staged seed and labels ${mode} replays`, async () => {
     const { root } = await fixture(true, true, mode);
     try {
-      for (const file of ['prepare-maintenance.mjs', 'recording/transition-submission.mjs', 'recording/crm-control.mjs']) {
-        const target = path.join(root, 'benchmarks', file);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.copyFileSync(new URL('../' + file, import.meta.url), target);
-      }
+      copyMaintenanceTools(root);
       const trial = path.join(root, 'trial');
       const source = path.join(trial, 'artifacts/submission');
       const expected = treeHash(source);
@@ -126,3 +130,157 @@ for (const mode of ['supervised-creation', 'supervised-installed-guidance']) {
     }
   });
 }
+
+async function gateFixture(t) {
+  const { root, source } = await fixture(true, true, 'supervised-creation');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  copyMaintenanceTools(root);
+  const json = (file, value) => {
+    const full = path.join(root, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, JSON.stringify(value));
+  };
+  const contract = { id: 'example', revision: 1, required: [{ id: 'contact' }] };
+  const evaluation = {
+    automatedChecksPassed: true, errors: [], sourceFlags: [],
+    screens: [{ valid: true, roundtrip: true }],
+    executions: [1, 2, 3].map(run => ({ run, exitCode: 0, tests: 1, skipped: 0, passed: true })),
+    acceptance: { contractId: contract.id, revision: 1, claimsComplete: true, errors: [],
+      requirements: [{ id: 'contact', claimedStatus: 'claimed', evidence: [{ file: 'tests/flow.mjs', line: 1 }] }] },
+  };
+  json('task/tests/acceptance-contract.json', contract);
+  json('task/environment/payload/acceptance-contract.json', contract);
+  fs.writeFileSync(path.join(root, 'task/tests/coverage.mjs'), '// coverage');
+  const inputs = 'task/environment/payload/provenance.json';
+  const provenance = JSON.parse(fs.readFileSync(path.join(root, inputs)));
+  provenance.verifierInputsSha256 = treeHash(path.join(root, 'task/tests'));
+  provenance.acceptanceContractSha256 = createHash('sha256').update(JSON.stringify(contract)).digest('hex');
+  json(inputs, provenance);
+  json('trial/artifacts/provenance.json', provenance);
+  json('trial/artifacts/acceptance-contract.json', contract);
+  json('trial/result.json', { id: 'author', agent_info: { name: 'codex' } });
+  json('trial/verifier/evaluation.json', evaluation);
+  fs.writeFileSync(source, "await form.element('phone').click();");
+  const replay = () => {
+    fs.cpSync(path.join(root, 'trial'), path.join(root, 'replay'), { recursive: true });
+    json('replay/result.json', { id: 'baseline', agent_info: { name: 'nop' } });
+    json('replay/artifacts/provenance.json', { ...provenance, maintenanceMode: 'baseline',
+      seedSubmissionSha256: treeHash(path.join(root, 'trial/artifacts/submission')) });
+  };
+  replay();
+  const run = (...args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
+  const review = () => run('benchmarks/creation-gate.mjs', 'trial', 'replay');
+  const destination = path.join(fs.realpathSync(root), 'benchmarks/.prepared/v2');
+  const prepare = (...args) => run('benchmarks/prepare-maintenance.mjs', 'task', 'trial', destination, 'maintenance', ...args);
+  const approveFixture = draft => {
+    draft.reviewer = 'test fixture';
+    draft.rationale = 'Synthetic approval for the gate test only';
+    for (const key of Object.keys(draft.decisions)) draft.decisions[key] = 'approved';
+    json('review.json', draft);
+  };
+  return { root, json, evaluation, destination, prepare, review, approveFixture, source, replay };
+}
+
+test('maintenance needs a separate decision bound to both passing trials', async t => {
+  const f = await gateFixture(t);
+  assert.match(f.prepare().stderr, /baseline trial/);
+  const result = f.review();
+  assert.equal(result.status, 0, result.stderr);
+  const draft = JSON.parse(result.stdout);
+  assert.deepEqual([...new Set(Object.values(draft.decisions))], ['pending']);
+  f.json('review.json', draft);
+  const prepare = () => f.prepare('replay', 'review.json');
+  assert.match(prepare().stderr, /pending/);
+  f.approveFixture(draft);
+  f.json('review.json', { ...draft, decisions: { ...draft.decisions, coverage: 'declined' } });
+  assert.match(prepare().stderr, /declined/);
+  f.json('trial/review.json', draft);
+  assert.match(f.prepare('replay', 'trial/review.json').stderr, /outside both/);
+  assert.equal(fs.existsSync(f.destination), false);
+  f.approveFixture(draft);
+  const staged = prepare();
+  assert.equal(staged.status, 0, staged.stderr);
+  const payload = path.join(f.destination, 'environment/payload');
+  const { creationGate } = JSON.parse(fs.readFileSync(path.join(payload, 'provenance.json')));
+  assert.equal(creationGate.reviewSha256, createHash('sha256').update(JSON.stringify(draft)).digest('hex'));
+  assert.equal(creationGate.baseline.trialId, 'baseline');
+  assert.equal(JSON.stringify(creationGate).includes(draft.rationale), false);
+  assert.equal(fs.existsSync(path.join(payload, 'review.json')), false);
+});
+
+test('changed evidence, mismatched seeds and failed replays cannot advance', async t => {
+  const f = await gateFixture(t);
+  f.approveFixture(JSON.parse(f.review().stdout));
+  const prepare = () => f.prepare('replay', 'review.json');
+  f.json('replay/verifier/evaluation.json', { ...f.evaluation, sourceFlags: [{ line: 1 }] });
+  assert.match(prepare().stderr, /does not match/);
+  f.evaluation.executions[2].skipped = 1;
+  f.json('replay/verifier/evaluation.json', f.evaluation);
+  assert.match(prepare().stderr, /three successful/);
+  f.replay();
+  fs.appendFileSync(f.source, '\n// new version');
+  assert.match(prepare().stderr, /unchanged creation/);
+  assert.equal(fs.existsSync(f.destination), false);
+});
+
+test('even a signed-off checklist cannot override coordinate actions or unresolved intent', async t => {
+  const f = await gateFixture(t);
+  fs.writeFileSync(f.source, "await page.mouse\n  .click(match.x, match.y);");
+  f.json('trial/artifacts/submission/questions/id.question.json', { id: 'id', question: 'Should we keep this?' });
+  f.replay();
+  const result = f.review();
+  assert.equal(result.status, 2, result.stderr);
+  const draft = JSON.parse(result.stdout);
+  assert.match(draft.blockers.join(' '), /coordinate action/);
+  assert.match(draft.blockers.join(' '), /Unanswered product question/);
+  draft.blockers = [];
+  f.approveFixture(draft);
+  assert.match(f.prepare('replay', 'review.json').stderr, /coordinate action/);
+  assert.equal(fs.existsSync(f.destination), false);
+  fs.writeFileSync(f.source, "await form.element('phone').click();");
+  f.json('trial/artifacts/submission/questions/id.answer.json', { questionId: 'id', answer: 'Keep the check.' });
+  f.replay();
+  assert.equal(f.review().status, 0);
+});
+
+test('maintenance grades keep one creation review and flag new coordinate actions', async t => {
+  const f = await gateFixture(t);
+  f.approveFixture(JSON.parse(f.review().stdout));
+  assert.equal(f.prepare('replay', 'review.json').status, 0);
+  const provenance = JSON.parse(fs.readFileSync(path.join(f.destination, 'environment/payload/provenance.json')));
+  const modes = ['standard', 'alternate', 'regression'];
+  const stage = () => {
+    for (const mode of modes) {
+      const submission = path.join(f.root, mode, 'artifacts/submission');
+      fs.cpSync(path.join(f.root, 'trial/artifacts/submission'), submission, { recursive: true });
+      f.json(mode + '/artifacts/provenance.json', { ...provenance, maintenanceMode: mode,
+        seedSubmissionSha256: treeHash(submission) });
+      const evaluation = structuredClone(f.evaluation);
+      if (mode === 'regression') {
+        evaluation.automatedChecksPassed = false;
+        for (const run of evaluation.executions) {
+          Object.assign(run, { passed: false, exitCode: 1 });
+          const failure = { status: 'failed', errors: [
+            { message: 'Element "email" value "john@example.com" Actual: "john@example.test"' },
+          ] };
+          f.json('regression/verifier/run-' + run.run + '.json',
+            { suites: [{ specs: [{ tests: [{ results: [failure] }] }] }] });
+        }
+      }
+      f.json(mode + '/verifier/evaluation.json', evaluation);
+    }
+  };
+  const grade = () => spawnSync(process.execPath,
+    [fileURLToPath(new URL('../grade-maintenance.mjs', import.meta.url)), ...modes], { cwd: f.root, encoding: 'utf8' });
+  stage();
+  const result = grade();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).creationGate, provenance.creationGate);
+  f.json('alternate/artifacts/provenance.json', { ...provenance, maintenanceMode: 'alternate', creationGate: null });
+  assert.match(grade().stderr, /reviews disagree/);
+  fs.writeFileSync(f.source, 'await page.touchscreen.tap(point.x, point.y);');
+  stage();
+  const blocked = grade();
+  assert.equal(blocked.status, 1);
+  assert.match(JSON.parse(blocked.stdout).blockers[0], /coordinate action/);
+});
