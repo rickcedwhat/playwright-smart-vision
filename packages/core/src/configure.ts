@@ -1,3 +1,4 @@
+import { resolveCheckboxStates } from './checkbox-states.js';
 import { enabledFlag } from './template-files.js';
 import { safeTemplatePath } from './template-path.js';
 import { captureDirectory } from './author/captures.js';
@@ -99,6 +100,7 @@ export interface StorageElement {
   name: string;
   capture?: string;
   filename?: string;
+  checkboxStates?: ElementConfig['checkboxStates'];
   section?: string;
   type?: string;
   ocrRect?: { x: number; y: number; width: number; height: number };
@@ -166,6 +168,7 @@ export function storageElementConfig(dir: string, el: StorageElement): ElementCo
   if (el.filename) cfg.templatePath = path.join(dir, 'templates', el.filename);
   if (el.section) cfg.sectionTemplatePath = path.join(dir, 'templates', el.section);
   if (el.animated) cfg.animated = el.animated;
+  if (el.checkboxStates !== undefined) cfg.checkboxStates = resolveCheckboxStates(path.join(dir, 'templates'), el.checkboxStates);
   if (el.ocrRect) cfg.ocrRect = el.ocrRect;
   if (el.charset) cfg.charset = el.charset;
   if (el.options?.length) cfg.options = el.options;

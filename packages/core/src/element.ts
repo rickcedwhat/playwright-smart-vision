@@ -1,3 +1,4 @@
+import { checkboxSummary, usesCheckboxStates } from './checkbox-states.js';
 import { readCrops, ReadRetryEvidence } from './read-retry-evidence.js';
 import { VISIBLE_CONFIDENCE } from './visual-confidence.js';
 import { scaleRevision } from './screen-scale.js';
@@ -5,7 +6,7 @@ import { PNG } from 'pngjs';
 import { colorCheck, rankColors, readColors, type ElementColor, type HaveColorsOptions } from './element-colors.js';
 import { appearanceFrame, assertAppearanceName, checkAppearance, type AppearanceCheck, type AppearanceFrame } from './appearance-check.js';
 import { appearanceSummary } from './template-evidence.js';
-import { LiveValueUnavailableError } from './types.js';
+import { AmbiguousPlacementError, LiveValueUnavailableError } from './types.js';
 import type { ElementResult, Rect, ElementType } from './types.js';
 import type { Page } from '@playwright/test';
 import {
@@ -68,6 +69,7 @@ export type LiveScreen = {
   readonly [readCrops]?: boolean;
   readonly [scaleRevision]?: number;
   [hasLocationOverride]?(name: string): boolean;
+  [usesCheckboxStates]?(name: string): boolean;
   [appearanceFrame]?(name: string): Promise<AppearanceFrame>;
   locateForAction?(name: string, part: string | undefined, timeout?: number, readValue?: boolean): Promise<{
     result: ElementResult;
@@ -151,7 +153,7 @@ function assertVariant(
       await retryUntil(i.live, i.sync, () => {
         const result = i.result;
         const actual = result.variant;
-        const reason = result.variantRejection ?? (result.valueState === 'unavailable'
+        const reason = result.variantRejection ?? (result.valueState === 'unavailable' && !result.checkbox
           ? result.unavailableReason ?? 'Value unavailable.' : undefined);
         if (!reason && actual && allowed.has(actual) !== negated) return;
         const prefix = `Element "${i.label}"`;
@@ -435,6 +437,7 @@ export class ScreenElement {
       live: this.live,
       page: this.page,
       assertionStep: this.assertionStep.bind(this),
+      assertCheckbox: this.assertCheckbox.bind(this),
       get result() { return self.result; },
       sync: () => this.syncResult(),
       overlay: (body?: () => Promise<void>) => this.withOverlay(body),
@@ -505,7 +508,7 @@ export class ScreenElement {
       try {
         await retryUntil(this.live, () => this.syncResult(), () => {
           const { enabled, variant, variantRejection, valueState } = this.result;
-          if (valueState === 'unavailable') return (this.result.unavailableReason ?? 'Value unavailable') + appearanceNote(this.result);
+          if (valueState === 'unavailable' && !this.result.checkbox) return (this.result.unavailableReason ?? 'Value unavailable') + appearanceNote(this.result);
           if (variant && !variantRejection && enabled === expected) return;
           const reason = variantRejection ?? (!variant ? 'No confirmed variant.'
             : enabled === undefined ? `Variant "${variant}" has no enabled flag.`
@@ -622,38 +625,48 @@ export class ScreenElement {
     });
   }
 
-  /**
-   * Assert checkbox/toggle is checked
-   * @throws if not checked after timeout
-   */
   async toBeChecked(options?: { timeout?: number }): Promise<void> {
-    return this.assertionStep(`element('${this.label}').toBeChecked()`, async () => {
+    return this.assertCheckbox('checked', options?.timeout);
+  }
+
+  async toBeUnchecked(options?: { timeout?: number }): Promise<void> {
+    return this.assertCheckbox('unchecked', options?.timeout);
+  }
+
+  private assertCheckbox(state: 'checked' | 'unchecked', timeout?: number, negated = false) {
+    const method = state === 'checked' ? 'toBeChecked' : 'toBeUnchecked';
+    return this.assertionStep(`element('${this.label}').${negated ? 'not.' : ''}${method}()`, async () => {
       try {
-        await this.retryAssertion(
-          () => this.result.value !== 'checked' ? `Element "${this.label}" is not checked` : undefined,
-          expectTimeout(options?.timeout),
-        );
+        // A cached anchor miss has no state evidence. Consult the definition.
+        if (this.live?.[usesCheckboxStates]?.(this.rootName)) this.live.markDirty();
+        await this.retryAssertion(() => {
+          const actual = this.result.value;
+          if (!negated) return actual === state ? undefined : `Element "${this.label}" is not ${state}`;
+          if (actual === state) return `Element "${this.label}" is still ${state}`;
+          // Missing or unknown values cannot prove an exclusion.
+          if (!['checked', 'unchecked', 'indeterminate'].includes(actual)) {
+            return `Element "${this.label}" has no confirmed checkbox state`;
+          }
+        }, expectTimeout(timeout));
+      } catch (error) {
+        await this.describeCheckboxFailure(error);
+        throw error;
       } finally {
         await this.withOverlay();
       }
     });
   }
 
-  /**
-   * Assert checkbox/toggle is unchecked
-   * @throws if checked after timeout
-   */
-  async toBeUnchecked(options?: { timeout?: number }): Promise<void> {
-    return this.assertionStep(`element('${this.label}').toBeUnchecked()`, async () => {
-      try {
-        await this.retryAssertion(
-          () => this.result.value !== 'unchecked' ? `Element "${this.label}" is not unchecked` : undefined,
-          expectTimeout(options?.timeout),
-        );
-      } finally {
-        await this.withOverlay();
-      }
-    });
+  private async describeCheckboxFailure(error: unknown) {
+    const { checkbox, location, ocrLocation } = this.result;
+    if (!checkbox || !ocrLocation) return;
+    const summary = checkboxSummary(checkbox, location, ocrLocation);
+    if (error instanceof Error && !error.message.includes(summary)) error.message += ' ' + summary;
+    if (this.live?.[readCrops] === false) return;
+    await attachOcrImage(this.label + ' observed checkbox', checkbox.observed);
+    for (const ref of checkbox.references) {
+      await attachOcrImage(this.label + ' expected ' + ref.state, ref.image);
+    }
   }
 
   /** Exact RGB counts for the live matched crop, most common first. */
@@ -785,12 +798,47 @@ export class ScreenElement {
 
   private async setCheckboxState(state: 'checked' | 'unchecked', timeout?: number): Promise<void> {
     const currentRect = await this.actionRect(timeout, true);
+    const { checkbox, enabled, variantRejection } = this.result;
+    const observe = checkbox && this.live?.locateForAction?.bind(this.live);
     try {
       if (this.value() === state) return;
+      if (checkbox && !observe) throw new Error('Checkbox verification requires strict placement checks. No click dispatched.');
+      if (checkbox && (checkbox.decision === 'indeterminate' || enabled === false || variantRejection)) {
+        const reason = variantRejection ?? (enabled === false ? 'disabled' : 'indeterminate');
+        throw new Error(`Cannot set "${this.label}" to ${state}: ${reason}. No click dispatched.`);
+      }
       await this.withOverlay(() => this.clickRect(currentRect()));
+    } catch (error) {
+      await this.describeCheckboxFailure(error);
+      throw error;
     } finally {
       // Even a no-op may have observed an external change since the last comparison.
       this.live?.markDirty();
+    }
+    if (observe) await this.verifyCheckbox(state, expectTimeout(timeout), observe);
+  }
+
+  private async verifyCheckbox(state: 'checked' | 'unchecked', timeout: number, observe: NonNullable<LiveScreen['locateForAction']>) {
+    const deadline = Date.now() + timeout;
+    let observed = false;
+    try {
+      // Repeat only the strict observation. A newly revealed copy of the
+      // caption must never confirm a change to the original control.
+      await retryAttempts(this.live, async () => {
+        observed = false;
+        const remaining = Math.max(0, deadline - Date.now());
+        const { result } = await observe(this.rootName, this.partName, remaining, true);
+        this.result = result;
+        observed = true;
+        if (result.valueState === 'unavailable') return result.unavailableReason ?? 'Checkbox unavailable';
+        return result.value === state ? undefined : `Element "${this.label}" is not ${state}`;
+      }, timeout, 'fresh');
+    } catch (error) {
+      if (error instanceof AmbiguousPlacementError) {
+        throw new AmbiguousPlacementError(error.target, error.candidates, error.similarity, true);
+      }
+      if (observed) await this.describeCheckboxFailure(error);
+      throw error;
     }
   }
 
@@ -1030,11 +1078,11 @@ export class NegatedScreenElement {
   }
 
   async toBeChecked(options?: { timeout?: number }): Promise<void> {
-    return this.el.toBeUnchecked(options);
+    return this.el._internals().assertCheckbox('checked', options?.timeout, true);
   }
 
   async toBeUnchecked(options?: { timeout?: number }): Promise<void> {
-    return this.el.toBeChecked(options);
+    return this.el._internals().assertCheckbox('unchecked', options?.timeout, true);
   }
 
   async toBeEnabled(options?: { timeout?: number }): Promise<void> {

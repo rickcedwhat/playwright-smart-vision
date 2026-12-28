@@ -73,7 +73,8 @@ function assertApplied(dir, firstPass, index) {
 function ownedTemplates(index) {
   return new Set([
     ...(index.sections || []).map(section => section.filename),
-    ...index.elements.flatMap(element => [element.filename, ...Object.values(element.variants || {}).map(variant => variant.filename)]),
+    ...index.elements.flatMap(element => [element.filename, ...Object.values(element.variants || {}).map(variant => variant.filename),
+      ...Object.values(element.checkboxStates || {})]),
   ].filter(Boolean));
 }
 
@@ -142,10 +143,14 @@ function planElementMove(from, to, selection) {
     ...ownedTemplates(destinationIndex),
     ...destinationIndex.elements.map(el => kebab(el.name) + '.png'),
   ].map(filename => filename.toLowerCase()));
+  const destinationStates = new Set(destinationIndex.elements.flatMap(el => Object.values(el.checkboxStates || {})));
+  const reusedStates = new Set();
   const rows = pairs.map(({ element, applied }) => {
     const { name } = element;
     const variants = element.variants !== undefined ? element.variants : applied.variants;
-    const filenames = [...new Set([applied.filename, ...Object.values(variants || {}).map(variant => variant.filename)].filter(Boolean))];
+    const states = Object.values(applied.checkboxStates || {});
+    const filenames = [...new Set([applied.filename, ...Object.values(variants || {}).map(variant => variant.filename),
+      ...states].filter(Boolean))];
     const generated = kebab(name) + '.png';
     if (reserved.has(generated) || (!filenames.includes(generated) && fs.existsSync(templatePath(to, generated)))) {
       throw new Error(`The destination reserves generated template "${generated}" for "${name}". Rename the conflicting target before moving.`);
@@ -153,6 +158,13 @@ function planElementMove(from, to, selection) {
     for (const filename of filenames) {
       if (!fs.lstatSync(templatePath(from, filename), { throwIfNoEntry: false })?.isFile()) {
         throw new Error(`The source template "${filename}" for "${name}" is missing. Apply the source screen first.`);
+      }
+      // Only state images already owned as such on both screens may be
+      // shared. Other reserved names and unrelated files remain protected.
+      if (states.includes(filename) && destinationStates.has(filename) &&
+          fs.readFileSync(templatePath(from, filename)).equals(fs.readFileSync(templatePath(to, filename)))) {
+        reusedStates.add(filename);
+        continue;
       }
       if (reserved.has(filename.toLowerCase()) || fs.existsSync(templatePath(to, filename))) {
         throw new Error(`The destination already contains template "${filename}" for "${name}". Rename the conflicting template before moving.`);
@@ -177,7 +189,7 @@ function planElementMove(from, to, selection) {
     captures: [...captureNames.values()],
     sourceEmpty: sourceElements.length === 0,
   };
-  return { preview, source, sourceIndex, destination, destinationIndex, sourceElements, pairs, captureNames, sourceManifest, destinationManifest };
+  return { preview, source, sourceIndex, destination, destinationIndex, sourceElements, pairs, captureNames, reusedStates, sourceManifest, destinationManifest };
 }
 
 export function previewElementMove(from, to, selection) {
@@ -185,7 +197,7 @@ export function previewElementMove(from, to, selection) {
 }
 
 export function moveScreenElement(from, to, selection, token, catalogDefaults) {
-  const { preview, source, sourceIndex, destination, destinationIndex, sourceElements, pairs, captureNames, sourceManifest, destinationManifest } =
+  const { preview, source, sourceIndex, destination, destinationIndex, sourceElements, pairs, captureNames, reusedStates, sourceManifest, destinationManifest } =
     planElementMove(from, to, selection);
   if (preview.token !== token) throw new Error('The screen files changed after this preview. Preview the move again.');
   const root = path.dirname(from);
@@ -218,6 +230,7 @@ export function moveScreenElement(from, to, selection, token, catalogDefaults) {
       }
     }
     for (const filename of new Set(preview.elements.flatMap(element => element.filenames))) {
+      if (reusedStates.has(filename)) continue;
       const target = templatePath(destinationStage, filename);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.copyFileSync(templatePath(sourceStage, filename), target, fs.constants.COPYFILE_EXCL);

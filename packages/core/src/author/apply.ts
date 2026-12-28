@@ -1,3 +1,5 @@
+import { readPng } from './validate-templates.js';
+import { isCheckboxRegion, stateFiles, type CheckboxStates } from '../checkbox-states.js';
 import { enabledFlag } from '../template-files.js';
 import { safeTemplatePath } from '../template-path.js';
 import { captureDirectory } from './captures.js';
@@ -62,6 +64,8 @@ export interface FirstPassPart {
 }
 
 export interface FirstPassElement extends AuthoringRefinements {
+  /** Shared state images in templates/. null removes a previous mapping. */
+  checkboxStates?: CheckboxStates | null;
   /** Source capture for this element’s box and label IDs. */
   capture?: string;
   /** Optional box IDs for displaying this same target on other named captures. */
@@ -108,6 +112,7 @@ export interface AppliedSection {
 }
 
 export interface AppliedElement {
+  checkboxStates?: CheckboxStates;
   capture?: string;
   captureRects?: Record<string, AuthoringRect>;
   name: string;
@@ -571,6 +576,9 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
     const parentCropRaw = cropForElement(synthetic, boxes, sec.boxIds.map(id => byId.get(id)!), allLabelIds.map(id => byLabel.get(id)!), png);
     const parentCrop = parentCropRaw && clampRect(parentCropRaw, png.width, png.height);
     for (const member of members) {
+      if (pickOption(member.checkboxStates, previous.get(member.name)?.checkboxStates) != null) {
+        throw new Error(`${sec.name}.${member.name}: checkboxStates needs a standalone checkbox.`);
+      }
       if (member.variants !== undefined) throw new Error(`${sec.name}.${member.name}: variants belong on the section parent, not an absorbed member.`);
       if (member.parts?.length) throw new Error(`${sec.name}.${member.name}: nested parts are not supported for absorbed members.`);
       if (member.ocrRect !== undefined) {
@@ -619,6 +627,7 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
     if (owners.has(filename)) throw new Error(`Generated filename collision: ${filename}. Rename the conflicting elements/sections.`);
     owners.set(filename, owner);
   }
+  const sharedImages = new Map<string, { width: number; height: number; key: string }>();
   const elements: AppliedElement[] = [];
   for (const el of allElements) {
     const { blank, png } = getSource(el.capture);
@@ -699,7 +708,8 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
     });
     const variants = el.variants !== undefined ? el.variants : prev?.variants;
     const explicitOcr = el.ocrRect !== undefined ? el.ocrRect : inheritedOcr;
-    const hasRefinements = Boolean(explicitOcr || refinedParts.length || (variants && Object.keys(variants).length));
+    const checkboxStates = pickOption(el.checkboxStates, prev?.checkboxStates);
+    const hasRefinements = Boolean(checkboxStates || explicitOcr || refinedParts.length || (variants && Object.keys(variants).length));
     const sameLayout = prev?.authoring ? prev.authoring.layout === layout : prev?.width === shown.width && prev?.height === shown.height;
     if (prev && hasRefinements && !sameLayout && !options.confirmLayoutChange) {
       throw new Error(`Layout changed for "${el.name}". Review its variants/value regions, then apply with { confirmLayoutChange: true }, or explicitly clear obsolete refinements.`);
@@ -730,6 +740,35 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
       if (prev?.filename && prev.variants) warnings.push(`${el.name}: normalized combined filename/variants to a variant-only definition.`);
       applied.variants = variants;
       delete applied.filename;
+    }
+    if (checkboxStates != null) {
+      const region = applied.ocrRect;
+      if (applied.type !== 'checkbox' || !isCheckboxRegion(region) || parts.length) {
+        throw new Error(`${el.name}: checkboxStates requires a checkbox with one integer value region.`);
+      }
+      const states = new Map<string, string>();
+      for (const [state, file] of stateFiles(checkboxStates)) {
+        const source = safeTemplatePath(originalTemplates, file);
+        const destination = safeTemplatePath(tmplDir, file);
+        let image = sharedImages.get(file);
+        if (!image) {
+          if (owners.has(file.toLowerCase()) || fs.existsSync(destination)) {
+            throw new Error(`Checkbox state "${file}" collides with another template.`);
+          }
+          const { bytes, width, height, key } = readPng(source, 'rgb');
+          image = { width, height, key };
+          sharedImages.set(file, image);
+          fs.mkdirSync(path.dirname(destination), { recursive: true });
+          fs.writeFileSync(destination, bytes);
+        }
+        const prior = states.get(image.key);
+        if (prior) throw new Error(`${el.name}.checkboxStates.${state} duplicates ${prior}. Use distinct RGB images for each checkbox state.`);
+        states.set(image.key, state);
+        if (image.width !== region.width || image.height !== region.height) {
+          throw new Error(`${el.name}.checkboxStates.${state}: "${file}" must match the ${region.width}×${region.height} value region.`);
+        }
+      }
+      applied.checkboxStates = checkboxStates;
     }
     elements.push(applied);
   }

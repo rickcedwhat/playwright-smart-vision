@@ -232,13 +232,69 @@ await vision.screen(form).element('save').toHaveVariant('loading');
 
 Use `toBeDisabled()` when either loading or disabled is acceptable.
 The matched variant supplies `info().enabled`. The flag describes expected
-availability independently of checkbox values and does not block clicks.
+availability independently of checkbox values. Plain `click()` ignores the flag.
 
 **Migration** — A name like `disabled` no longer supplies a flag. Declare
 `enabled: false` or `enabled: true` beside `template` (or `filename` in
 a stored screen). Without a declared flag on a confirmed state, both
 availability assertions and their negations fail. For an exact name use
 `toHaveVariant('disabled')`.
+
+### Share checkbox state images
+
+When several boxes have the same style, save one pair of PNGs under
+`templates/states/`. Crop just the value region, excluding the label and
+focus outline. Give each control its own stable caption in Detect. Apply
+uses its box and label IDs to derive a region that moves with the caption.
+
+```ts
+const checkboxStates = { checked: 'states/tick.png', unchecked: 'states/empty.png' }
+applyScreen('preferences', {
+  elements: [
+    { name: 'email', type: 'checkbox', boxIds: [1], labelIds: [3], checkboxStates },
+    { name: 'sms', type: 'checkbox', boxIds: [2], labelIds: [4], checkboxStates },
+  ],
+})
+
+const preferences = vision.screen('preferences')
+await preferences.element('email').check()
+await preferences.element('sms').toBeUnchecked()
+```
+
+Use your detected IDs. Each reference must match the generated value
+region's size. Within a single control, each state needs distinct RGB
+pixels. Apply and template validation reject copies that differ only in
+transparency. Apply retains the mapping and shared files on subsequent
+runs. Use `checkboxStates: null` in first-pass authoring to clear a
+mapping. Omitting the strategy on a new checkbox keeps the existing pixel
+classifier. The same filenames work in `defineScreen` with an authored
+value region. Raw `ElementConfig` uses resolved file paths.
+
+- Plain templates ignore the portion of the changing box that overlaps
+  the anchor. A separate caption stays fully visible to the matcher.
+  Explicit variants still match whole appearances, such as a focus or
+  hover style. Variant names never imply a value.
+- An optional `indeterminate` PNG adds a third value readable through
+  `value()` after refresh. A confirmed indeterminate state passes both
+  `.not.toBeChecked()` and `.not.toBeUnchecked()`. An unreadable or missing
+  state fails both assertions.
+- Template Manager can move controls separately to the same screen when
+  their shared checkbox PNGs have identical filenames and file contents.
+- `check()` and `uncheck()` read before acting. They skip an already correct
+  state and verify a change after one click. Verification requires a
+  unique match on each retry. If another matching caption appears, the
+  action fails without clicking again. They refuse to toggle an
+  unreadable or indeterminate value, a rejected variant, or an appearance
+  explicitly marked `enabled: false`.
+- Lower RGB root mean square error is better. The winner must score at
+  most 6, beat the next score by at least 2, and have at most one third
+  of its error. A failed check reports the scores and bounds. Playwright
+  attaches the observed crop and references unless `placementCrops` is
+  disabled. Inspect `element.info().checkbox` for the last comparison.
+- Use references from the same theme. Known screen scales resize the
+  references and omit border pixels blended by upsampling. Reflow, new
+  rendering styles and unmodeled states can resemble a known state.
+  Capture distinct references and test your actual controls.
 
 ### Accept several distinct states
 

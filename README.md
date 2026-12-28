@@ -244,8 +244,8 @@ await release();
 | `.toHaveValue(text)` | Field value matches the expected text using its configured reader |
 | `.toHaveText(text)` | Whole element text matches after whitespace normalization |
 | `.toContainText(text)` | Extracted text includes the given substring |
-| `.toBeChecked()` | Checkbox is checked (via template match) |
-| `.toBeUnchecked()` | Checkbox is not checked |
+| `.toBeChecked()` | Checkbox reads as checked |
+| `.toBeUnchecked()` | Checkbox reads as unchecked |
 | `.toBeVisible()` | Element template found on screen |
 | `.toBeEmpty()` | Field contains no text |
 | `.toHaveVariant(nameOrList)` | Confirmed state matches one of the requested names |
@@ -450,8 +450,9 @@ passes in that case, including their `.not` forms.
 **Migration** — The names `enabled` and `disabled` no longer imply a flag.
 Add the boolean beside `template` (or `filename` in a saved screen), or
 use `toHaveVariant('disabled')` to check the exact name. The flag records
-your interpretation of the pixels. It does not affect checkbox values or
-prevent clicks. Assert availability explicitly before clicking when it matters.
+your interpretation of the pixels. It leaves checkbox values and plain
+`click()` independent. With [shared checkbox state images](packages/core/README.md#share-checkbox-state-images),
+`check()` and `uncheck()` refuse to toggle a confirmed disabled control.
 
 For several acceptable **states**, use a list of exact names. This checks the
 same frame against the whole list, with one retry budget. A negated assertion

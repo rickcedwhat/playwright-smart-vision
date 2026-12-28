@@ -661,15 +661,15 @@ export class VisionUtil {
 }
 
 /** Resize authored RGBA pixels, preserving the original image on disk. */
-export function resizeReference(original: Buffer, scale: number, file: string): Buffer {
+export function resizeReference(original: Buffer, scale: number, file: string, size?: Pick<Rect, 'width' | 'height'>): Buffer {
   const cv = getCv();
   const vision = new VisionUtil();
   const input = vision.loadImage(original);
   try {
-    const width = Math.round(input.cols * scale);
-    const height = Math.round(input.rows * scale);
+    const width = size?.width ?? Math.round(input.cols * scale);
+    const height = size?.height ?? Math.round(input.rows * scale);
     // Limit a single expanded RGBA reference to 64 MiB before allocating in WASM.
-    if (!width || !height || width * height > 16 * 1024 * 1024) {
+    if (![width, height].every(d => Number.isSafeInteger(d) && d > 0) || width * height > 16 * 1024 * 1024) {
       throw new ValueReadConfigurationError(`Invalid scaled size ${width} × ${height} for "${file}" at scale ${scale}.`);
     }
     const output = new cv.Mat();

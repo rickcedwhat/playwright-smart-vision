@@ -1,3 +1,4 @@
+import { stateFiles, validateCheckbox } from '../checkbox-states.js';
 import { themeTargets } from '../appearance-check.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +17,7 @@ export interface TemplateIssue {
   message: string;
 }
 
-export function readPng(file: string) {
+export function readPng(file: string, channels: 'rgb' | 'rgba' = 'rgba') {
   const stat = fs.lstatSync(file);
   if (!stat.isFile()) throw new Error('Expected a regular PNG file.');
   if (stat.size > 64 * 1024 * 1024) throw new Error('PNG exceeds the 64 MiB validation limit.');
@@ -32,6 +33,11 @@ export function readPng(file: string) {
   const pixels = bytes.readUInt32BE(16) * bytes.readUInt32BE(20);
   if (!pixels || pixels > 32_000_000) throw new Error('PNG must contain between 1 and 32,000,000 pixels.');
   const { width, height, data } = PNG.sync.read(bytes);
+  // The checkbox classifier ignores alpha. Normalize only the decoded pixels
+  // for comparison, preserving the original PNG for Apply.
+  if (channels === 'rgb') {
+    for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  }
   return { width, height, bytes, key: `${width}x${height}:${digest(data)}` };
 }
 
@@ -53,14 +59,14 @@ export async function checkTemplates(screen: ScreenConfig, options: { visual?: b
   const images = new Map<string, { file: string; label: string }>();
   const names = new Set<string>();
 
-  function check(file: string, label: string, template: boolean) {
+  function check(file: string, label: string, template: boolean, channels: 'rgb' | 'rgba' = 'rgba') {
     const key = relative(file);
     if (template) used.add(key);
     try {
       const parent = template ? root : base;
       const filename = path.relative(parent, file).split(path.sep).join('/');
       if (fs.lstatSync(base).isSymbolicLink()) throw new Error('Screen directory is a symlink.');
-      return readPng(safeTemplatePath(parent, filename));
+      return readPng(safeTemplatePath(parent, filename), channels);
     } catch (error) {
       const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
       issues.push({ severity: 'error', file: key, unreadable: true, message: missing ? `${label} is missing. Restore the PNG or update its path.`
@@ -77,6 +83,26 @@ export async function checkTemplates(screen: ScreenConfig, options: { visual?: b
       if (names.has(name)) report(name, 'Duplicate element name. Rename one of the elements.');
       names.add(name);
       if (element.sectionTemplatePath) check(element.sectionTemplatePath, name + ' section', true);
+      if (element.checkboxStates !== undefined) {
+        try {
+          validateCheckbox(element);
+          const region = element.ocrRect!;
+          const states = new Map<string, { file: string; label: string }>();
+          for (const [state, file] of stateFiles(element.checkboxStates)) {
+            const label = name + '.checkboxStates.' + state;
+            const image = check(file, label, true, 'rgb');
+            if (!image) continue;
+            if (image.width !== region.width || image.height !== region.height) {
+              report(relative(file), `Expected a ${region.width}×${region.height} checkbox region for ${name}.`);
+            }
+            const prior = states.get(image.key);
+            if (prior) {
+              issues.push({ severity: 'error', file: relative(file), duplicateOf: prior.file,
+                message: `${label} duplicates ${prior.label}. Use distinct RGB images for each checkbox state.` });
+            } else states.set(image.key, { file: relative(file), label });
+          }
+        } catch (error) { report(name, String(error)); }
+      }
       const groups = [
         ...(element.templatePath !== undefined ? [{ label: name, input: element.templatePath }] : []),
         ...Object.entries(element.variants ?? {}).map(([state, variant]) => ({
