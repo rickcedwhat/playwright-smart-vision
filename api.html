@@ -213,12 +213,61 @@ In a hand-written screen, group alternate loading labels under one name.</p>
 
 <span class="hljs-keyword">await</span> vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>).<span class="hljs-title function_">toHaveVariant</span>(<span class="hljs-string">&#x27;loading&#x27;</span>);</code></pre></div><p>Use <code>toBeDisabled()</code> when either loading or disabled is acceptable.
 The matched variant supplies <code>info().enabled</code>. The flag describes expected
-availability independently of checkbox values and does not block clicks.</p>
+availability independently of checkbox values. Plain <code>click()</code> ignores the flag.</p>
 <p><strong>Migration</strong> — A name like <code>disabled</code> no longer supplies a flag. Declare
 <code>enabled: false</code> or <code>enabled: true</code> beside <code>template</code> (or <code>filename</code> in
 a stored screen). Without a declared flag on a confirmed state, both
 availability assertions and their negations fail. For an exact name use
 <code>toHaveVariant(&#39;disabled&#39;)</code>.</p>
+<h3 id="share-checkbox-state-images">Share checkbox state images</h3><p>When several boxes have the same style, save one pair of PNGs under
+<code>templates/states/</code>. Crop just the value region, excluding the label and
+focus outline. Give each control its own stable caption in Detect. Apply
+uses its box and label IDs to derive a region that moves with the caption.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> checkboxStates = { <span class="hljs-attr">checked</span>: <span class="hljs-string">&#x27;states/tick.png&#x27;</span>, <span class="hljs-attr">unchecked</span>: <span class="hljs-string">&#x27;states/empty.png&#x27;</span> }
+<span class="hljs-title function_">applyScreen</span>(<span class="hljs-string">&#x27;preferences&#x27;</span>, {
+  <span class="hljs-attr">elements</span>: [
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;email&#x27;</span>, <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;checkbox&#x27;</span>, <span class="hljs-attr">boxIds</span>: [<span class="hljs-number">1</span>], <span class="hljs-attr">labelIds</span>: [<span class="hljs-number">3</span>], checkboxStates },
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;sms&#x27;</span>, <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;checkbox&#x27;</span>, <span class="hljs-attr">boxIds</span>: [<span class="hljs-number">2</span>], <span class="hljs-attr">labelIds</span>: [<span class="hljs-number">4</span>], checkboxStates },
+  ],
+})
+
+<span class="hljs-keyword">const</span> preferences = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;preferences&#x27;</span>)
+<span class="hljs-keyword">await</span> preferences.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;email&#x27;</span>).<span class="hljs-title function_">check</span>()
+<span class="hljs-keyword">await</span> preferences.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;sms&#x27;</span>).<span class="hljs-title function_">toBeUnchecked</span>()</code></pre></div><p>Use your detected IDs. Each reference must match the generated value
+region&#39;s size. Within a single control, each state needs distinct RGB
+pixels. Apply and template validation reject copies that differ only in
+transparency. Apply retains the mapping and shared files on subsequent
+runs. Use <code>checkboxStates: null</code> in first-pass authoring to clear a
+mapping. Omitting the strategy on a new checkbox keeps the existing pixel
+classifier. The same filenames work in <code>defineScreen</code> with an authored
+value region. Raw <code>ElementConfig</code> uses resolved file paths.</p>
+<ul>
+<li>Plain templates ignore the portion of the changing box that overlaps
+the anchor. A separate caption stays fully visible to the matcher.
+Explicit variants still match whole appearances, such as a focus or
+hover style. Variant names never imply a value.</li>
+<li>An optional <code>indeterminate</code> PNG adds a third value readable through
+<code>value()</code> after refresh. A confirmed indeterminate state passes both
+<code>.not.toBeChecked()</code> and <code>.not.toBeUnchecked()</code>. An unreadable or missing
+state fails both assertions.</li>
+<li>Template Manager can move controls separately to the same screen when
+their shared checkbox PNGs have identical filenames and file contents.</li>
+<li><code>check()</code> and <code>uncheck()</code> read before acting. They skip an already correct
+state and verify a change after one click. Verification requires a
+unique match on each retry. If another matching caption appears, the
+action fails without clicking again. They refuse to toggle an
+unreadable or indeterminate value, a rejected variant, or an appearance
+explicitly marked <code>enabled: false</code>.</li>
+<li>Lower RGB root mean square error is better. The winner must score at
+most 6, beat the next score by at least 2, and have at most one third
+of its error. A failed check reports the scores and bounds. Playwright
+attaches the observed crop and references unless <code>placementCrops</code> is
+disabled. Inspect <code>element.info().checkbox</code> for the last comparison.</li>
+<li>Use references from the same theme. Known screen scales resize the
+references and omit border pixels blended by upsampling. Reflow, new
+rendering styles and unmodeled states can resemble a known state.
+Capture distinct references and test your actual controls.</li>
+</ul>
 <h3 id="accept-several-distinct-states">Accept several distinct states</h3><p>Use a list when <strong>different states</strong> satisfy the same checkpoint. Both
 assertions below use one screenshot per attempt and one timeout per call.</p>
 <div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">const</span> save = vision.<span class="hljs-title function_">screen</span>(form).<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;save&#x27;</span>)
