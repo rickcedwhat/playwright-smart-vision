@@ -45,7 +45,7 @@
     
 <main class="reader">
 <aside aria-label="Documentation"><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" aria-current="page">API and troubleshooting</a></aside>
-<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" aria-current="page">API and troubleshooting</a><strong>On this page</strong><a href="#quick-start">Quick Start</a><a href="#discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</a><a href="#accept-interchangeable-images">Accept interchangeable images</a><a href="#match-a-uniformly-scaled-screen">Match a uniformly scaled screen</a><a href="#give-a-state-more-than-one-image">Give a state more than one image</a><a href="#debug-a-failed-lookup">Debug a failed lookup</a><a href="#live-named-actions">Live named actions</a><a href="#handle-an-unexpected-notification">Handle an unexpected notification</a><a href="#match-a-field-around-a-changing-value">Match a field around a changing value</a><a href="#check-field-data-separately-from-appearance">Check field data separately from appearance</a><a href="#diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</a><a href="#require-a-single-ocr-target">Require a single OCR target</a><a href="#review-controls-after-detect">Review controls after Detect</a><a href="#installed-version-agent-guidance">Installed-version agent guidance</a></details>
+<details class="contents"><summary>Documentation</summary><strong>Get started</strong><a href="guide.html" >Is it a good fit?</a><a href="canvas.html" >Try the sample CRM</a><a href="existing.html" >Use your own project</a><strong>Guides</strong><a href="customer.html" >Customer walkthrough</a><a href="records.html" >Two customers</a><a href="templates.html" >Template Manager</a><a href="lab.html" >Appearance Lab</a><a href="variants.html" >States and appearances</a><strong>Reference</strong><a href="api.html" aria-current="page">API and troubleshooting</a><strong>On this page</strong><a href="#quick-start">Quick Start</a><a href="#discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</a><a href="#validate-a-stored-screen">Validate a stored screen</a><a href="#accept-interchangeable-images">Accept interchangeable images</a><a href="#match-a-uniformly-scaled-screen">Match a uniformly scaled screen</a><a href="#give-a-state-more-than-one-image">Give a state more than one image</a><a href="#debug-a-failed-lookup">Debug a failed lookup</a><a href="#live-named-actions">Live named actions</a><a href="#handle-an-unexpected-notification">Handle an unexpected notification</a><a href="#match-a-field-around-a-changing-value">Match a field around a changing value</a><a href="#check-field-data-separately-from-appearance">Check field data separately from appearance</a><a href="#diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</a><a href="#require-a-single-ocr-target">Require a single OCR target</a><a href="#review-controls-after-detect">Review controls after Detect</a><a href="#installed-version-agent-guidance">Installed-version agent guidance</a></details>
 <article><div class="section">Playwright Smart Vision &nbsp; / &nbsp; API and troubleshooting</div>
 <h1 id="playwright-smart-vision">Playwright Smart Vision</h1><p>Visual matching and OCR assertions for Playwright canvas/remote-desktop testing.</p>
 <p><a href="./">Documentation</a> · <a href="./?playground">Try the playground</a> · <a href="./customer.html">Watch a real test</a></p>
@@ -103,6 +103,37 @@ Unused PNGs and images shared across elements produce warnings. Omit
 screenshot is valid. Use a running app to verify that each state matches.
 The validator accepts local non-interlaced PNGs up to 64 MiB and 32 million
 pixels each. It leaves the screen and files unchanged.</p>
+<h2 id="validate-a-stored-screen">Validate a stored screen</h2><p>Use <code>validateScreen</code> after Apply or when maintaining a Template Manager
+screen. It reads the saved <code>index.json</code>, reference and templates, then checks
+each target once per representative PNG using the default placement rules.
+Use <code>validateScreenTemplates</code> for hand-written definitions.</p>
+<div class="snippet"><pre tabindex="0"><code><span class="hljs-keyword">import</span> { validateScreen } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@rickcedwhat/playwright-smart-vision/author&#x27;</span>;
+
+<span class="hljs-keyword">const</span> result = <span class="hljs-keyword">await</span> <span class="hljs-title function_">validateScreen</span>({
+  <span class="hljs-attr">storageRoot</span>: <span class="hljs-string">&#x27;./screens&#x27;</span>,
+  <span class="hljs-attr">screen</span>: <span class="hljs-string">&#x27;inventory&#x27;</span>,
+  <span class="hljs-attr">screenshots</span>: [<span class="hljs-string">&#x27;moved.png&#x27;</span>, <span class="hljs-string">&#x27;covered.png&#x27;</span>],
+});
+<span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(result.<span class="hljs-property">status</span>, result.<span class="hljs-property">issues</span>, result.<span class="hljs-property">captures</span>);</code></pre></div><ul>
+<li><code>ok</code> means every target matched and the configured regions fit.</li>
+<li><code>review</code> flags warnings, ambiguous placements or missing targets. Check
+whether the control should be visible in that particular capture.</li>
+<li><code>invalid</code> flags errors such as missing files or a read region falling off
+the image. Check <code>issues</code>, capture errors and individual target errors.
+An inaccessible screen or malformed index can reject the call.</li>
+</ul>
+<p>For example, the SKU header may still match when the first row below it
+falls outside the screenshot. Inspect <code>target.regions</code> for the requested
+bounds and <code>fits</code>. A composite includes both its parent <code>ocrRect</code>, when
+configured, and each part. Parts compared with saved pixels also report
+<code>referenceFits</code> against the default or alternate capture. Live-only parts
+need no reference match. Use <code>validateRead</code> to check the actual text separately.
+Placement checks do no OCR, perform no actions and write no files.</p>
+<p>Set <code>includeReport: true</code> to get <code>result.reportHtml</code>. Save it locally with
+<code>writeFile</code> or attach it as HTML to a test. It embeds the entire screenshots,
+so treat it as sensitive. Set <code>timings: true</code> for per-target <code>elapsedMs</code>
+including placement and region checks. These local measurements exclude
+frame loading, retries and OCR. Both options are off by default.</p>
 <h2 id="accept-interchangeable-images">Accept interchangeable images</h2><p>A hand-written <code>defineScreen</code> element can use a single filename or several
 images that mean the same thing. Put the files in the screen’s <code>templates/</code>
 directory.</p>
@@ -644,5 +675,5 @@ Only Apply generates templates. See <a href="https://github.com/rickcedwhat/play
 
 <footer><a href="https://github.com/rickcedwhat/playwright-smart-vision/blob/main/packages/core/README.md">View source on GitHub</a></footer>
 </article>
-<aside aria-label="On this page"><strong>On this page</strong><a href="#quick-start">Quick Start</a><a href="#discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</a><a href="#accept-interchangeable-images">Accept interchangeable images</a><a href="#match-a-uniformly-scaled-screen">Match a uniformly scaled screen</a><a href="#give-a-state-more-than-one-image">Give a state more than one image</a><a href="#debug-a-failed-lookup">Debug a failed lookup</a><a href="#live-named-actions">Live named actions</a><a href="#handle-an-unexpected-notification">Handle an unexpected notification</a><a href="#match-a-field-around-a-changing-value">Match a field around a changing value</a><a href="#check-field-data-separately-from-appearance">Check field data separately from appearance</a><a href="#diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</a><a href="#require-a-single-ocr-target">Require a single OCR target</a><a href="#review-controls-after-detect">Review controls after Detect</a><a href="#installed-version-agent-guidance">Installed-version agent guidance</a></aside>
+<aside aria-label="On this page"><strong>On this page</strong><a href="#quick-start">Quick Start</a><a href="#discover-templates-in-a-hand-authored-screen">Discover templates in a hand-authored screen</a><a href="#validate-a-stored-screen">Validate a stored screen</a><a href="#accept-interchangeable-images">Accept interchangeable images</a><a href="#match-a-uniformly-scaled-screen">Match a uniformly scaled screen</a><a href="#give-a-state-more-than-one-image">Give a state more than one image</a><a href="#debug-a-failed-lookup">Debug a failed lookup</a><a href="#live-named-actions">Live named actions</a><a href="#handle-an-unexpected-notification">Handle an unexpected notification</a><a href="#match-a-field-around-a-changing-value">Match a field around a changing value</a><a href="#check-field-data-separately-from-appearance">Check field data separately from appearance</a><a href="#diagnose-a-live-ocr-region-outside-the-screenshot">Diagnose a live OCR region outside the screenshot</a><a href="#require-a-single-ocr-target">Require a single OCR target</a><a href="#review-controls-after-detect">Review controls after Detect</a><a href="#installed-version-agent-guidance">Installed-version agent guidance</a></aside>
 </main></body></html>
