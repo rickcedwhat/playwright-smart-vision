@@ -247,7 +247,9 @@ variants still match whole appearances, such as a focus or hover style.
 Variant names never imply a value. An optional <code>indeterminate</code> PNG adds
 a third value readable through <code>value()</code> after refresh.</li>
 <li><code>check()</code> and <code>uncheck()</code> read before acting. They skip an already correct
-state and verify a change after one click. They refuse to toggle an
+state and verify a change after one click. Verification requires a
+unique match on each retry. If another matching caption appears, the
+action fails without clicking again. They refuse to toggle an
 unreadable or indeterminate value, a rejected variant, or an appearance
 explicitly marked <code>enabled: false</code>.</li>
 <li>Lower RGB root mean square error is better. The winner must score at
