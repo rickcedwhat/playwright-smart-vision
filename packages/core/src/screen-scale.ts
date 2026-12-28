@@ -28,6 +28,9 @@ export class ScaledAssets {
     const original = this.cache.get(file)?.original;
     if (!box || !original) throw new Error('Missing authored mask or reference for ' + file);
     function span(start: number, length: number, source: number, target: number) {
+      // A detached checkbox may touch the template edge without overlapping.
+      // Interpolation never samples outside the source image.
+      if (start >= source || start + length <= 0) return [0, 0] as const;
       const left = Math.max(0, Math.floor((start - 0.5) * target / source + 0.5));
       const right = Math.min(target, Math.ceil((start + length + 0.5) * target / source - 0.5));
       return [left, right - left] as const;

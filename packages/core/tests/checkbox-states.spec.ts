@@ -1,6 +1,6 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createFixture } from '../src/index.js';
+import { createFixture, ElementType } from '../src/index.js';
 import { applyScreen, validateScreenTemplates } from '../src/author/index.js';
 import { configure, loadScreen } from '../src/configure.js';
 
@@ -103,6 +103,8 @@ test('shared state images follow each label and verify transitions without a sec
   await reports.toBeUnchecked({ timeout: 0 });
   await billing.toHaveVariant('horizontal-line');
   expect(billing.value()).toBe('indeterminate');
+  await billing.not.toBeChecked({ timeout: 0 });
+  await billing.not.toBeUnchecked({ timeout: 0 });
   await expect(billing.check()).rejects.toThrow(/indeterminate/);
   await expect(billing.uncheck()).rejects.toThrow(/indeterminate/);
   await privacy.toBeDisabled();
@@ -133,6 +135,44 @@ test('shared state images follow each label and verify transitions without a sec
   await display('Email alerts', 'stuck');
   await expect(email.check({ timeout: 0 })).rejects.toThrow(/is not checked.*Checkbox unchecked/);
   expect(await clicks()).toHaveLength(4);
+});
+
+test('a caption that includes only part of the box stays anchored when it changes', async ({ page, vision }, info) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.setContent(`
+    <style>
+      button { font:16px Arial; margin:3em; display:flex; align-items:center; padding:0; border:0; background:white }
+      i { margin-left:-1em; margin-right:1em; width:4em; height:4em; background:white }
+      .selected i { background:black }
+    </style>
+    <button onclick="this.classList.toggle('selected')"><i></i>Alerts</button>
+  `);
+  const row = page.locator('button');
+  const box = row.locator('i');
+  const blank = info.outputPath('blank.png');
+  const templatePath = info.outputPath('caption.png');
+  const checked = info.outputPath('selected.png');
+  const unchecked = info.outputPath('empty.png');
+  await page.screenshot({ path: blank });
+  await row.screenshot({ path: templatePath });
+  await box.screenshot({ path: unchecked });
+  await row.evaluate(el => el.classList.add('selected'));
+  await box.screenshot({ path: checked });
+  await row.evaluate(el => el.classList.remove('selected'));
+  // Derive the partial overlap from the rendered fixture, including the
+  // portion of the value that extends past the caption's left edge.
+  const ocrRect = await box.evaluate(el => {
+    const anchor = el.parentElement!.getBoundingClientRect();
+    const value = el.getBoundingClientRect();
+    return { x: value.left - anchor.left, y: value.top - anchor.top, width: value.width, height: value.height };
+  });
+  const alerts = vision.screen({ name: 'alerts', blankScreenPath: blank, elementConfigs: [
+    { name: 'alerts', type: ElementType.CHECKBOX, templatePath, ocrRect, checkboxStates: { checked, unchecked } },
+  ] }).element('alerts');
+  await alerts.check({ timeout: 0 });
+  await alerts.toBeChecked({ timeout: 0 });
+  await alerts.uncheck({ timeout: 0 });
+  await alerts.toBeUnchecked({ timeout: 0 });
 });
 
 test('a duplicate revealed by a click cannot confirm the transition', async ({ page, vision }, info) => {
@@ -170,6 +210,7 @@ test('a zero-timeout checkbox assertion refreshes a previously missing caption',
   await display('SMS', 'absent');
   await prefs.element('Email alerts').toBeChecked({ timeout: 0 });
   expect(prefs.elementResult('SMS')?.valueState).toBe('unavailable');
+  await expect(prefs.element('SMS').not.toBeChecked({ timeout: 0 })).rejects.toThrow(/not located/);
   await display('SMS', 'tick');
   await prefs.element('SMS').toBeChecked({ timeout: 0 });
 });
@@ -197,6 +238,8 @@ test('ambiguous and unfamiliar crops show both references and never trigger inpu
     'Email alerts observed checkbox', 'Email alerts expected checked', 'Email alerts expected unchecked',
   ]));
   await expect(email.uncheck()).rejects.toThrow(/ambiguous scores/);
+  await expect(email.not.toBeChecked({ timeout: 0 })).rejects.toThrow(/ambiguous scores/);
+  await expect(email.not.toBeUnchecked({ timeout: 0 })).rejects.toThrow(/ambiguous scores/);
   await expect(email.toBeUnchecked({ timeout: 0 })).rejects.toThrow(/ambiguous scores/);
   await expect(email.toBeChecked({ timeout: 0 })).rejects.toThrow(/ambiguous scores/);
   // A recognized visual variant can coexist with an unreadable value.

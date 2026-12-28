@@ -437,6 +437,7 @@ export class ScreenElement {
       live: this.live,
       page: this.page,
       assertionStep: this.assertionStep.bind(this),
+      assertCheckbox: this.assertCheckbox.bind(this),
       get result() { return self.result; },
       sync: () => this.syncResult(),
       overlay: (body?: () => Promise<void>) => this.withOverlay(body),
@@ -632,16 +633,21 @@ export class ScreenElement {
     return this.assertCheckbox('unchecked', options?.timeout);
   }
 
-  private assertCheckbox(state: 'checked' | 'unchecked', timeout?: number) {
+  private assertCheckbox(state: 'checked' | 'unchecked', timeout?: number, negated = false) {
     const method = state === 'checked' ? 'toBeChecked' : 'toBeUnchecked';
-    return this.assertionStep(`element('${this.label}').${method}()`, async () => {
+    return this.assertionStep(`element('${this.label}').${negated ? 'not.' : ''}${method}()`, async () => {
       try {
         // A cached anchor miss has no state evidence. Consult the definition.
         if (this.live?.[usesCheckboxStates]?.(this.rootName)) this.live.markDirty();
-        await this.retryAssertion(
-          () => this.result.value !== state ? `Element "${this.label}" is not ${state}` : undefined,
-          expectTimeout(timeout),
-        );
+        await this.retryAssertion(() => {
+          const actual = this.result.value;
+          if (!negated) return actual === state ? undefined : `Element "${this.label}" is not ${state}`;
+          if (actual === state) return `Element "${this.label}" is still ${state}`;
+          // Missing or unknown values cannot prove an exclusion.
+          if (!['checked', 'unchecked', 'indeterminate'].includes(actual)) {
+            return `Element "${this.label}" has no confirmed checkbox state`;
+          }
+        }, expectTimeout(timeout));
       } catch (error) {
         await this.describeCheckboxFailure(error);
         throw error;
@@ -1072,11 +1078,11 @@ export class NegatedScreenElement {
   }
 
   async toBeChecked(options?: { timeout?: number }): Promise<void> {
-    return this.el.toBeUnchecked(options);
+    return this.el._internals().assertCheckbox('checked', options?.timeout, true);
   }
 
   async toBeUnchecked(options?: { timeout?: number }): Promise<void> {
-    return this.el.toBeChecked(options);
+    return this.el._internals().assertCheckbox('unchecked', options?.timeout, true);
   }
 
   async toBeEnabled(options?: { timeout?: number }): Promise<void> {
