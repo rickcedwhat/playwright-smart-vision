@@ -124,7 +124,10 @@ An inaccessible screen or malformed index can reject the call.</li>
 </ul>
 <p>For example, the SKU header may still match when the first row below it
 falls outside the screenshot. Inspect <code>target.regions</code> for the requested
-bounds and <code>fits</code>. Use <code>validateRead</code> to check the actual text separately.
+bounds and <code>fits</code>. A composite includes both its parent <code>ocrRect</code>, when
+configured, and each part. Parts compared with saved pixels also report
+<code>referenceFits</code> against the default or alternate capture. Live-only parts
+need no reference match. Use <code>validateRead</code> to check the actual text separately.
 Placement checks do no OCR, perform no actions and write no files.</p>
 <p>Set <code>includeReport: true</code> to get <code>result.reportHtml</code>. Save it locally with
 <code>writeFile</code> or attach it as HTML to a test. It embeds the entire screenshots,
