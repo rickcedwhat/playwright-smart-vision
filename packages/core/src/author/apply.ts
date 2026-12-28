@@ -1,3 +1,4 @@
+import { readPng } from './validate-templates.js';
 import { stateFiles, type CheckboxStates } from '../checkbox-states.js';
 import { enabledFlag } from '../template-files.js';
 import { safeTemplatePath } from '../template-path.js';
@@ -626,7 +627,7 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
     if (owners.has(filename)) throw new Error(`Generated filename collision: ${filename}. Rename the conflicting elements/sections.`);
     owners.set(filename, owner);
   }
-  const sharedImages = new Map<string, { width: number; height: number }>();
+  const sharedImages = new Map<string, { width: number; height: number; key: string }>();
   const elements: AppliedElement[] = [];
   for (const el of allElements) {
     const { blank, png } = getSource(el.capture);
@@ -745,6 +746,7 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
       if (applied.type !== 'checkbox' || !region || parts.length) {
         throw new Error(`${el.name}: checkboxStates requires a checkbox with one detected value region.`);
       }
+      const states = new Map<string, string>();
       for (const [state, file] of stateFiles(checkboxStates)) {
         const source = safeTemplatePath(originalTemplates, file);
         const destination = safeTemplatePath(tmplDir, file);
@@ -753,13 +755,15 @@ function applyScreenDirectory(name: string, dir: string, firstPass: FirstPass | 
           if (owners.has(file.toLowerCase()) || fs.existsSync(destination)) {
             throw new Error(`Checkbox state "${file}" collides with another template.`);
           }
-          const bytes = fs.readFileSync(source);
-          const { width, height } = PNG.sync.read(bytes);
-          image = { width, height };
+          const { bytes, width, height, key } = readPng(source, 'rgb');
+          image = { width, height, key };
           sharedImages.set(file, image);
           fs.mkdirSync(path.dirname(destination), { recursive: true });
           fs.writeFileSync(destination, bytes);
         }
+        const prior = states.get(image.key);
+        if (prior) throw new Error(`${el.name}.checkboxStates.${state} duplicates ${prior}. Use distinct RGB images for each checkbox state.`);
+        states.set(image.key, state);
         if (image.width !== region.width || image.height !== region.height) {
           throw new Error(`${el.name}.checkboxStates.${state}: "${file}" must match the ${region.width}×${region.height} value region.`);
         }

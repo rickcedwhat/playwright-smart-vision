@@ -262,7 +262,9 @@ await preferences.element('sms').toBeUnchecked()
 ```
 
 Use your detected IDs. Each reference must match the generated value
-region's size. Apply retains the mapping and shared files on subsequent
+region's size. Within a single control, each state needs distinct RGB
+pixels. Apply and template validation reject copies that differ only in
+transparency. Apply retains the mapping and shared files on subsequent
 runs. Use `checkboxStates: null` in first-pass authoring to clear a
 mapping. Omitting the strategy on a new checkbox keeps the existing pixel
 classifier. The same filenames work in `defineScreen` with an authored

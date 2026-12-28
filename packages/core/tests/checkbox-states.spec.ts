@@ -10,7 +10,7 @@ const pair = { checked: 'states/tick.png', unchecked: 'states/empty.png' };
 
 // Only fixture setup sees the DOM. Derive Detect input from the rendered
 // controls and save the interior images once, independently of each label.
-async function form(page: Page, info: TestInfo) {
+async function form(page: Page, info: TestInfo, oddSizes = false) {
   const dir = info.outputPath('screens', 'preferences');
   mkdirSync(dir + '/templates/states', { recursive: true });
   await configure({ storage: { root: info.outputPath('screens') } });
@@ -22,6 +22,11 @@ async function form(page: Page, info: TestInfo) {
       span { font: bold 18px/24px Arial; width:150px }
       b { border:2px solid #495668; display:block }
       i { display:block; width:20px; height:20px; background:white }
+      ${oddSizes ? `
+        i { width:19px; height:19px }
+        span { line-height:25px }
+        label:last-child b { align-self:flex-start }
+      ` : ''}
       .tick i, .maybe i { background:#e7e7e7; color:white; font: bold 18px/20px Arial; text-align:center }
       .tick i::before, .maybe i::before { content:"✓" }
       .maybe i { background:#f3f3f3 }
@@ -129,6 +134,17 @@ test('shared state images follow each label and verify transitions without a sec
   expect(await clicks()).toHaveLength(4);
 });
 
+test('an unused handle observes a change after another checkbox populated the screen cache', async ({ page, vision }, info) => {
+  const { display } = await form(page, info);
+  const prefs = vision.screen('preferences');
+  const email = prefs.element('Email alerts');
+  const sms = prefs.element('SMS');
+  await email.toBeChecked({ timeout: 0 });
+  await display('SMS', 'tick');
+  await expect(sms.toBeUnchecked({ timeout: 0 })).rejects.toThrow(/is not unchecked/);
+  await sms.toBeChecked({ timeout: 0 });
+});
+
 test('ambiguous and unfamiliar crops show both references and never trigger input', async ({ page, vision }, info) => {
   const { clicks, display } = await form(page, info);
   const prefs = vision.screen('preferences');
@@ -153,17 +169,23 @@ test('ambiguous and unfamiliar crops show both references and never trigger inpu
   expect(await clicks()).toEqual([]);
 });
 
-test('a known scale resizes the original shared pair with the anchored crop', async ({ page, vision }, info) => {
-  await form(page, info);
-  const frame = await page.screenshot();
-  const prefs = vision.screen('preferences');
-  const email = prefs.element('Email alerts');
-  await email.toBeChecked({ timeout: 0 });
-  const scale = 1.5;
-  const { width, height } = page.viewportSize()!;
-  await page.setViewportSize({ width: width * scale, height: height * scale });
-  await page.setContent(`<body style="margin:0"><img style="width:100%" src="data:image/png;base64,${frame.toString('base64')}">`);
-  prefs.setScale(scale);
-  await email.toBeChecked({ timeout: 0 });
-  await prefs.element('SMS').toBeUnchecked({ timeout: 0 });
-});
+for (const oddSizes of [false, true]) {
+  test(`a known scale resizes the shared pair with ${oddSizes ? 'odd' : 'even'} crop dimensions`, async ({ page, vision }, info) => {
+    await form(page, info, oddSizes);
+    const frame = await page.screenshot();
+    const prefs = vision.screen('preferences');
+    const email = prefs.element('Email alerts');
+    await email.toBeChecked({ timeout: 0 });
+    const scale = 1.5;
+    const { width, height } = page.viewportSize()!;
+    await page.setViewportSize({ width: width * scale, height: height * scale });
+    await page.setContent(`<body style="margin:0"><img style="width:100%" src="data:image/png;base64,${frame.toString('base64')}">`);
+    prefs.setScale(scale);
+    await email.toBeChecked({ timeout: 0 });
+    const sms = prefs.element('SMS');
+    await sms.toBeUnchecked({ timeout: 0 });
+    // Centering the first box and top-aligning the last produces different
+    // rounded heights for the same shared image in the odd-sized fixture.
+    if (oddSizes) expect(email.info().ocrLocation?.height).not.toEqual(sms.info().ocrLocation?.height);
+  });
+}

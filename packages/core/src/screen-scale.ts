@@ -3,7 +3,8 @@ import type { Rect } from './types.js';
 
 export const scaleRevision = Symbol('scale revision');
 
-type Resize = (original: Buffer, scale: number, file: string) => Buffer;
+type Size = Pick<Rect, 'width' | 'height'>;
+type Resize = (original: Buffer, scale: number, file: string, size?: Size) => Buffer;
 
 // Enumerable so extraction's shallow copies retain the binding. Neither the
 // user's config nor the extractor shared between screens owns this cache.
@@ -36,11 +37,23 @@ export class ScaledAssets {
     return { x, y, width: w, height: h };
   }
 
-  image(file: string, original: Buffer): Buffer {
-    const previous = this.cache.get(file);
+  // A shared PNG can need two different sizes at the same scale. Read the
+  // authored dimensions before resizing so invalid files cannot be stretched
+  // to fit, then use the same rounded edges as the live crop.
+  checkboxImage(config: object, file: string, original: Buffer, size: Size): Buffer {
+    const box = (config as { [authoredMask]?: Rect })[authoredMask];
+    if (!box || original.readUInt32BE(16) !== box.width || original.readUInt32BE(20) !== box.height) {
+      throw new Error('Checkbox image must match the original authored value region.');
+    }
+    return this.image(file, original, size);
+  }
+
+  image(file: string, original: Buffer, size?: Size): Buffer {
+    const key = size ? `${file}\0${size.width}x${size.height}` : file;
+    const previous = this.cache.get(key);
     if (previous?.original.equals(original)) return previous.resized;
-    const resized = this.resize(original, this.scale, file);
-    this.cache.set(file, { original, resized });
+    const resized = this.resize(original, this.scale, file, size);
+    this.cache.set(key, { original, resized });
     return resized;
   }
 }

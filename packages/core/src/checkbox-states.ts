@@ -72,7 +72,7 @@ export async function classifyCheckbox(config: ElementConfig, observed: Buffer):
   for (const [state, file] of stateFiles(config.checkboxStates!)) {
     try {
       const bytes = await readFile(file);
-      const image = assets?.image(file, bytes) ?? bytes;
+      const image = assets?.checkboxImage(config, file, bytes, actual) ?? bytes;
       const expected = PNG.sync.read(image);
       if (expected.width !== actual.width || expected.height !== actual.height) {
         throw new Error(`Expected ${actual.width}×${actual.height} to match ocrRect, got ${expected.width}×${expected.height}.`);

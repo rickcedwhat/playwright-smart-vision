@@ -635,7 +635,10 @@ export class ScreenElement {
     const method = state === 'checked' ? 'toBeChecked' : 'toBeUnchecked';
     return this.assertionStep(`element('${this.label}').${method}()`, async () => {
       try {
-        if (this.result.checkbox) this.live?.markDirty();
+        // A sibling handle may already have populated the shared cache while
+        // this handle still has only its initial placeholder.
+        const latest = this.live?.elementResult(this.rootName, this.partName);
+        if (latest?.checkbox || this.result.checkbox) this.live?.markDirty();
         await this.retryAssertion(
           () => this.result.value !== state ? `Element "${this.label}" is not ${state}` : undefined,
           expectTimeout(timeout),

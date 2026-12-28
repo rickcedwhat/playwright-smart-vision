@@ -5,6 +5,7 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { configure, loadScreen } from '../configure.js';
 import { applyScreen, validateScreenAuthoring, type FirstPass } from './apply.js';
+import { validateScreenTemplates } from './validate-templates.js';
 import { patchElementOptions, patchPartOptions } from './options.js';
 import * as catalog from './catalog.js';
 
@@ -76,6 +77,28 @@ describe('safe authoring round trips', () => {
     expect(result.elements[1]).toMatchObject({ read: 'clipboard', charset: 'digits', swaps: { O: ['0'] }, overflow: 'right', ocrRect: index.elements[1].ocrRect });
     expect(result.elements[1].parts[0]).toMatchObject({ x: 5, read: 'clipboard', charset: 'digits' });
     expect(loadScreen('form').elementConfigs[0]?.variants?.loading?.enabled).toBe(false);
+  });
+  it('rejects duplicate RGB states in validation and Apply, even if their files or alpha differ', async () => {
+    const input = pass();
+    const box = input.elements[0]!;
+    box.type = 'checkbox';
+    applyScreen('form', input);
+    const index = read();
+    const { width, height } = index.elements[0].ocrRect;
+    const png = new PNG({ width, height });
+    png.data.fill(255);
+    fs.writeFileSync(path.join(dir, 'templates/tick.png'), PNG.sync.write(png));
+    png.data[3] = 128;
+    fs.writeFileSync(path.join(dir, 'templates/copy.png'), PNG.sync.write(png));
+
+    for (const unchecked of ['tick.png', 'copy.png']) {
+      box.checkboxStates = { checked: 'tick.png', unchecked };
+      index.elements[0].checkboxStates = box.checkboxStates;
+      fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+      const errors = (await validateScreenTemplates(loadScreen('form'))).filter(issue => issue.severity === 'error');
+      expect(errors).toMatchObject([{ file: 'templates/' + unchecked, duplicateOf: 'templates/tick.png' }]);
+      expect(() => applyScreen('form', input)).toThrow(/unchecked.*duplicates.*checked/);
+    }
   });
   it('preserves a stored checkbox pair until explicitly cleared and rejects broken replacements atomically', () => {
     const input = pass();
