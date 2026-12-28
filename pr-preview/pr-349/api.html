@@ -234,7 +234,9 @@ uses its box and label IDs to derive a region that moves with the caption.</p>
 <span class="hljs-keyword">const</span> preferences = vision.<span class="hljs-title function_">screen</span>(<span class="hljs-string">&#x27;preferences&#x27;</span>)
 <span class="hljs-keyword">await</span> preferences.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;email&#x27;</span>).<span class="hljs-title function_">check</span>()
 <span class="hljs-keyword">await</span> preferences.<span class="hljs-title function_">element</span>(<span class="hljs-string">&#x27;sms&#x27;</span>).<span class="hljs-title function_">toBeUnchecked</span>()</code></pre></div><p>Use your detected IDs. Each reference must match the generated value
-region&#39;s size. Apply retains the mapping and shared files on subsequent
+region&#39;s size. Within a single control, each state needs distinct RGB
+pixels. Apply and template validation reject copies that differ only in
+transparency. Apply retains the mapping and shared files on subsequent
 runs. Use <code>checkboxStates: null</code> in first-pass authoring to clear a
 mapping. Omitting the strategy on a new checkbox keeps the existing pixel
 classifier. The same filenames work in <code>defineScreen</code> with an authored
