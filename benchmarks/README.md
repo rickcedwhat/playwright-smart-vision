@@ -611,8 +611,11 @@ for the measured fixture and the [paired agent comparison](results/notification-
 ### Review creation before changing the app (#154)
 
 Start from a full acceptance-contract creation task and its collected trial.
-Keep both frozen. Use fresh output paths for each run. Prepare a replay
-against the original app and run it with Harbor’s `nop` agent.
+Keep both frozen. Use that exact task for baseline and maintenance, including
+its original instructions, task configuration and installed guidance. Switching
+between plain skills and Intent requires a separate creation and review.
+Use fresh output paths for each run. Prepare a replay against the original
+app and run it with Harbor’s `nop` agent.
 
 ```sh
 node benchmarks/prepare-maintenance.mjs "$TASK" "$CREATION" benchmarks/.prepared/crm-maintenance-baseline baseline
@@ -629,8 +632,11 @@ evidence. Use a new path so an earlier decision cannot be overwritten.
 The check compares the submitted tests and assets, recording, app, package,
 contract and verifier. Both trials need three passing executions, regenerable
 screens and complete claims against the full checked-in CRM contract.
-Focused exercises cannot qualify as maintenance seeds. A replay counts as another execution of the
-same submission. It adds no independent authoring attempts.
+Keep the collected consumer lockfile in both trials, along with `library.tgz`
+and `AGENTS.md` when recorded. The gate rechecks their hashes at review
+and before staging maintenance. Focused exercises cannot qualify as
+maintenance seeds. A replay counts as another execution of the same
+submission. It adds no independent authoring attempts.
 
 Exit 1 means invalid inputs. Exit 2 lists blockers in the JSON, including
 direct coordinate actions and unanswered product questions. The gate uses

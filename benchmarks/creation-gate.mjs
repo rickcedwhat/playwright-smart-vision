@@ -16,6 +16,15 @@ function inspectTrial(dir, role) {
   const result = read(dir, 'result.json');
   const provenanceBytes = fs.readFileSync(path.join(dir, 'artifacts/provenance.json'));
   const provenance = JSON.parse(provenanceBytes);
+  const collected = [['consumer-package-lock.json', provenance.consumerLockSha256]];
+  if (provenance.tarballSha256) collected.push(['library.tgz', provenance.tarballSha256]);
+  if (provenance.guidanceSha256) collected.push(['AGENTS.md', provenance.guidanceSha256]);
+  for (const [name, expected] of collected) {
+    const file = path.join(dir, 'artifacts', name);
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() || digest(fs.readFileSync(file)) !== expected) {
+      throw new Error(`${role} artifact ${name} is missing or does not match its recorded hash.`);
+    }
+  }
   const bytes = fs.readFileSync(path.join(dir, 'verifier/evaluation.json'));
   const evaluation = JSON.parse(bytes);
   const contractBytes = fs.readFileSync(path.join(dir, 'artifacts/acceptance-contract.json'));
@@ -52,28 +61,45 @@ const positionActions = new Set(['click', 'dblclick', 'hover', 'tap', 'check', '
 function coordinateLines(file, source) {
   // Parse without loading or running any code from the submission.
   const ts = requireCore('typescript');
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const tree = ts.createSourceFile(file, source, {
+    languageVersion: ts.ScriptTarget.Latest,
+    // Otherwise a standalone "await (page.mouse)" can parse as a call to a function named await.
+    setExternalModuleIndicator(tree) { tree.externalModuleIndicator = true; },
+  });
   const lines = [];
+  function unwrap(expr) {
+    while (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) ||
+           ts.isTypeAssertionExpression(expr) || ts.isNonNullExpression(expr) ||
+           ts.isSatisfiesExpression(expr) || ts.isExpressionWithTypeArguments(expr)) {
+      expr = expr.expression;
+    }
+    return expr;
+  }
+  function literalKey(expr) {
+    const key = unwrap(expr);
+    if (ts.isStringLiteralLike(key)) return key.text;
+  }
   function member(expr) {
     if (ts.isPropertyAccessExpression(expr)) return expr.name.text;
-    if (ts.isElementAccessExpression(expr) && ts.isStringLiteralLike(expr.argumentExpression)) {
-      return expr.argumentExpression.text;
-    }
+    if (ts.isElementAccessExpression(expr)) return literalKey(expr.argumentExpression);
   }
   function isCoordinateCall(call) {
-    const callee = call.expression;
+    const callee = unwrap(call.expression);
     const action = member(callee);
     if (!action) return false;
-    const device = member(callee.expression);
+    const device = member(unwrap(callee.expression));
     if (device === 'mouse' && mouseActions.has(action)) return true;
     if (device === 'touchscreen' && action === 'tap') return true;
     const drag = action === 'dragTo' || action === 'dragAndDrop';
     if (!drag && !positionActions.has(action)) return false;
-    return call.arguments.some(arg => ts.isObjectLiteralExpression(arg) &&
-      arg.properties.some(property => {
-        const key = property.name?.text;
+    return call.arguments.some(argument => {
+      const arg = unwrap(argument);
+      return ts.isObjectLiteralExpression(arg) && arg.properties.some(property => {
+        const name = property.name;
+        const key = name && ts.isComputedPropertyName(name) ? literalKey(name.expression) : name?.text;
         return drag ? key === 'sourcePosition' || key === 'targetPosition' : key === 'position';
-      }));
+      });
+    });
   }
   function visit(node) {
     if (ts.isCallExpression(node) && isCoordinateCall(node)) {
@@ -130,6 +156,10 @@ export function creationReview(trial, baselineDir) {
   for (const key of ['libraryCommit', a.tarballSha256 ? 'tarballSha256' : 'libraryDistributionSha256',
     'videoSha256', 'appSha256', 'acceptanceContractSha256', 'verifierInputsSha256', 'consumerLockSha256']) {
     if (!a[key] || a[key] !== b[key]) throw new Error('Baseline differs from creation on ' + key);
+  }
+  // The replay rewrites task.toml for nop, but keeps the original instructions and guidance.
+  for (const key of ['instructionSha256', 'guidanceMode', 'guidanceSha256', 'skillHashes']) {
+    if (!isDeepStrictEqual(a[key], b[key])) throw new Error('Baseline differs from creation on ' + key);
   }
   const source = path.join(trial, 'artifacts/submission');
   const seed = submissionHash(source);

@@ -137,8 +137,9 @@ for (const mode of ['supervised-creation', 'supervised-installed-guidance']) {
 
 const fullContract = JSON.parse(fs.readFileSync(new URL('../recording-crm/acceptance-contract.json', import.meta.url)));
 
-async function gateFixture(t, contract = fullContract) {
-  const { root, source } = await fixture(true, true, 'supervised-creation');
+async function gateFixture(t, contract = fullContract, guidance = false) {
+  const mode = guidance ? 'supervised-installed-guidance' : 'supervised-creation';
+  const { root, source } = await fixture(true, true, mode);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   copyMaintenanceTools(root);
   const json = (file, value) => {
@@ -158,6 +159,14 @@ async function gateFixture(t, contract = fullContract) {
   fs.writeFileSync(path.join(root, 'task/tests/coverage.mjs'), '// coverage');
   const inputs = 'task/environment/payload/provenance.json';
   const provenance = JSON.parse(fs.readFileSync(path.join(root, inputs)));
+  fs.copyFileSync(path.join(root, 'task/environment/payload/packages/library.tgz'), path.join(root, 'trial/artifacts/library.tgz'));
+  if (guidance) {
+    const text = 'Use plain skills';
+    provenance.guidanceMode = 'plain';
+    provenance.guidanceSha256 = createHash('sha256').update(text).digest('hex');
+    fs.writeFileSync(path.join(root, 'task/environment/payload/AGENTS.md'), text);
+    fs.writeFileSync(path.join(root, 'trial/artifacts/AGENTS.md'), text);
+  }
   provenance.verifierInputsSha256 = treeHash(path.join(root, 'task/tests'));
   provenance.acceptanceContractSha256 = createHash('sha256').update(JSON.stringify(contract)).digest('hex');
   json(inputs, provenance);
@@ -347,4 +356,71 @@ test('actual calls still block promotion inside typed helpers and template expre
     'tests/helper.ts:2', 'tests/helper.ts:3', 'tests/helper.ts:4',
     'tests/helper.ts:5', 'tests/helper.ts:6', 'tests/helper.ts:7',
   ]);
+});
+
+test('maintenance approval stays with the reviewed task, instructions and installed guidance', async t => {
+  const f = await gateFixture(t, fullContract, true);
+  f.approveFixture(JSON.parse(f.review().stdout));
+  const inputs = 'task/environment/payload/provenance.json';
+  const provenance = JSON.parse(fs.readFileSync(path.join(f.root, inputs)));
+  for (const [key, file] of [
+    ['instructionSha256', 'task/instruction.md'],
+    ['taskSha256', 'task/task.toml'],
+    ['guidanceSha256', 'task/environment/payload/AGENTS.md'],
+  ]) {
+    const target = path.join(f.root, file);
+    const original = fs.readFileSync(target);
+    fs.appendFileSync(target, '\n# alternate instructions');
+    const changed = createHash('sha256').update(fs.readFileSync(target)).digest('hex');
+    if (key === 'guidanceSha256') {
+      assert.match(f.prepare('replay', 'review.json').stderr, /guidanceSha256/);
+    }
+    f.json(inputs, { ...provenance, [key]: changed, ...(key === 'guidanceSha256' && { guidanceMode: 'intent' }) });
+    assert.match(f.prepare('replay', 'review.json').stderr, /creation task/);
+    assert.equal(fs.existsSync(f.destination), false);
+    fs.writeFileSync(target, original);
+    f.json(inputs, provenance);
+  }
+  const staged = f.prepare('replay', 'review.json');
+  assert.equal(staged.status, 0, staged.stderr);
+});
+
+test('both trials must retain the collected lockfile, package and installed guidance', async t => {
+  const f = await gateFixture(t, fullContract, true);
+  f.approveFixture(JSON.parse(f.review().stdout));
+  for (const dir of ['trial', 'replay']) {
+    for (const name of ['consumer-package-lock.json', 'library.tgz', 'AGENTS.md']) {
+      const target = path.join(f.root, dir, 'artifacts', name);
+      const original = fs.readFileSync(target);
+      fs.appendFileSync(target, 'changed');
+      const result = f.review();
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(name));
+      assert.match(f.prepare('replay', 'review.json').stderr, /does not match/);
+      fs.unlinkSync(target);
+      assert.equal(f.review().status, 1);
+      assert.ok(f.prepare('replay', 'review.json').stderr.includes(name));
+      assert.equal(fs.existsSync(f.destination), false);
+      fs.writeFileSync(target, original);
+    }
+  }
+});
+
+test('transparent TypeScript wrappers cannot hide direct coordinate actions', async t => {
+  const f = await gateFixture(t);
+  fs.writeFileSync(path.join(path.dirname(f.source), 'wrapper.ts'), [
+    'await (page.mouse).click(x, y);',
+    'await result.click({ position: point } as const);',
+    'await ((page.touchscreen as Touchscreen).tap!)(x, y);',
+    'await result.tap(({ position } satisfies TapOptions));',
+    'await (<Mouse>page.mouse).move(x, y);',
+    'await page[("mouse" as const)].click(x, y);',
+    'await result.tap({ ["position" as const]: point });',
+    'await (form.element("save")!).click({ timeout: 20 } as const);',
+  ].join('\n'));
+  f.replay();
+  const result = f.review();
+  assert.equal(result.status, 2, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).blockers.map(message => message.split(' ')[0]),
+    [1, 2, 3, 4, 5, 6, 7].map(line => 'tests/wrapper.ts:' + line));
 });

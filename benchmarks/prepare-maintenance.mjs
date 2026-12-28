@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { validatePreparedInputs } from './negative-controls.mjs';
 import { requireReview } from './creation-gate.mjs';
 import { crmControl } from './recording/crm-control.mjs';
 import { includeSubmissionEntry, submissionHash } from './recording/transition-submission.mjs';
 import { treeHash } from './recovery/fingerprint.mjs';
 
+const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const [prepared, trial, output, mode, baseline, reviewFile] = process.argv.slice(2);
 if (!prepared || !trial || !output || !['baseline', 'maintenance', 'standard', 'alternate', 'regression', 'missing'].includes(mode)) {
   throw new Error('Usage: prepare-maintenance.mjs <creation-task> <creation-or-maintenance-trial> <new-task> <mode> [baseline-trial review.json]');
@@ -27,6 +29,18 @@ treeHash(preparedRoot); // Reject symlinks before copying and rewriting any file
 const preparedProvenance = JSON.parse(fs.readFileSync(path.join(preparedRoot, 'environment/payload/provenance.json')));
 const trialProvenance = JSON.parse(fs.readFileSync(path.join(trial, 'artifacts/provenance.json')));
 validatePreparedInputs(preparedRoot, preparedProvenance);
+// These modes start from the original frozen task. Later controls replay a
+// maintenance trial whose task, instructions and app have deliberately changed.
+if (mode === 'baseline' || mode === 'maintenance') {
+  if (!isDeepStrictEqual(preparedProvenance, trialProvenance)) {
+    throw new Error('Use the exact creation task recorded by the seed trial, including its instructions and guidance.');
+  }
+  const guidance = path.join(preparedRoot, 'environment/payload/AGENTS.md');
+  if ((preparedProvenance.guidanceSha256 || fs.existsSync(guidance)) &&
+      sha(guidance) !== preparedProvenance.guidanceSha256) {
+    throw new Error('Prepared input bytes changed: guidanceSha256');
+  }
+}
 if (mode === 'maintenance') {
   const agentContract = fs.readFileSync(path.join(preparedRoot, 'environment/payload/acceptance-contract.json'));
   const verifierContract = fs.readFileSync(path.join(preparedRoot, 'tests/acceptance-contract.json'));
@@ -114,7 +128,6 @@ if (mode === 'alternate') {
   task = task.replace('PSV_INTERACTION_MODE = "crm-maintenance"', 'PSV_INTERACTION_MODE = "crm-maintenance", CRM_DEPLOYMENT = "alternate"');
 }
 fs.writeFileSync(toml, task);
-const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const provenance = path.join(payload, 'provenance.json');
 fs.writeFileSync(provenance, JSON.stringify({
   ...JSON.parse(fs.readFileSync(provenance, 'utf8')),
