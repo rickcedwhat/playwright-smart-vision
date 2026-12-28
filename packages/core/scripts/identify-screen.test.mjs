@@ -4,7 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { compareScreen, identifyScreen, probeElement } from '../dist/author/index.js';
+import { compareScreen, identifyScreen, probeElement, validateScreen } from '../dist/author/index.js';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 
 function pattern(seed) {
@@ -229,4 +229,97 @@ test('normalizes inset variant coordinates and excludes variants with unknown or
   } finally {
     await fs.rm(storageRoot, { recursive: true, force: true });
   }
+});
+
+test('validateScreen checks stored assets and regions without changing the library', async t => {
+  const storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-validate-'));
+  t.after(() => fs.rm(storageRoot, { recursive: true, force: true }));
+  const dir = path.join(storageRoot, 'inventory');
+  const index = path.join(dir, 'index.json');
+  const screenshot = path.join(dir, 'blank.png');
+  const options = { storageRoot, screen: 'inventory', screenshots: [screenshot] };
+  const template = pattern(42);
+  const frame = new PNG({ width: 80, height: 80 });
+  PNG.bitblt(template, frame, 0, 0, 18, 18, 20, 30);
+  await fs.mkdir(path.join(dir, 'templates'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'templates/header.png'), PNG.sync.write(template));
+  await fs.writeFile(screenshot, PNG.sync.write(frame));
+  const header = { name: '<header>', filename: 'header.png', x: 20, y: 30, width: 18, height: 18,
+    ocrSource: 'live', ocrRect: { x: -10, y: 20, width: 32, height: 12 } };
+  const original = JSON.stringify({ elements: [header] });
+  await fs.writeFile(index, original);
+  const result = await validateScreen(options);
+  assert.equal(result.status, 'ok', JSON.stringify(result));
+  assert.equal(result.captures[0].targets[0].regions[0].bounds.x, 10);
+  assert.equal(result.reportHtml, undefined);
+  assert.equal(result.captures[0].targets[0].elapsedMs, undefined);
+  assert.deepEqual(await validateScreen(options), result);
+  assert.equal(await fs.readFile(index, 'utf8'), original);
+  await assert.rejects(validateScreen({ ...options, screenshots: [] }), /representative/);
+  await assert.rejects(validateScreen({ ...options, screen: '..' }), /directory/);
+  PNG.bitblt(template, frame, 0, 0, 18, 18, 55, 30);
+  const duplicate = path.join(storageRoot, 'duplicate.png');
+  await fs.writeFile(duplicate, PNG.sync.write(frame));
+  assert.equal((await validateScreen({ ...options, screenshots: [duplicate] })).status, 'review');
+
+  await fs.writeFile(index, JSON.stringify({ ready: { any: 1 }, elements: [
+    header, null, { name: 'unsafe', filename: '../blank.png' },
+    { name: 'missing', variants: { ready: { filename: 'missing.png' } } },
+    { ...header, name: 'badCrop', x: 79 }, { ...header, name: 'badRead', ocrRect: {} },
+    { ...header, name: 'alternate', capture: 'other' },
+  ] }));
+  const broken = await validateScreen({ ...options, screenshots: [index, screenshot], includeReport: true });
+  assert.equal(broken.status, 'invalid');
+  assert.match(broken.captures[0].error, /PNG/);
+  assert.deepEqual(broken.captures[1].targets.map(t => t.status), ['matched', 'invalid', 'invalid', 'invalid', 'invalid']);
+  assert.match(broken.reportHtml, /&lt;header&gt;/);
+  assert.doesNotMatch(broken.reportHtml, /<header>/);
+  for (const key of ['ready', 'index.json elements[1]', 'index.json elements[2]', 'templates/missing.png', 'badCrop', 'badRead', 'alternate']) {
+    assert.ok(broken.issues.some(issue => issue.file === key), key);
+  }
+});
+
+test('validateScreen keeps parent geometry and checks only required reference placements', async t => {
+  const storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-regions-'));
+  t.after(() => fs.rm(storageRoot, { recursive: true, force: true }));
+  const dir = path.join(storageRoot, 'inventory');
+  const screenshot = path.join(storageRoot, 'live.png');
+  const template = pattern(75);
+  const capture = async (file, y, height = 80) => {
+    const frame = new PNG({ width: 80, height });
+    PNG.bitblt(template, frame, 0, 0, 18, 18, 5, y);
+    await fs.writeFile(file, PNG.sync.write(frame));
+  };
+  await fs.mkdir(path.join(dir, 'templates'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'captures/short'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'templates/header.png'), PNG.sync.write(template));
+  const blank = path.join(dir, 'blank.png');
+  await capture(blank, 5);
+  await capture(screenshot, 30);
+  await capture(path.join(dir, 'captures/short/blank.png'), 10, 32);
+  const part = { name: 'sku', x: 0, y: -10, width: 10, height: 5 };
+  const validate = async overrides => {
+    const element = { name: 'header', type: 'field', filename: 'header.png', parts: [part], ...overrides };
+    await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ elements: [element] }));
+    const result = await validateScreen({ storageRoot, screen: 'inventory', screenshots: [screenshot] });
+    return result.captures[0].targets[0];
+  };
+  const clipped = await validate({ ocrSource: 'live', ocrRect: { x: -15, y: 20, width: 32, height: 12 } });
+  assert.equal(clipped.status, 'invalid');
+  assert.deepEqual(clipped.regions.map(r => [r.part, r.fits]), [[undefined, false], ['sku', true]]);
+  assert.match((await validate({ ocrRect: {} })).errors[0], /ocrRect/);
+  const changes = await validate({});
+  assert.equal(changes.status, 'invalid');
+  assert.match(changes.errors[0], /sku.*reference/);
+  assert.equal(changes.regions[0].fits, true);
+  assert.equal(changes.regions[0].referenceFits, false);
+  assert.equal((await validate({ ocrSource: 'live' })).status, 'matched');
+  assert.equal((await validate({ ocrSource: 'live', parts: [{ ...part, read: 'clipboard' }] })).status, 'invalid');
+  assert.equal((await validate({ capture: 'short' })).status, 'matched');
+  assert.equal((await validate({ capture: 'short', parts: [{ ...part, y: 20 }] })).status, 'invalid');
+
+  await fs.writeFile(blank, PNG.sync.write(new PNG({ width: 10, height: 10 })));
+  assert.equal((await validate({ parts: [] })).status, 'matched');
+  assert.equal((await validate({ parts: [{ ...part, ocrSource: 'live' }] })).status, 'matched');
+  assert.equal((await validate({})).status, 'invalid');
 });

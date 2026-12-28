@@ -16,7 +16,7 @@ export interface TemplateIssue {
   message: string;
 }
 
-function readPng(file: string) {
+export function readPng(file: string) {
   const stat = fs.lstatSync(file);
   if (!stat.isFile()) throw new Error('Expected a regular PNG file.');
   if (stat.size > 64 * 1024 * 1024) throw new Error('PNG exceeds the 64 MiB validation limit.');
@@ -32,13 +32,17 @@ function readPng(file: string) {
   const pixels = bytes.readUInt32BE(16) * bytes.readUInt32BE(20);
   if (!pixels || pixels > 32_000_000) throw new Error('PNG must contain between 1 and 32,000,000 pixels.');
   const { width, height, data } = PNG.sync.read(bytes);
-  return { bytes, key: `${width}x${height}:${digest(data)}` };
+  return { width, height, bytes, key: `${width}x${height}:${digest(data)}` };
 }
 
 /** Check a local defineScreen definition without capturing the page or modifying assets. */
 export async function validateScreenTemplates(
   screen: ScreenConfig, options: { visual?: boolean } = {},
 ): Promise<TemplateIssue[]> {
+  return (await checkTemplates(screen, options)).issues;
+}
+
+export async function checkTemplates(screen: ScreenConfig, options: { visual?: boolean } = {}) {
   const base = path.resolve(screen.baseDir ?? path.dirname(screen.blankScreenPath));
   const root = path.join(base, 'templates');
   const issues: TemplateIssue[] = [];
@@ -114,7 +118,7 @@ export async function validateScreenTemplates(
     try { themeTargets(screen, theme); } catch (error) { report('themes.' + theme, String(error)); }
   }
   const ready = screen.ready;
-  const required = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : ready?.any ?? [];
+  const required = typeof ready === 'string' ? [ready] : Array.isArray(ready) ? ready : Array.isArray(ready?.any) ? ready.any : [];
   if (ready !== undefined && !required.length) {
     report('ready', 'Specify at least one ready element or omit ready to use the first element.');
   }
@@ -138,7 +142,7 @@ export async function validateScreenTemplates(
   if (!fs.lstatSync(base, { throwIfNoEntry: false })?.isDirectory() || !fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) {
     report('templates/', 'Expected a local templates directory.');
   } else scan(root);
-  return issues;
+  return { issues, reference: blank && { width: blank.width, height: blank.height } };
 }
 
 async function visualCheck(bytes: Buffer) {

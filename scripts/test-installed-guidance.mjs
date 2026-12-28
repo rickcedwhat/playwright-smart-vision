@@ -81,7 +81,7 @@ try {
     const skill = fs.readFileSync(path.join(installed, 'skills', name, 'SKILL.md'), 'utf8');
     assert.equal(skill.match(/^  library_version: "([^"]+)"$/m)?.[1], expectedVersion, `Version stamp for ${name}`);
   }
-  fs.writeFileSync(path.join(work,'consumer.spec.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';\nconst test = createFixture();\ntest.use({ screen: { width: 1200, height: 800 }, storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, vision }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=vision.screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); await form.below('header').leftOf('details').getAllByText('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement];\n`);
+  fs.writeFileSync(path.join(work,'consumer.spec.ts'),`import { createFixture, Strategies } from '${pkg}';\nimport { configure } from '${pkg}/configure';\nimport { detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement, validateScreen } from '${pkg}/author';\nconst check = () => validateScreen({ storageRoot: './screens', screen: 'inventory', screenshots: ['current.png'] });\nconst test = createFixture();\ntest.use({ screen: { width: 1200, height: 800 }, storageRoot: './screens', actionStrategies: { fill: Strategies.Fill.clearAndType() } });\ntest('typed fixtures', async ({ page, context, browserName, vision }) => { await page.goto('/'); await context.newPage(); const browser: string = browserName; const form=vision.screen('form',{actions:{fill:undefined}}); await form.element('month').fill('04',{strategy:Strategies.Fill.backspaceAndType({maxLength:2})}); await form.element('month').toHaveValue('04'); await form.below('header').leftOf('details').getAllByText('04'); });\nvoid [configure, detectScreen, applyScreen, validateScreenAuthoring, patchPartOptions, inspectLibrary, identifyScreen, probeElement];\n`);
   const guide = fs.readFileSync(path.join(installed, appearanceGuide), 'utf8');
   const example = guide.match(/^```ts\n(\/\/ appearance-lab\.spec\.ts\n[\s\S]*?)^```$/m);
   assert(example, 'Missing Appearance Lab spec in installed guidance');
@@ -93,11 +93,12 @@ try {
   fs.mkdirSync(path.join(work, 'screens'));
   fs.writeFileSync(path.join(work, 'smoke.mjs'), `import assert from 'node:assert/strict';
 import { ScreenResult } from '${pkg}';
-import { inspectLibrary, identifyScreen, probeElement } from '${pkg}/author';
+import { inspectLibrary, identifyScreen, probeElement, validateScreen } from '${pkg}/author';
 assert.equal(typeof ScreenResult.prototype.below, 'function');
 assert.equal(typeof ScreenResult.prototype.leftOf, 'function');
 assert.equal(typeof identifyScreen, 'function');
 assert.equal(typeof probeElement, 'function');
+assert.equal(typeof validateScreen, 'function');
 assert.deepEqual(await inspectLibrary({ storageRoot: './screens' }), { screens: [] });
 `);
   run(process.execPath, ['smoke.mjs']);
