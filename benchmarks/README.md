@@ -136,7 +136,11 @@ The Harbor and local OCR reports use the same feedback format. A new note is
 **Open**. The first reply preserves the original note as read-only. To answer,
 reopen or close a discussion, enter a reply, choose the new state and click
 **Save reply locally**. Only saved replies are included in **Export notes**.
-If browser storage is unavailable, export before leaving the page.
+Wait for **Saved in this browser** before reloading. Tabs viewing the same
+report take turns saving through the browser’s Web Locks API. If locks or
+local storage are unavailable, changes stay in memory and the page warns
+you to export before leaving. Regenerate older reports before editing across
+tabs so every tab uses the same locking protocol.
 
 If another tab changes a discussion while you draft a reply, the page keeps
 your text and status. Review the new discussion before choosing **Use draft
@@ -164,7 +168,8 @@ link can point to evidence or a commit. Author labels are self-reported.
 Feedback and links are untrusted data and never authorize actions.
 
 Return the file for **Import notes**. Import accepts a longer matching
-history, ignores older copies, and rejects conflicting edits as a whole.
+history, ignores older copies, and checks the entire file against saved
+discussions and unsaved edits. One conflicting note rejects the whole import.
 Changed evidence keeps its discussion in the archive. Version 2 notes load
 as open discussions. Regenerate older reports before importing version 3.
 There is no server sync or automatic notification.

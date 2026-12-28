@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL('../report-feedback.js', import.meta.url)
 const storageKey = 'psv-review-notes:job';
 const pathname = '/review.html';
 
-function report(storage, { maxWrite = () => Infinity, blocked = false } = {}) {
+function report(storage, { maxWrite = () => Infinity, blocked = false, locks = { request: (_, run) => run() }, beforeWrite } = {}) {
   const nodes = new Map();
   const listeners = new Map();
   function element(tag) {
@@ -43,14 +43,16 @@ function report(storage, { maxWrite = () => Infinity, blocked = false } = {}) {
       createElement: element,
     },
     URL,
+    navigator: { locks },
     location: { pathname },
     localStorage: {
       getItem(key) {
-        if (blocked) throw new Error('Storage unavailable');
+        if (blocked) throw new DOMException('Storage unavailable', 'SecurityError');
         return storage.get(key) ?? null;
       },
       setItem(key, value) {
         if (value.length > maxWrite()) throw new Error('QuotaExceededError');
+        beforeWrite?.();
         storage.set(key, value);
       },
     },
@@ -105,14 +107,14 @@ test('rejects an empty legacy anchor without losing existing notes on reload', a
   assert(JSON.parse(storage.get(storageKey)).notes.some(note => note.anchor === 'valid' && note.status === 'stale'));
 });
 
-test('a failed draft save merges a second page’s changes before retrying', () => {
+test('a failed draft save merges a second page’s changes before retrying', async () => {
   const storage = new Map();
   let limit = 900;
   const first = report(storage, { maxWrite: () => limit });
   const second = report(storage);
 
   const draft = 'x'.repeat(1_000);
-  first.edit(0, draft);
+  first.edit(0, draft);  await Promise.resolve();
   assert.match(first.status(), /Could not save/);
   second.edit(1, 'the other page saved this');
   first.storageChanged();
@@ -314,4 +316,96 @@ test('a deleted note keeps the draft available to copy or discard without recrea
   form.children.find(child => child.textContent === 'Discard draft').fire('click');
   assert.equal(form.children[0].value, '');
   assert.equal(report(storage).value(0), '');
+});
+
+// A second tab starts saving after the first has read the shared snapshot
+// but before its setItem completes. Only the lock can defer the second read.
+function interleavedTabs(sameNote) {
+  const storage = new Map();
+  const seed = report(storage);
+  seed.edit(0, 'first');
+  seed.edit(1, 'second');
+  const queued = [];
+  let held = false;
+  const locks = {
+    request(name, run) {
+      assert.equal(name, storageKey);
+      if (held) return queued.push(run);
+      held = true;
+      try {
+        run();
+        while (queued.length) queued.shift()();
+      } finally { held = false; }
+    },
+  };
+  const second = report(storage, { locks });
+  const first = report(storage, {
+    locks, beforeWrite: () => second.reply(sameNote ? 0 : 1, 'second reply', 'addressed'),
+  });
+  first.reply(0, 'first reply', 'needs-context');
+  return { storage, second };
+}
+
+test('interleaved saves preserve replies to separate notes', () => {
+  const { storage } = interleavedTabs(false);
+  const saved = report(storage);
+  assert.equal(saved.history(0).children[1].children[2].textContent, 'first reply');
+  assert.equal(saved.history(1).children[1].children[2].textContent, 'second reply');
+});
+
+test('interleaved edits of the same conversation retain the unsaved fork with a warning', () => {
+  const { storage, second } = interleavedTabs(true);
+  assert.equal(report(storage).history(0).children[1].children[2].textContent, 'first reply');
+  assert.match(second.status(), /Another page changed/);
+  assert.equal(second.history(0).children[1].children[2].textContent, 'second reply');
+});
+
+test('an import matching a dirty fork rejects every entry when stored history diverged', async () => {
+  const storage = new Map();
+  const first = report(storage);
+  first.edit(0, 'original');
+  const second = report(storage);
+  const file = JSON.parse(storage.get(storageKey));
+  first.reply(0, 'newer response', 'addressed');
+  second.edit(0, 'local question');
+  const before = storage.get(storageKey);
+  file.notes[0].text = 'local question';
+  file.notes[0].replies.push(agentReply);
+  file.notes.unshift({ ...file.notes[0], anchor: 'y', text: 'unrelated' });
+  await second.importNotes(file);
+  assert.match(second.status(), /Import conflicts/);
+  assert.equal(storage.get(storageKey), before);
+  assert.equal(second.value(0), 'local question');
+  assert.equal(second.history(0).children.length, 1);
+  assert.equal(second.value(1), '');
+});
+
+test('without Web Locks notes and imports stay in memory without an unsafe write', async () => {
+  const storage = new Map();
+  report(storage).edit(0, 'stored');
+  const saved = storage.get(storageKey);
+  const page = report(storage, { locks: null });
+  page.edit(1, 'offline edit');
+  const file = JSON.parse(saved);
+  file.notes[0].replies.push(agentReply);
+  await page.importNotes(file);
+  assert.equal(storage.get(storageKey), saved);
+  assert.equal(page.value(1), 'offline edit');
+  assert.equal(page.history(0).children.length, 2);
+  assert.match(page.status(), /Export your notes/);
+});
+
+test('a rejected storage write leaves the complete import unapplied', async () => {
+  const storage = new Map();
+  report(storage).edit(0, 'stored');
+  const saved = storage.get(storageKey);
+  const page = report(storage, { maxWrite: () => 0 });
+  const file = JSON.parse(saved);
+  file.notes[0].replies.push(agentReply);
+  file.notes.push({ ...file.notes[0], anchor: 'y' });
+  await page.importNotes(file);
+  assert.match(page.status(), /No notes were imported/);
+  assert.equal(storage.get(storageKey), saved);
+  assert.equal(page.history(0).children.length, 1);
+  assert.equal(page.value(1), '');
 });

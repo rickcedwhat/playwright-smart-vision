@@ -85,8 +85,7 @@
     return saved ? load(JSON.parse(saved)) : new Map();
   }
 
-  function syncSaved() {
-    const stored = readSaved();
+  function syncSaved(stored = readSaved()) {
     for (const key of notes.keys()) {
       if (!dirty.has(key)) notes.delete(key);
     }
@@ -100,28 +99,57 @@
     status.textContent = 'Could not save notes in this browser. Export your notes before leaving.';
   }
 
-  function persist() {
+  // All tabs for this report must read, validate and publish under the same
+  // exclusive lock. Never fall back to an unlocked read-modify-write.
+  async function withStorage(operation) {
+    let started = false;
+    const run = locked => {
+      started = true;
+      let stored;
+      try { stored = readSaved(); } catch (error) {
+        // A blocked browser can still exchange notes in memory. A malformed
+        // stored report must never be overwritten.
+        if (error.name !== 'SecurityError') throw error;
+      }
+      operation(stored, locked && !!stored);
+    };
     try {
+      await navigator.locks.request(storageKey, () => run(true));
+    } catch (error) {
+      if (started) throw error;
+      run(false);
+    }
+  }
+
+  function conflicts(key, saved, local) {
+    const current = JSON.stringify(saved);
+    return dirty.get(key) !== current && JSON.stringify(local) !== current;
+  }
+
+  function savedStatus() {
+    status.textContent = dirty.size
+      ? 'Another page changed a note. Export your unsaved version before reloading.'
+      : 'Saved in this browser.';
+  }
+
+  function persist() {
+    status.textContent = 'Saving in this browser…';
+    withStorage((stored, writable) => {
+      if (!writable) return saveWarning();
       // Merge only safe edits into the latest disk copy. Keep conflicting drafts
       // in memory for export without overwriting the other tab's version.
-      const stored = readSaved();
       const accepted = [];
-      for (const [key, previous] of dirty) {
-        const saved = JSON.stringify(stored.get(key));
+      for (const key of dirty.keys()) {
         const local = notes.get(key);
-        if (previous !== saved && JSON.stringify(local) !== saved) continue;
+        if (conflicts(key, stored.get(key), local)) continue;
         if (local) stored.set(key, local);
         else stored.delete(key);
         accepted.push(key);
       }
       if (accepted.length) localStorage.setItem(storageKey, JSON.stringify(payload(stored)));
       for (const key of accepted) dirty.delete(key);
-      status.textContent = dirty.size
-        ? 'Another page changed a note. Export your unsaved version before reloading.'
-        : 'Saved in this browser.';
-    } catch {
-      saveWarning();
-    }
+      savedStatus();
+    }).catch(saveWarning);
   }
 
   function renderHistory(container, note) {
@@ -333,25 +361,48 @@
       const incoming = imported?.schemaVersion === 1 && imported.job === location.pathname
         ? legacyNotes(imported.notes)
         : load(imported);
-      // With storage disabled the page can still exchange notes in memory.
-      try { syncSaved(); } catch { saveWarning(); }
-      for (const [key, note] of incoming) {
-        const existing = notes.get(key);
-        if (!existing) continue;
-        // Only accept a continuation of the same conversation. Never overwrite a fork.
-        const shared = Math.min(existing.replies.length, note.replies.length);
-        if (existing.text !== note.text ||
-            JSON.stringify(existing.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
-          throw new Error('Import conflicts with an existing note or reply. Existing notes were kept.');
+      await withStorage((stored, writable) => {
+        const additions = new Map();
+        for (const [key, note] of incoming) {
+          const saved = stored?.get(key);
+          const local = notes.get(key);
+          // A local fork must not hide a conflicting saved discussion, even
+          // when the import is a valid continuation of the local version.
+          if (dirty.has(key) && (!local || (stored && conflicts(key, saved, local)))) {
+            throw new Error('Import conflicts with an unsaved edit. Existing notes were kept.');
+          }
+          const existing = dirty.has(key) || !stored ? local : saved;
+          for (const prior of new Set([saved, existing])) {
+            if (!prior) continue;
+            const shared = Math.min(prior.replies.length, note.replies.length);
+            if (prior.text !== note.text ||
+                JSON.stringify(prior.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
+              throw new Error('Import conflicts with an existing note or reply. Existing notes were kept.');
+            }
+          }
+          if (!existing || existing.replies.length < note.replies.length) additions.set(key, note);
         }
-        if (existing.replies.length >= note.replies.length) incoming.delete(key);
-      }
-      for (const [key, note] of incoming) {
-        markDirty(key);
-        notes.set(key, note);
-      }
-      refreshEditors();
-      persist();
+        // Publish the entire import before changing the editors. Ordinary
+        // autosaves can retry unrelated dirty notes independently.
+        if (writable) {
+          for (const [key, note] of additions) stored.set(key, note);
+          try {
+            if (additions.size) localStorage.setItem(storageKey, JSON.stringify(payload(stored)));
+          } catch {
+            throw new Error('Could not save the import in this browser. No notes were imported.');
+          }
+          for (const key of additions.keys()) dirty.delete(key);
+          syncSaved(stored);
+          savedStatus();
+        } else {
+          for (const [key, note] of additions) {
+            markDirty(key);
+            notes.set(key, note);
+          }
+          saveWarning();
+        }
+        refreshEditors();
+      });
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Notes could not be imported.';
     }
