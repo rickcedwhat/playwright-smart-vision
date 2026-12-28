@@ -66,10 +66,21 @@ function report(storage, { maxWrite = () => Infinity, blocked = false } = {}) {
     history: index => panel(index).children[0],
     archive: () => node('previous-note-list'),
     readOnly: index => editors[index].readOnly,
+    form: index => panel(index).children[1],
+    choose(index, state) {
+      const select = this.form(index).children[1];
+      select.value = state;
+      select.fire('change');
+    },
+    startReply(index, text) {
+      const input = this.form(index).children[0];
+      input.value = text;
+      input.fire('input');
+    },
     reply(index, text, state) {
       const form = panel(index).children[1];
-      form.children[0].value = text;
-      form.children[1].value = state;
+      this.startReply(index, text);
+      this.choose(index, state);
       form.fire('submit');
     },
     storageChanged: () => listeners.get('storage')({ key: storageKey }),
@@ -229,4 +240,78 @@ test('with storage blocked, a reviewer can import and answer in memory with a sa
   page.reply(0, 'response', 'addressed');
   assert.equal(page.history(0).children[0].textContent, 'Addressed');
   assert.match(page.status(), /Export your notes/);
+});
+
+test('a conflicting note stays local while another note saves and survives reload', () => {
+  const storage = new Map();
+  const first = report(storage);
+  first.edit(0, 'before');
+  const second = report(storage);
+  first.edit(0, 'newer saved note');
+  second.edit(0, 'unsaved local edit');
+  second.edit(1, 'save independently');
+  assert.match(second.status(), /Another page changed/);
+  second.storageChanged();
+  assert.equal(second.value(0), 'unsaved local edit');
+  const reloaded = report(storage);
+  assert.equal(reloaded.value(0), 'newer saved note');
+  assert.equal(reloaded.value(1), 'save independently');
+  second.edit(0, 'newer saved note');
+  assert.match(second.status(), /Saved in this browser/);
+});
+
+test('choosing a status before typing survives a refresh for a different note', () => {
+  const storage = new Map();
+  const page = report(storage);
+  page.edit(0, 'please check');
+  page.choose(0, 'needs-context');
+  report(storage).edit(1, 'unrelated');
+  page.storageChanged();
+  assert.equal(page.form(0).children[1].value, 'needs-context');
+  page.startReply(0, 'Which customer?');
+  page.form(0).fire('submit');
+  assert.equal(report(storage).history(0).children[0].textContent, 'Needs context');
+});
+
+for (const delayed of [false, true]) {
+  test('replacing a note preserves a draft without attaching it to the new note, delayed event = ' + delayed, () => {
+    const storage = new Map();
+    const first = report(storage);
+    first.edit(0, 'old question');
+    const second = report(storage);
+    second.startReply(0, 'my answer');
+    second.choose(0, 'addressed');
+    first.edit(0, 'replacement question');
+    if (!delayed) second.storageChanged();
+    const form = second.form(0);
+    form.fire('submit');
+    assert.equal(second.value(0), 'replacement question');
+    assert.equal(form.children[0].value, 'my answer');
+    assert.equal(form.children[1].value, 'addressed');
+    assert.equal(form.children[2].disabled, true);
+    assert.equal(report(storage).history(0).children.length, 1);
+    second.startReply(0, 'my revised answer');
+    assert.equal(form.children[2].disabled, true);
+    form.children.find(child => child.textContent === 'Use draft for updated note').fire('click');
+    assert.equal(form.children[2].disabled, false);
+    form.fire('submit');
+    assert.equal(report(storage).history(0).children[1].children[2].textContent, 'my revised answer');
+  });
+}
+
+test('a deleted note keeps the draft available to copy or discard without recreating the note', () => {
+  const storage = new Map();
+  const first = report(storage);
+  first.edit(0, 'temporary note');
+  const second = report(storage);
+  second.startReply(0, 'keep my text');
+  first.edit(0, '');
+  second.storageChanged();
+  const form = second.form(0);
+  assert.equal(form.children[0].value, 'keep my text');
+  assert.equal(form.children[2].disabled, true);
+  assert.equal(form.children.find(child => child.textContent === 'Use draft for updated note').hidden, true);
+  form.children.find(child => child.textContent === 'Discard draft').fire('click');
+  assert.equal(form.children[0].value, '');
+  assert.equal(report(storage).value(0), '');
 });

@@ -73,16 +73,20 @@
     return historical;
   }
 
-  function payload() {
-    return { schemaVersion: 3, reportId, reportRevision, notes: [...notes.values()].map(note => ({
+  function payload(source = notes) {
+    return { schemaVersion: 3, reportId, reportRevision, notes: [...source.values()].map(note => ({
       ...note,
       status: active.has(keyOf(note)) ? 'current' : 'stale',
     })) };
   }
 
-  function syncSaved() {
+  function readSaved() {
     const saved = localStorage.getItem(storageKey);
-    const stored = saved ? load(JSON.parse(saved)) : new Map();
+    return saved ? load(JSON.parse(saved)) : new Map();
+  }
+
+  function syncSaved() {
+    const stored = readSaved();
     for (const key of notes.keys()) {
       if (!dirty.has(key)) notes.delete(key);
     }
@@ -98,17 +102,23 @@
 
   function persist() {
     try {
-      const stored = syncSaved();
+      // Merge only safe edits into the latest disk copy. Keep conflicting drafts
+      // in memory for export without overwriting the other tab's version.
+      const stored = readSaved();
+      const accepted = [];
       for (const [key, previous] of dirty) {
         const saved = JSON.stringify(stored.get(key));
-        if (previous !== saved && JSON.stringify(notes.get(key)) !== saved) {
-          status.textContent = 'Another page changed this note. Export your unsaved version before reloading.';
-          return;
-        }
+        const local = notes.get(key);
+        if (previous !== saved && JSON.stringify(local) !== saved) continue;
+        if (local) stored.set(key, local);
+        else stored.delete(key);
+        accepted.push(key);
       }
-      localStorage.setItem(storageKey, JSON.stringify(payload()));
-      dirty.clear();
-      status.textContent = 'Saved in this browser.';
+      if (accepted.length) localStorage.setItem(storageKey, JSON.stringify(payload(stored)));
+      for (const key of accepted) dirty.delete(key);
+      status.textContent = dirty.size
+        ? 'Another page changed a note. Export your unsaved version before reloading.'
+        : 'Saved in this browser.';
     } catch {
       saveWarning();
     }
@@ -192,15 +202,48 @@
     }
     const submit = document.createElement('button');
     submit.textContent = 'Save reply locally';
-    form.append(draft, state, submit);
+    const warning = document.createElement('p');
+    warning.setAttribute('role', 'alert');
+    const reuse = document.createElement('button');
+    reuse.type = 'button';
+    reuse.textContent = 'Use draft for updated note';
+    const discard = document.createElement('button');
+    discard.type = 'button';
+    discard.textContent = 'Discard draft';
+    form.append(draft, state, submit, warning, reuse, discard);
     panel.append(history, form);
     editor.closest('details').append(panel);
 
-    function showThread(note) {
-      panel.hidden = !note && !draft.value;
-      submit.disabled = !note;
-      renderHistory(history, note);
+    // Anchor a reply (including a status chosen before typing) to the
+    // conversation the reviewer actually saw, not just its evidence key.
+    let displayed;
+    let draftBase;
+    function updateDraft() {
+      const stale = draftBase !== undefined && draftBase !== displayed;
+      panel.hidden = !displayed && !stale;
+      submit.disabled = !displayed || stale;
+      warning.hidden = discard.hidden = !stale;
+      reuse.hidden = !stale || !displayed;
+      warning.textContent = !stale ? '' : displayed
+        ? 'This discussion changed. Check the updated note and replies before using your draft.'
+        : 'This note was removed. Copy your draft before leaving.';
     }
+
+    function beginDraft() {
+      draftBase ??= displayed;
+      updateDraft();
+    }
+    draft.addEventListener('input', beginDraft);
+    state.addEventListener('change', beginDraft);
+    reuse.addEventListener('click', () => {
+      draftBase = displayed;
+      updateDraft();
+    });
+    discard.addEventListener('click', () => {
+      draft.value = '';
+      draftBase = undefined;
+      refresh();
+    });
 
     function refresh() {
       const note = notes.get(key);
@@ -208,8 +251,10 @@
       if (editor.value !== text) editor.value = text;
       editor.readOnly = Boolean(note?.replies.length);
       if (note) editor.closest('details').open = true;
-      if (!draft.value) state.value = note?.replies.at(-1)?.state ?? 'open';
-      showThread(note);
+      displayed = JSON.stringify(note);
+      if (draftBase === undefined) state.value = note?.replies.at(-1)?.state ?? 'open';
+      updateDraft();
+      renderHistory(history, note);
     }
 
     editor.addEventListener('input', () => {
@@ -218,16 +263,22 @@
       if (editor.value.trim()) notes.set(key, { anchor, revision, label, text: editor.value, replies: [] });
       else notes.delete(key);
       persist();
-      showThread(notes.get(key));
+      refresh();
     });
 
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (!draft.value.trim()) return;
+      beginDraft();
+      // Storage events can arrive after the click. Recheck before attaching.
+      try { syncSaved(); } catch { saveWarning(); }
+      refreshEditors();
       const note = notes.get(key);
-      if (!note || !draft.value.trim()) return;
+      if (!note || submit.disabled) return;
       markDirty(key);
       note.replies.push({ author: 'reviewer', state: state.value, text: draft.value });
       draft.value = '';
+      draftBase = undefined;
       persist();
       refresh();
     });
@@ -262,6 +313,7 @@
     } catch {
       saveWarning();
     }
+    refreshEditors();
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload(), null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;

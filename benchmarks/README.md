@@ -138,6 +138,12 @@ reopen or close a discussion, enter a reply, choose the new state and click
 **Save reply locally**. Only saved replies are included in **Export notes**.
 If browser storage is unavailable, export before leaving the page.
 
+If another tab changes a discussion while you draft a reply, the page keeps
+your text and status. Review the new discussion before choosing **Use draft
+for updated note** or **Discard draft**. If the original note was deleted,
+copy the draft before leaving. Conflicting edits to the same note stay local
+to the tab until you export them. Other notes can still save independently.
+
 To reply as an agent when requested, work on a copy of the version 3 export.
 Find the note by its `anchor` and `revision`. Preserve its text and append one
 object to its `replies` array. For example, a question about the recorded run
