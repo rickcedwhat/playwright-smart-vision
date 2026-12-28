@@ -242,10 +242,16 @@ mapping. Omitting the strategy on a new checkbox keeps the existing pixel
 classifier. The same filenames work in <code>defineScreen</code> with an authored
 value region. Raw <code>ElementConfig</code> uses resolved file paths.</p>
 <ul>
-<li>Plain templates exclude the changing region from matching. Explicit
-variants still match whole appearances, such as a focus or hover style.
-Variant names never imply a value. An optional <code>indeterminate</code> PNG adds
-a third value readable through <code>value()</code> after refresh.</li>
+<li>Plain templates ignore the portion of the changing box that overlaps
+the anchor. A separate caption stays fully visible to the matcher.
+Explicit variants still match whole appearances, such as a focus or
+hover style. Variant names never imply a value.</li>
+<li>An optional <code>indeterminate</code> PNG adds a third value readable through
+<code>value()</code> after refresh. A confirmed indeterminate state passes both
+<code>.not.toBeChecked()</code> and <code>.not.toBeUnchecked()</code>. An unreadable or missing
+state fails both assertions.</li>
+<li>Template Manager can move controls separately to the same screen when
+their shared checkbox PNGs have identical filenames and file contents.</li>
 <li><code>check()</code> and <code>uncheck()</code> read before acting. They skip an already correct
 state and verify a change after one click. Verification requires a
 unique match on each retry. If another matching caption appears, the
