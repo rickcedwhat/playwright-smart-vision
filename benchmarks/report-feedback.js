@@ -14,8 +14,8 @@
   const dirty = new Map();
 
   // Keep the last saved version while retrying failed writes or working across tabs.
-  function markDirty(key) {
-    if (!dirty.has(key)) dirty.set(key, JSON.stringify(notes.get(key)));
+  function markDirty(key, baseline = notes) {
+    if (!dirty.has(key)) dirty.set(key, JSON.stringify(baseline.get(key)));
   }
 
   const states = new Map([['open', 'Open'], ['needs-context', 'Needs context'], ['addressed', 'Addressed']]);
@@ -247,6 +247,7 @@
     let displayed;
     let draftBase;
     let initialState;
+    const discussionState = () => notes.get(key)?.replies.at(-1)?.state ?? 'open';
     function updateDraft() {
       const stale = draftBase !== undefined && draftBase !== displayed;
       panel.hidden = !displayed && !stale;
@@ -273,6 +274,7 @@
     state.addEventListener('change', beginDraft);
     reuse.addEventListener('click', () => {
       draftBase = displayed;
+      initialState = discussionState();
       updateDraft();
     });
     discard.addEventListener('click', () => {
@@ -289,7 +291,7 @@
       if (note) editor.closest('details').open = true;
       displayed = JSON.stringify(note);
       if (draftBase === undefined) {
-        initialState = note?.replies.at(-1)?.state ?? 'open';
+        initialState = discussionState();
         state.value = initialState;
       }
       updateDraft();
@@ -409,7 +411,8 @@
           savedStatus();
         } else {
           for (const [key, note] of additions) {
-            markDirty(key);
+            // The latest validated snapshot can be ahead of the displayed note.
+            markDirty(key, stored ?? notes);
             notes.set(key, note);
           }
           saveWarning();

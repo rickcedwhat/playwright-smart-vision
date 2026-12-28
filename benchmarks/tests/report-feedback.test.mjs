@@ -472,3 +472,49 @@ test('clearing reply text preserves a separate status choice until it is reverte
   page.choose(0, 'open');
   assert.equal(form.children[2].disabled, false);
 });
+
+test('offline follow-up imports use the validated saved note even before its storage event arrives', async () => {
+  const storage = new Map();
+  const writer = report(storage);
+  writer.edit(0, 'original');
+  const page = report(storage, { locks: null });
+  writer.edit(0, 'updated in another tab');
+  assert.equal(page.value(0), 'original');
+
+  const saved = storage.get(storageKey);
+  const file = JSON.parse(saved);
+  file.notes[0].replies.push(agentReply);
+  await page.importNotes(file);
+  assert.equal(page.value(0), 'updated in another tab');
+  page.storageChanged();
+  file.notes[0].replies.push({ ...agentReply, text: 'Confirmed', state: 'addressed' });
+  await page.importNotes(file);
+  assert.equal(page.history(0).children[0].textContent, 'Addressed');
+  assert.equal(page.history(0).children.length, 3);
+  assert.equal(storage.get(storageKey), saved);
+
+  writer.edit(0, 'changed again');
+  file.notes[0].replies.push(agentReply);
+  await page.importNotes(file);
+  assert.match(page.status(), /Import conflicts/);
+  assert.equal(page.history(0).children.length, 3);
+});
+
+test('reusing a draft compares status edits with the acknowledged discussion', () => {
+  const storage = new Map();
+  const writer = report(storage);
+  writer.edit(0, 'question');
+  const page = report(storage);
+  page.startReply(0, 'thinking');
+  writer.reply(0, 'done', 'addressed');
+  page.storageChanged();
+
+  const form = page.form(0);
+  form.children.find(child => child.textContent === 'Use draft for updated note').fire('click');
+  page.startReply(0, '');
+  assert.equal(form.children[1].value, 'open');
+  assert.equal(form.children[2].disabled, false);
+  page.startReply(0, 'Please check again');
+  form.fire('submit');
+  assert.equal(report(storage).history(0).children[0].textContent, 'Open');
+});
