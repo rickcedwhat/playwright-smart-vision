@@ -409,3 +409,66 @@ test('a rejected storage write leaves the complete import unapplied', async () =
   assert.equal(page.history(0).children.length, 1);
   assert.equal(page.value(1), '');
 });
+
+test('without Web Locks a reply can extend a local edit until the stored note changes', async () => {
+  const storage = new Map();
+  const writer = report(storage);
+  writer.edit(0, 'saved question');
+  const saved = storage.get(storageKey);
+  const page = report(storage, { locks: null });
+  page.edit(0, 'revised question');
+  const file = JSON.parse(saved);
+  file.notes[0].replies.push(agentReply);
+  await page.importNotes(file);
+  assert.match(page.status(), /Import conflicts/);
+  file.notes[0].text = page.value(0);
+  await page.importNotes(file);
+  assert.equal(page.history(0).children[0].textContent, 'Needs context');
+  assert.equal(page.value(0), 'revised question');
+  assert.equal(storage.get(storageKey), saved);
+  assert.match(page.status(), /Export your notes/);
+
+  writer.edit(0, 'concurrent question');
+  file.notes[0].replies.push({ ...agentReply, state: 'addressed' });
+  await page.importNotes(file);
+  assert.match(page.status(), /Import conflicts/);
+  assert.equal(page.history(0).children.length, 2);
+  assert.equal(report(storage).value(0), 'concurrent question');
+});
+
+test('clearing reply text releases the old discussion before or after a remote reply', () => {
+  for (const clearFirst of [true, false]) {
+    const storage = new Map();
+    const writer = report(storage);
+    writer.edit(0, 'question');
+    const page = report(storage);
+    page.startReply(0, 'discard this');
+    if (clearFirst) page.startReply(0, '');
+    writer.reply(0, 'answer', 'addressed');
+    page.storageChanged();
+    if (!clearFirst) page.startReply(0, '');
+    const form = page.form(0);
+    assert.equal(form.children[1].value, 'addressed');
+    assert.equal(form.children[2].disabled, false);
+    assert.equal(form.children.find(child => child.role === 'alert').hidden, true);
+    page.reply(0, 'follow-up', 'open');
+    assert.equal(report(storage).history(0).children.length, 3);
+  }
+});
+
+test('clearing reply text preserves a separate status choice until it is reverted', () => {
+  const storage = new Map();
+  const writer = report(storage);
+  writer.edit(0, 'question');
+  const page = report(storage);
+  page.choose(0, 'needs-context');
+  page.startReply(0, 'temporary');
+  page.startReply(0, '');
+  writer.edit(0, 'updated question');
+  page.storageChanged();
+  const form = page.form(0);
+  assert.equal(form.children[1].value, 'needs-context');
+  assert.equal(form.children[2].disabled, true);
+  page.choose(0, 'open');
+  assert.equal(form.children[2].disabled, false);
+});

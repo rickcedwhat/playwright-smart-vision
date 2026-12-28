@@ -246,6 +246,7 @@
     // conversation the reviewer actually saw, not just its evidence key.
     let displayed;
     let draftBase;
+    let initialState;
     function updateDraft() {
       const stale = draftBase !== undefined && draftBase !== displayed;
       panel.hidden = !displayed && !stale;
@@ -258,6 +259,13 @@
     }
 
     function beginDraft() {
+      // Clearing the text cancels the draft unless the reviewer also chose
+      // a different status. Compare to the status shown before drafting.
+      if (!draft.value.trim() && state.value === initialState) {
+        draftBase = undefined;
+        refresh();
+        return;
+      }
       draftBase ??= displayed;
       updateDraft();
     }
@@ -280,7 +288,10 @@
       editor.readOnly = Boolean(note?.replies.length);
       if (note) editor.closest('details').open = true;
       displayed = JSON.stringify(note);
-      if (draftBase === undefined) state.value = note?.replies.at(-1)?.state ?? 'open';
+      if (draftBase === undefined) {
+        initialState = note?.replies.at(-1)?.state ?? 'open';
+        state.value = initialState;
+      }
       updateDraft();
       renderHistory(history, note);
     }
@@ -371,16 +382,18 @@
           if (dirty.has(key) && (!local || (stored && conflicts(key, saved, local)))) {
             throw new Error('Import conflicts with an unsaved edit. Existing notes were kept.');
           }
+          // With an unchanged storage baseline, the local edit is the version
+          // the reviewer exported. Compare the reply to that conversation.
           const existing = dirty.has(key) || !stored ? local : saved;
-          for (const prior of new Set([saved, existing])) {
-            if (!prior) continue;
-            const shared = Math.min(prior.replies.length, note.replies.length);
-            if (prior.text !== note.text ||
-                JSON.stringify(prior.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
+          if (existing) {
+            const shared = Math.min(existing.replies.length, note.replies.length);
+            if (existing.text !== note.text ||
+                JSON.stringify(existing.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
               throw new Error('Import conflicts with an existing note or reply. Existing notes were kept.');
             }
+            if (existing.replies.length >= note.replies.length) continue;
           }
-          if (!existing || existing.replies.length < note.replies.length) additions.set(key, note);
+          additions.set(key, note);
         }
         // Publish the entire import before changing the editors. Ordinary
         // autosaves can retry unrelated dirty notes independently.
