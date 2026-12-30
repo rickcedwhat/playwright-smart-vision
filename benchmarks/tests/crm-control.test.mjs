@@ -25,3 +25,24 @@ test('each CRM control changes a single, independent behavior', () => {
   }
   assert.throws(() => crmControl(app, 'unknown'), /Expected/);
 });
+
+test('checkbox controls change one interaction or one loaded value and leave the other checkbox alone', () => {
+  const toggle = 'formData[key] = !formData[key];';
+  const load = 'Object.assign(formData, customer);';
+  const cases = [
+    ['ada-active', 'ignored-active-ada', toggle,
+      "if (key !== 'activeCustomer' || formData.customerNumber) " + toggle],
+    ['john-active', 'unchecked-active-john', load,
+      load + "\n      if (customer.vin === '1HGBH41JXMN109186') formData.activeCustomer = false;"],
+    ['john-dnc', 'checked-do-not-call-john', load,
+      load + "\n      if (customer.vin === '1HGBH41JXMN109186') formData.doNotCall = true;"],
+  ];
+  for (const [id, expected, original, change] of cases) {
+    const { name, html } = crmControl(app, id);
+    assert.equal(name, expected);
+    assert.ok(html.includes(change));
+    assert.equal(html.replace(change, original), app);
+    assert.throws(() => crmControl('', id), /exactly one/);
+    assert.throws(() => crmControl(app + app, id), /exactly one/);
+  }
+});

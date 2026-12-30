@@ -50,6 +50,17 @@ passed all three normal runs and caught all four regressions on every replay.
 No invalid geometry occurred, so this trial cannot establish the impact of
 the new geometry diagnostic. Human coverage review remains open.
 
+[The checkbox follow-up after #349](results/crm-349/results.json) records two
+interrupted authoring attempts. Neither produced a test. A separate
+[supervisor diagnostic](results/crm-349/diagnostic.spec.mjs) used the second
+attempt’s three unchanged screens. All three checkbox changes failed on
+the expected checkbox in all three runs. The default checkbox reader was
+used. Shared state PNGs remain untested by this trial. John’s contact
+change also failed as expected. On the unchanged app, Ada’s test stopped
+at [the visible phone option](results/crm-349/phone.png). The subsequent
+selection and Saving checks are inconclusive. The diagnostic omits the
+state assertion and cannot establish coverage or qualify for maintenance.
+
 Use a fresh destination and job names for each comparison. This variant uses
 the installed plain skills, screenshot-only exploration and a review of
 `suggestElements()` for every screen. It leaves the interaction strategies
@@ -68,7 +79,7 @@ same frozen submission for each change to the demo app. Pass the individual
 trial directory containing `artifacts/`, one level below the job directory.
 
 ```sh
-for change in missing ada john state; do
+for change in missing ada john state ada-active john-active john-dnc; do
   node benchmarks/recording/prepare-transition-trial.mjs "$root/plain" "$root/$change" \
     benchmarks/jobs/crm-creation-001/plain__* "$change" || exit 1
   benchmarks/.venv/bin/harbor run -p "$root/$change" -a nop -n 1 -k 1 \
@@ -82,7 +93,16 @@ assertion in each Playwright report. A timeout or unrelated failure is
 inconclusive. `missing` removes the Saving appearance, `ada` leaves the contact
 method on email after selecting phone, and `john` loads phone instead of email
 for the customer found by VIN. The additional `state` check changes only John’s
-state from IL to IN. Compare the handwritten helpers, test code and
+state from IL to IN.
+
+Three independent controls challenge the checkbox assertions. `ada-active`
+ignores an Active Customer click on the new form. `john-active` opens John
+with Active Customer unchecked. `john-dnc` opens him with Do Not Call
+checked. A failed click verification can catch the first change. Look for
+the named state assertion on the loaded record for the other two. An
+unrelated missing label or an earlier failed step is inconclusive.
+
+Compare the handwritten helpers, test code and
 authored regions as part of [the briefing](#write-a-briefing-not-just-a-data-export).
 
 ## Review and regrade

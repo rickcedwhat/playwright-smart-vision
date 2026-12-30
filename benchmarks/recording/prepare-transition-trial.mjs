@@ -13,7 +13,7 @@ const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const provenancePath = 'environment/payload/provenance.json';
-assert(base && output && evidence, 'Usage: prepare-transition-trial.mjs <base> <new-output> <transition-evidence | collected-trial [missing|ada|john|state]>');
+assert(base && output && evidence, 'Usage: prepare-transition-trial.mjs <base> <new-output> <transition-evidence | collected-trial [missing|ada|john|state|ada-active|john-active|john-dnc]>');
 
 const source = fs.realpathSync(base);
 const input = fs.realpathSync(evidence);
