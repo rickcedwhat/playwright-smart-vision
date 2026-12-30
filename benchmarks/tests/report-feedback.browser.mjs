@@ -12,6 +12,13 @@ import { test } from 'node:test';
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
 const { chromium, firefox, webkit, expect } = require('@playwright/test');
 
+async function exportNotes(page) {
+  const download = page.waitForEvent('download');
+  await page.locator('#export').click();
+  const file = await download;
+  return JSON.parse(await fs.readFile(await file.path(), 'utf8'));
+}
+
 for (const engine of [chromium, firefox, webkit]) {
   test(engine.name() + ' saves with the real browser Origin and preserves manual reply links', async t => {
     const job = await fs.mkdtemp(path.join(os.tmpdir(), 'psv-feedback-'));
@@ -39,6 +46,8 @@ for (const engine of [chromium, firefox, webkit]) {
     const browser = await engine.launch();
     t.after(() => browser.close());
     const page = await browser.newPage();
+    const idle = await browser.newPage();
+    await idle.goto(url);
     await page.goto(url);
     const outcome = page.locator('#outcome');
     await outcome.getByLabel('Reviewer reply').fill('Confirmed');
@@ -53,5 +62,17 @@ for (const engine of [chromium, firefox, webkit]) {
     const saved = JSON.parse(await fs.readFile(feedback, 'utf8'));
     assert.deepEqual(saved.notes[0].replies[0], reply);
     assert.equal(saved.notes[0].replies[1].text, 'Confirmed');
+
+    // This tab hasn't reloaded or written anything since the reply was added.
+    assert.deepEqual((await exportNotes(idle)).notes, saved.notes);
+
+    await page.route('**/feedback', route => route.abort());
+    await outcome.getByLabel('Reviewer reply').fill('Offline draft');
+    await outcome.getByText('Save reply locally').click();
+    await expect(page.locator('#notes-status')).toContainText('File save failed');
+    assert.equal((await exportNotes(page)).notes[0].replies.at(-1).text, 'Offline draft');
+    await expect(page.locator('#notes-status')).toContainText('this tab’s copy only');
+    await expect(page.getByRole('button', { name: 'Retry local save' })).toBeVisible();
+    assert.deepEqual(JSON.parse(await fs.readFile(feedback, 'utf8')), saved);
   });
 }

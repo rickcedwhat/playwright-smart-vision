@@ -100,6 +100,10 @@ an agent with access to this workspace to read that file when you want a
 follow-up. No export is needed. No one is notified and no action is authorized
 by saving a note.
 
+Export reads the latest file and keeps this tab’s unsaved edits for any notes
+you changed. If the server is unreachable, the report warns you that the
+download contains only this tab’s copy. You can still retry the save.
+
 The same command accepts a generated OCR `report.html` and writes
 `report.feedback.json`. Use `--port` to choose a different port. Serve only
 trusted, freshly generated reports on your own machine. Anyone with local

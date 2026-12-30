@@ -82,6 +82,33 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(self.post(), 412)
         self.assertEqual(self.request()[0], 409)
 
+    def test_feedback_snapshot_requires_current_server_and_report(self):
+        headers = {'X-Report-Token': self.initial['token']}
+        self.assertEqual(self.request('/feedback')[0], 403)
+        self.assertEqual(self.request('/feedback', {'X-Report-Token': 'wrong'})[0], 403)
+        self.assertEqual(self.request('/feedback', {**headers, 'Origin': 'null'})[0], 403)
+        self.assertEqual(self.post(), 200)
+        status, body = self.request('/feedback', headers)
+        self.assertEqual(status, 200)
+        expected = self.get()
+        del expected['token']
+        self.assertEqual(json.loads(body), expected)
+        self.page.write_text(self.page.read_text() + '\n')
+        self.assertEqual(self.request('/feedback', headers)[0], 412)
+
+    def test_invalid_manual_reply_ports_never_reach_the_browser(self):
+        for port in ('bogus', '99999'):
+            with self.subTest(port=port):
+                self.note['replies'] = [dict(author='agent', text='Test', state='open',
+                                             link=f'https://example.org:{port}/')]
+                self.assertEqual(self.post(), 400)
+                self.assertFalse(self.sidecar.exists())
+                raw = json.dumps(self.data)
+                self.sidecar.write_text(raw)
+                self.assertEqual(self.request()[0], 500)
+                self.assertEqual(self.sidecar.read_text(), raw)
+                self.sidecar.unlink()
+
     def test_concurrent_writers(self):
         with ThreadPoolExecutor(2) as pool:
             codes = list(pool.map(lambda _: self.post(), range(2)))

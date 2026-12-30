@@ -619,6 +619,34 @@ for (const [change, latest] of [
   });
 }
 
+for (const competing of [false, true]) {
+  test('a lost save response ' + (competing ? 'still protects a competing edit' : 'allows continued typing'), async () => {
+    let file;
+    let posts = 0;
+    const page = report(new Map(), {
+      service, fetch: async (_, { method, body, headers }) => {
+        if (method === 'GET') return response(file, 'v1');
+        if (++posts === 1) {
+          file = JSON.parse(body);
+          throw new Error('connection lost after commit');
+        }
+        if (headers['If-Match'] === 'initial') return response(file, 'v1', 409);
+        file = JSON.parse(body);
+        return response(file, 'v2');
+      },
+    });
+    page.edit(0, 'partial');
+    await saved();
+    assert.match(page.status(), /File save failed/);
+    if (competing) file.notes[0].text = 'another person';
+    page.edit(0, 'complete');
+    await saved();
+    assert.equal(page.value(0), 'complete');
+    assert.equal(file.notes[0].text, competing ? 'another person' : 'complete');
+    assert.match(page.status(), competing ? /Conflicting edits/ : /Saved to the local feedback file/);
+  });
+}
+
 test('a concurrent unrelated change is preserved while retrying the full import', async () => {
   const third = { ...firstNote, anchor: 'z' };
   let file;

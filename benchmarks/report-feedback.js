@@ -164,9 +164,34 @@
     return additions;
   }
 
+  async function readFile() {
+    const response = await fetch('/feedback', {
+      method: 'GET', mode: 'same-origin', credentials: 'omit', redirect: 'error',
+      signal: AbortSignal.timeout(10000), headers: { 'X-Report-Token': service.token },
+    });
+    if (!response.ok) throw new Error();
+    return response.json();
+  }
+
+  function acceptSnapshot({ version, data }, sent) {
+    const latest = load(data);
+    service.version = version;
+    service.data = data;
+    for (const [key, value] of sent) {
+      // A lost response doesn't tell us whether the file changed. Only
+      // acknowledge an exact match, including a deletion, on the next read.
+      if (JSON.stringify(latest.get(key)) !== value) continue;
+      if (JSON.stringify(notes.get(key)) === value) dirty.delete(key);
+      else dirty.set(key, value);
+    }
+    syncSaved(latest);
+    refreshEditors();
+  }
+
   // Serialize sidecar writes. If a tab or a local editor changed the file,
   // rebase only independent conversations on the latest validated snapshot.
   let writing;
+  let unconfirmed;
   async function saveFile(incoming = null) {
     // Let an import start from the acknowledged version. Edits made during
     // the import stay dirty and are saved separately after the transaction.
@@ -182,6 +207,10 @@
     let importError;
     status.textContent = 'Saving to the local feedback file…';
     try {
+      if (unconfirmed) {
+        acceptSnapshot(await readFile(), unconfirmed);
+        unconfirmed = null;
+      }
       let retries = 0;
       while (incoming || dirty.size) {
         const stored = readSaved();
@@ -210,32 +239,27 @@
           }
           if (!sent.size) break;
         }
+        // Keep the exact submitted values until we have a response, even
+        // if more input arrives while this request is in flight.
+        unconfirmed = sent.size ? sent : null;
         const response = await fetch('/feedback', {
           method: 'POST', mode: 'same-origin', credentials: 'omit', redirect: 'error',
           signal: AbortSignal.timeout(10000),
           headers: { 'Content-Type': 'application/json', 'X-Report-Token': service.token, 'If-Match': service.version },
           body: JSON.stringify(payload(stored)),
         });
+        if (!response.ok) unconfirmed = null;
         if (response.status === 412 || response.status === 403) {
           status.textContent = 'Report or server changed. Export your unsaved notes before reloading.';
           return;
         }
         if (!response.ok && (response.status !== 409 || ++retries > 3)) throw new Error();
-        const { version, data } = await response.json();
-        const latest = load(data);
-        service.version = version;
-        service.data = data;
+        acceptSnapshot(await response.json(), response.ok ? sent : []);
+        unconfirmed = null;
         if (response.ok) {
           incoming = null;
-          for (const [key, value] of sent) {
-            // More input may have arrived while the request was in flight.
-            if (JSON.stringify(notes.get(key)) === value) dirty.delete(key);
-            else dirty.set(key, value);
-          }
           retries = 0;
         }
-        syncSaved(latest);
-        refreshEditors();
       }
       if (importError) {
         status.textContent = importError;
@@ -476,14 +500,30 @@
     }
   });
 
-  document.getElementById('export').addEventListener('click', () => {
-    try {
-      syncSaved();
-    } catch {
-      saveWarning();
+  document.getElementById('export').addEventListener('click', async () => {
+    let exported = notes;
+    if (service) {
+      // Overlay drafts from the moment of the click without changing the
+      // version or dirty baselines used by any concurrent autosave.
+      const drafts = new Map([...dirty.keys()].map(key => [key, notes.get(key)]));
+      try {
+        exported = load((await readFile()).data);
+        for (const [key, note] of drafts) {
+          if (note) exported.set(key, note);
+          else exported.delete(key);
+        }
+      } catch {
+        status.append(' Could not refresh the file. Exported this tab’s copy only.');
+      }
+    } else {
+      try {
+        syncSaved();
+      } catch {
+        saveWarning();
+      }
+      refreshEditors();
     }
-    refreshEditors();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload(), null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload(exported), null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'review-notes.json';

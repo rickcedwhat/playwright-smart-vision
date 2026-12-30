@@ -88,6 +88,9 @@ class Report(HTMLParser):
                     require(isinstance(reply['link'], str))
                     link = urlsplit(reply['link'])
                     require(link.scheme == 'https' and link.hostname and link.username is None)
+                    # urlsplit validates nonnumeric and out-of-range ports only on access.
+                    _ = link.port
+                    require(not any(char.isspace() for char in link.hostname))
             note['status'] = 'current' if key in self.active else 'stale'
             notes[key] = note
         return notes
@@ -171,6 +174,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         report = self.server.report
         try:
+            if self.path == '/feedback':
+                if self.headers.get('X-Report-Token') != self.server.token:
+                    return self.reply(403)
+                if report.path.read_text(encoding='utf-8') != report.source:
+                    return self.reply(412)
+                return self.reply(200, json.dumps(report.snapshot()).encode(), 'application/json')
             if self.path == '/':
                 if report.path.read_text(encoding='utf-8') != report.source:
                     return self.reply(409, b'Report changed. Restart the report server.')
