@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL('../report-feedback.js', import.meta.url)
 const storageKey = 'psv-review-notes:job';
 const pathname = '/review.html';
 
-function report(storage, { maxWrite = () => Infinity, blocked = false, locks = { request: (_, run) => run() }, beforeWrite } = {}) {
+function report(storage, { maxWrite = () => Infinity, blocked = false, locks = { request: (_, run) => run() }, beforeWrite, service, fetch } = {}) {
   const nodes = new Map();
   const listeners = new Map();
   function element(tag) {
@@ -37,14 +37,16 @@ function report(storage, { maxWrite = () => Infinity, blocked = false, locks = {
   }
   vm.runInNewContext(source, {
     document: {
-      querySelector: () => ({ dataset: { reportId: 'job', reportRevision: 'b'.repeat(64) } }),
+      querySelector: () => ({ dataset: { reportId: 'job', reportRevision: 'b'.repeat(64), localFeedback: JSON.stringify(service) } }),
       querySelectorAll: () => editors,
       getElementById: node,
       createElement: element,
+      body: { prepend() {} },
     },
     URL,
     navigator: { locks },
-    location: { pathname },
+    location: { pathname, protocol: 'http:', hostname: '127.0.0.1' },
+    fetch, AbortSignal,
     localStorage: {
       getItem(key) {
         if (blocked) throw new DOMException('Storage unavailable', 'SecurityError');
@@ -61,6 +63,7 @@ function report(storage, { maxWrite = () => Infinity, blocked = false, locks = {
   return {
     value: index => editors[index].value,
     status: () => node('notes-status').textContent,
+    retry: () => node('notes-status').children.at(-1).fire('click'),
     edit(index, value) {
       editors[index].value = value;
       editors[index].fire('input');
@@ -517,4 +520,76 @@ test('reusing a draft compares status edits with the acknowledged discussion', (
   page.startReply(0, 'Please check again');
   form.fire('submit');
   assert.equal(report(storage).history(0).children[0].textContent, 'Open');
+});
+
+const service = {
+  version: 'initial', token: 'test-token',
+  data: { reportId: 'job', schemaVersion: 3, notes: [] },
+};
+const response = (data, version, status = 200) => ({
+  ok: status === 200, status, json: async () => ({ data, version }),
+});
+const saved = () => new Promise(resolve => setImmediate(resolve));
+
+test('file saves serialize later keystrokes and replies, even when browser storage is blocked', async () => {
+  const requests = [];
+  const page = report(new Map(), {
+    service, blocked: true,
+    fetch: (path, options) => new Promise(resolve => {
+      requests.push({ path, ...options, data: JSON.parse(options.body), resolve });
+    }),
+  });
+  page.edit(0, 'a');
+  page.edit(0, 'a question');
+  page.reply(0, 'an answer', 'addressed');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].path, '/feedback');
+  assert.equal(requests[0].headers['X-Report-Token'], service.token);
+  requests[0].resolve(response(requests[0].data, 'v1'));
+  await saved();
+  assert.equal(requests[1].headers['If-Match'], 'v1');
+  assert.equal(requests[1].data.notes[0].text, 'a question');
+  assert.equal(requests[1].data.notes[0].replies[0].state, 'addressed');
+  requests[1].resolve(response(requests[1].data, 'v2'));
+  await saved();
+  assert.match(page.status(), /Saved to the local feedback file/);
+});
+
+test('a stale file version keeps a competing draft separate and saves unrelated notes', async () => {
+  const latest = { ...service.data, notes: [
+    { anchor: 'x', label: 'x', revision: 'a'.repeat(64), text: 'other reviewer', replies: [agentReply] },
+  ] };
+  let file;
+  const page = report(new Map(), {
+    service, fetch: async (_, { body, headers }) => {
+      if (headers['If-Match'] === 'initial') return response(latest, 'v1', 409);
+      file = JSON.parse(body);
+      return response(file, 'v2');
+    },
+  });
+  page.edit(0, 'my draft');
+  page.edit(1, 'unrelated');
+  await saved();
+  assert.equal(file.notes.find(note => note.anchor === 'x').text, 'other reviewer');
+  assert.equal(file.notes.find(note => note.anchor === 'y').text, 'unrelated');
+  assert.equal(page.value(0), 'my draft');
+  assert.match(page.status(), /Conflicting edits/);
+});
+
+test('an interrupted save can be retried without losing an imported reply', async () => {
+  let online = false;
+  const page = report(new Map(), {
+    service, fetch: async (_, { body }) => {
+      if (!online) throw new Error('offline');
+      return response(JSON.parse(body), 'v1');
+    },
+  });
+  await page.importNotes({ ...service.data, notes: [
+    { anchor: 'x', label: 'x', revision: 'a'.repeat(64), text: 'why?', replies: [agentReply] },
+  ] });
+  assert.match(page.status(), /File save failed/);
+  online = true;
+  await page.retry();
+  assert.match(page.status(), /Saved to the local feedback file/);
+  assert.equal(page.history(0).children[0].textContent, 'Needs context');
 });

@@ -1,5 +1,9 @@
 (() => {
   const { reportId, reportRevision } = document.querySelector('main').dataset;
+  // Only serve-report.py injects a snapshot. Standalone reports never make a request.
+  const bootstrap = document.querySelector('main').dataset.localFeedback;
+  const service = bootstrap && location.protocol === 'http:' && location.hostname === '127.0.0.1'
+    ? JSON.parse(bootstrap) : null;
   const storageKey = 'psv-review-notes:' + reportId;
   const legacyKey = 'psv-harbor-notes:' + location.pathname;
   const editors = [...document.querySelectorAll('textarea[data-revision]')];
@@ -81,6 +85,7 @@
   }
 
   function readSaved() {
+    if (service) return load(service.data);
     const saved = localStorage.getItem(storageKey);
     return saved ? load(JSON.parse(saved)) : new Map();
   }
@@ -102,6 +107,7 @@
   // All tabs for this report must read, validate and publish under the same
   // exclusive lock. Never fall back to an unlocked read-modify-write.
   async function withStorage(operation) {
+    if (service) return operation(readSaved(), false);
     let started = false;
     const run = locked => {
       started = true;
@@ -132,7 +138,69 @@
       : 'Saved in this browser.';
   }
 
+  // Serialize sidecar writes. If a tab or a local editor changed the file,
+  // rebase only independent conversations on the latest validated snapshot.
+  let writing = false;
+  async function saveFile() {
+    if (writing) return;
+    writing = true;
+    status.textContent = 'Saving to the local feedback file…';
+    try {
+      let retries = 0;
+      while (dirty.size) {
+        const stored = readSaved();
+        const sent = new Map();
+        for (const key of dirty.keys()) {
+          const local = notes.get(key);
+          if (conflicts(key, stored.get(key), local)) continue;
+          sent.set(key, JSON.stringify(local));
+          if (local) stored.set(key, local);
+          else stored.delete(key);
+        }
+        if (!sent.size) break;
+        const response = await fetch('/feedback', {
+          method: 'POST', mode: 'same-origin', credentials: 'omit', redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+          headers: { 'Content-Type': 'application/json', 'X-Report-Token': service.token, 'If-Match': service.version },
+          body: JSON.stringify(payload(stored)),
+        });
+        if (response.status === 412 || response.status === 403) {
+          status.textContent = 'Report or server changed. Export your unsaved notes before reloading.';
+          return;
+        }
+        if (!response.ok && (response.status !== 409 || ++retries > 3)) throw new Error();
+        const { version, data } = await response.json();
+        const latest = load(data);
+        service.version = version;
+        service.data = data;
+        if (response.ok) {
+          for (const [key, value] of sent) {
+            // More input may have arrived while the request was in flight.
+            if (JSON.stringify(notes.get(key)) === value) dirty.delete(key);
+            else dirty.set(key, value);
+          }
+          retries = 0;
+        }
+        syncSaved(latest);
+        refreshEditors();
+      }
+      status.textContent = dirty.size
+        ? 'Conflicting edits. Export your unsaved notes before reloading.'
+        : 'Saved to the local feedback file. No agent was notified.';
+    } catch {
+      status.textContent = 'File save failed. Retry or export your notes before leaving. ';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry local save';
+      retry.addEventListener('click', saveFile);
+      status.append(retry);
+    } finally {
+      writing = false;
+    }
+  }
+
   function persist() {
+    if (service) return saveFile();
     status.textContent = 'Saving in this browser…';
     withStorage((stored, writable) => {
       if (!writable) return saveWarning();
@@ -194,7 +262,12 @@
     archive.hidden = !list.childElementCount;
   }
 
-  try {
+  if (service) {
+    syncSaved();
+    status.textContent = 'Notes save to the local feedback file. No agent is notified.';
+    status.className = 'file-status';
+    document.body.prepend(status);
+  } else try {
     syncSaved();
     // Older notes lack a fingerprint. Preserve them for review without guessing a revision.
     const oldNotes = JSON.parse(localStorage.getItem(legacyKey) || '{}');
@@ -339,7 +412,7 @@
   }
   refreshEditors();
   window.addEventListener('storage', event => {
-    if (event.key !== storageKey) return;
+    if (service || event.key !== storageKey) return;
     try {
       syncSaved();
       refreshEditors();
@@ -415,7 +488,8 @@
             markDirty(key, stored ?? notes);
             notes.set(key, note);
           }
-          saveWarning();
+          if (service) persist();
+          else saveWarning();
         }
         refreshEditors();
       });
