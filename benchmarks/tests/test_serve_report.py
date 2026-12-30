@@ -3,6 +3,8 @@ import http.client
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -85,6 +87,20 @@ class FeedbackTests(unittest.TestCase):
             codes = list(pool.map(lambda _: self.post(), range(2)))
         self.assertEqual(sorted(codes), [200, 409])
 
+    def test_crashed_writer_releases_its_lock(self):
+        # Terminate inside the context manager so Python cannot run cleanup.
+        script = """
+import os, runpy, sys
+from pathlib import Path
+report = runpy.run_path(sys.argv[1])['Report'](Path(sys.argv[2]))
+with report.writing():
+    os._exit(27)
+"""
+        result = subprocess.run([sys.executable, '-c', script, service.__file__, str(self.page)], timeout=10)
+        self.assertEqual(result.returncode, 27)
+        with service.serve(self.page, 0):
+            self.assertEqual(self.post(), 200)
+
     def test_regeneration_marks_changed_evidence_stale_on_disk(self):
         self.assertEqual(self.post(), 200)
         (self.job / 'briefing.json').write_text(json.dumps(dict(
@@ -108,6 +124,7 @@ class FeedbackTests(unittest.TestCase):
     def test_boundaries(self):
         self.assertEqual(self.server.server_address[0], '127.0.0.1')
         self.assertEqual(self.request('/crm/result.json')[0], 200)
+        self.assertEqual(self.post({**self.headers, 'Origin': 'null'}), 403)
         self.assertEqual(self.request(headers={'Host': 'other.test'})[0], 403)
         for path in ['/crm/private.json', '/crm/questions.json', '/crm/', '/review.html', '/%2e%2e/secret.json']:
             self.assertEqual(self.request(path)[0], 404)

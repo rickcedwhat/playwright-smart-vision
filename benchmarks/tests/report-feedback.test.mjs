@@ -593,3 +593,80 @@ test('an interrupted save can be retried without losing an imported reply', asyn
   assert.match(page.status(), /Saved to the local feedback file/);
   assert.equal(page.history(0).children[0].textContent, 'Needs context');
 });
+
+const firstNote = { anchor: 'x', label: 'x', revision: 'a'.repeat(64), text: 'question', replies: [] };
+const secondNote = { ...firstNote, anchor: 'y', label: 'y', text: 'unrelated addition' };
+const imported = { ...service.data, notes: [secondNote, { ...firstNote, replies: [agentReply] }] };
+
+for (const [change, latest] of [
+  ['a conflicting reply', [{ ...firstNote, replies: [{ ...agentReply, text: 'different answer' }] }]],
+  ['a deletion', []],
+]) {
+  test('an import is rejected as a whole after ' + change + ' in another tab', async () => {
+    const requests = [];
+    const page = report(new Map(), {
+      service: { ...service, data: { ...service.data, notes: [firstNote] } },
+      fetch: async (_, { body }) => {
+        requests.push(JSON.parse(body));
+        return response({ ...service.data, notes: latest }, 'v1', 409);
+      },
+    });
+    await page.importNotes(imported);
+    assert.match(page.status(), /Import conflicts/);
+    assert.equal(requests.length, 1);
+    assert.equal(page.value(1), '');
+    assert.equal(page.value(0), latest[0]?.text ?? '');
+  });
+}
+
+test('a concurrent unrelated change is preserved while retrying the full import', async () => {
+  const third = { ...firstNote, anchor: 'z' };
+  let file;
+  const page = report(new Map(), {
+    service, fetch: async (_, { body, headers }) => {
+      if (headers['If-Match'] === 'initial') return response({ ...service.data, notes: [third] }, 'v1', 409);
+      file = JSON.parse(body);
+      return response(file, 'v2');
+    },
+  });
+  await page.importNotes(imported);
+  assert.deepEqual(file.notes.map(note => note.anchor).sort(), ['x', 'y', 'z']);
+  assert.equal(page.history(0).children[0].textContent, 'Needs context');
+});
+
+test('manual HTTPS spelling survives an unrelated save without rewriting reply history', async () => {
+  const manual = { ...agentReply, link: 'https://example.org' };
+  let file;
+  const page = report(new Map(), {
+    service: { ...service, data: { ...service.data, notes: [{ ...firstNote, replies: [manual] }] } },
+    fetch: async (_, { body }) => {
+      file = JSON.parse(body);
+      return response(file, 'v1');
+    },
+  });
+  page.edit(1, 'a new note');
+  await saved();
+  assert.deepEqual(file.notes.find(note => note.anchor === 'x').replies, [manual]);
+});
+
+test('an import waits for an outstanding save and uses its acknowledged version', async () => {
+  const requests = [];
+  const page = report(new Map(), {
+    service, fetch: (_, { headers, body }) => new Promise(resolve => {
+      requests.push({ version: headers['If-Match'], data: JSON.parse(body), resolve });
+    }),
+  });
+  page.edit(0, firstNote.text);
+  const pending = page.importNotes(imported);
+  await saved();
+  assert.equal(requests.length, 1);
+  assert.equal(page.value(1), '');
+  requests[0].resolve(response(requests[0].data, 'v1'));
+  await saved();
+  assert.equal(requests[1].version, 'v1');
+  assert.equal(requests[1].data.notes.length, 2);
+  assert.equal(page.value(1), '');
+  requests[1].resolve(response(requests[1].data, 'v2'));
+  await pending;
+  assert.equal(page.value(1), secondNote.text);
+});

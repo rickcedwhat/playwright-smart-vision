@@ -107,7 +107,9 @@ access to the port can read the report and edit feedback. Only linked
 evidence files under the report directory are available. Keep the report at
 the job root. Stop the server with Ctrl+C before regenerating the HTML or
 editing the feedback file directly, then restart it to refresh evidence
-statuses. The server rejects edits from older pages.
+statuses. The server rejects edits from older pages. The small
+`.feedback.json.lock` file stays in place across restarts. The operating
+system releases its lock when the process exits.
 
 If a file save fails, retry or export before leaving. The file limit is 2 MiB.
 Concurrent edits to different notes can save independently. A conflicting
@@ -122,6 +124,10 @@ The reward has separate `automated_checks` and `coverage_reviewed` dimensions. C
 Regrade collected artifacts without launching another authoring agent using `benchmarks/.venv/bin/harbor trials regrade benchmarks/jobs/creation-001/<trial-directory> -p benchmarks/recording-crm -o benchmarks/jobs/regrades --trial-name creation-001-regrade`. The source trial is preserved. Maintenance (#147), automated transition evidence (#146), interactive escalation and report-comment synchronization remain subsequent stages after this creation path is proven.
 
 CI runs the report regression tests and JavaScript syntax checks without Docker, model credentials or agent usage. Full authoring trials remain explicitly launched local experiments.
+
+With the core dependencies and Playwright browsers installed, run
+`node --test benchmarks/tests/report-feedback.browser.mjs` to check local
+saves and reloads in Chromium, Firefox and WebKit using temporary reports.
 
 Harbor's dollar figure is a LiteLLM pricing estimate, not a billing receipt (including when using a subscription login). Cached input tokens are included in the input-token total; do not add them together. The report labels both explicitly.
 

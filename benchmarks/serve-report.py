@@ -107,13 +107,19 @@ class Report(HTMLParser):
 
     @contextmanager
     def writing(self):
-        # Coordinate even when the same report is served on different ports.
+        # Keep one stable inode across atomic sidecar replacements. Closing the
+        # descriptor releases the OS lock, including on process termination.
         lock = self.sidecar.with_suffix('.json.lock')
-        with lock.open('x'):
-            try:
-                yield
-            finally:
-                lock.unlink()
+        require(not lock.is_symlink())
+        with lock.open('a+b') as handle:
+            if os.name == 'nt':
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
 
     def save(self, data, previous):
         current = self.validate(data)
@@ -146,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Referrer-Policy', 'same-origin')
         self.send_header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
                          "script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
                          "media-src 'self'; img-src 'self' data:; form-action 'none'")

@@ -35,7 +35,8 @@
       if (!url || url.protocol !== 'https:' || url.username || url.password) {
         throw new Error('Reply links must be HTTPS URLs without credentials.');
       }
-      result.link = url.href;
+      // Keep the validated spelling so existing sidecar history stays identical.
+      result.link = reply.link;
     }
     return result;
   }
@@ -107,7 +108,6 @@
   // All tabs for this report must read, validate and publish under the same
   // exclusive lock. Never fall back to an unlocked read-modify-write.
   async function withStorage(operation) {
-    if (service) return operation(readSaved(), false);
     let started = false;
     const run = locked => {
       started = true;
@@ -138,26 +138,78 @@
       : 'Saved in this browser.';
   }
 
+  function importAdditions(incoming, stored) {
+    const additions = new Map();
+    for (const [key, note] of incoming) {
+      const saved = stored?.get(key);
+      const local = notes.get(key);
+      // A local fork must not hide a conflicting saved discussion, even
+      // when the import is a valid continuation of the local version.
+      if (dirty.has(key) && (service || !local || (stored && conflicts(key, saved, local)))) {
+        throw new Error('Import conflicts with an unsaved edit. Existing notes were kept.');
+      }
+      // With an unchanged storage baseline, the local edit is the version
+      // the reviewer exported. Compare the reply to that conversation.
+      const existing = dirty.has(key) || !stored ? local : saved;
+      if (existing) {
+        const shared = Math.min(existing.replies.length, note.replies.length);
+        if (existing.text !== note.text ||
+            JSON.stringify(existing.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
+          throw new Error('Import conflicts with an existing note or reply. Existing notes were kept.');
+        }
+        if (existing.replies.length >= note.replies.length) continue;
+      }
+      additions.set(key, note);
+    }
+    return additions;
+  }
+
   // Serialize sidecar writes. If a tab or a local editor changed the file,
   // rebase only independent conversations on the latest validated snapshot.
-  let writing = false;
-  async function saveFile() {
-    if (writing) return;
-    writing = true;
+  let writing;
+  async function saveFile(incoming = null) {
+    // Let an import start from the acknowledged version. Edits made during
+    // the import stay dirty and are saved separately after the transaction.
+    const expected = incoming && [...incoming.keys()].filter(key => notes.has(key));
+    if (incoming) {
+      while (writing) await writing;
+    } else if (writing) return;
+    writing = flushFile(incoming, expected).finally(() => { writing = null; });
+    await writing;
+  }
+
+  async function flushFile(incoming, expected) {
+    let importError;
     status.textContent = 'Saving to the local feedback file…';
     try {
       let retries = 0;
-      while (dirty.size) {
+      while (incoming || dirty.size) {
         const stored = readSaved();
         const sent = new Map();
-        for (const key of dirty.keys()) {
-          const local = notes.get(key);
-          if (conflicts(key, stored.get(key), local)) continue;
-          sent.set(key, JSON.stringify(local));
-          if (local) stored.set(key, local);
-          else stored.delete(key);
+        if (incoming) {
+          // Never put imports in the ordinary per-note autosave queue.
+          // Revalidate the complete file on every version conflict.
+          try {
+            if (expected.some(key => !stored.has(key))) {
+              throw new Error('Import conflicts with a deleted note. Existing notes were kept.');
+            }
+            const additions = importAdditions(incoming, stored);
+            for (const [key, note] of additions) stored.set(key, note);
+          } catch (error) {
+            importError = error.message;
+            incoming = null;
+            continue;
+          }
+        } else {
+          for (const key of dirty.keys()) {
+            const local = notes.get(key);
+            if (conflicts(key, stored.get(key), local)) continue;
+            sent.set(key, JSON.stringify(local));
+            if (local) stored.set(key, local);
+            else stored.delete(key);
+          }
+          if (!sent.size) break;
         }
-        if (!sent.size) break;
         const response = await fetch('/feedback', {
           method: 'POST', mode: 'same-origin', credentials: 'omit', redirect: 'error',
           signal: AbortSignal.timeout(10000),
@@ -174,6 +226,7 @@
         service.version = version;
         service.data = data;
         if (response.ok) {
+          incoming = null;
           for (const [key, value] of sent) {
             // More input may have arrived while the request was in flight.
             if (JSON.stringify(notes.get(key)) === value) dirty.delete(key);
@@ -184,6 +237,10 @@
         syncSaved(latest);
         refreshEditors();
       }
+      if (importError) {
+        status.textContent = importError;
+        return;
+      }
       status.textContent = dirty.size
         ? 'Conflicting edits. Export your unsaved notes before reloading.'
         : 'Saved to the local feedback file. No agent was notified.';
@@ -192,10 +249,8 @@
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.textContent = 'Retry local save';
-      retry.addEventListener('click', saveFile);
+      retry.addEventListener('click', () => saveFile(incoming));
       status.append(retry);
-    } finally {
-      writing = false;
     }
   }
 
@@ -447,29 +502,9 @@
       const incoming = imported?.schemaVersion === 1 && imported.job === location.pathname
         ? legacyNotes(imported.notes)
         : load(imported);
+      if (service) return await saveFile(incoming);
       await withStorage((stored, writable) => {
-        const additions = new Map();
-        for (const [key, note] of incoming) {
-          const saved = stored?.get(key);
-          const local = notes.get(key);
-          // A local fork must not hide a conflicting saved discussion, even
-          // when the import is a valid continuation of the local version.
-          if (dirty.has(key) && (!local || (stored && conflicts(key, saved, local)))) {
-            throw new Error('Import conflicts with an unsaved edit. Existing notes were kept.');
-          }
-          // With an unchanged storage baseline, the local edit is the version
-          // the reviewer exported. Compare the reply to that conversation.
-          const existing = dirty.has(key) || !stored ? local : saved;
-          if (existing) {
-            const shared = Math.min(existing.replies.length, note.replies.length);
-            if (existing.text !== note.text ||
-                JSON.stringify(existing.replies.slice(0, shared)) !== JSON.stringify(note.replies.slice(0, shared))) {
-              throw new Error('Import conflicts with an existing note or reply. Existing notes were kept.');
-            }
-            if (existing.replies.length >= note.replies.length) continue;
-          }
-          additions.set(key, note);
-        }
+        const additions = importAdditions(incoming, stored);
         // Publish the entire import before changing the editors. Ordinary
         // autosaves can retry unrelated dirty notes independently.
         if (writable) {
@@ -488,8 +523,7 @@
             markDirty(key, stored ?? notes);
             notes.set(key, note);
           }
-          if (service) persist();
-          else saveWarning();
+          saveWarning();
         }
         refreshEditors();
       });
