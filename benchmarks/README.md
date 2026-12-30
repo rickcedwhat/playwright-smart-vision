@@ -96,7 +96,8 @@ for the customer found by VIN. The additional `state` check changes only John’
 state from IL to IN.
 
 Three independent controls challenge the checkbox assertions. `ada-active`
-ignores an Active Customer click on the new form. `john-active` opens John
+ignores an Active Customer click on a new, unsaved form even if the user
+has typed a customer number. `john-active` opens John
 with Active Customer unchecked. `john-dnc` opens him with Do Not Call
 checked. A failed click verification can catch the first change. Look for
 the named state assertion on the loaded record for the other two. An

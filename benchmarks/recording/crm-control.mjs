@@ -33,9 +33,9 @@ const controls = new Map([
   ['john-dnc', johnOverride('checked-do-not-call-john', 'doNotCall = true')],
   ['ada-active', {
     name: 'ignored-active-ada',
-    // A new form has no customer number. Existing records must still toggle.
+    // Only unsaved new forms lack a snapshot. Customer # is editable.
     pattern: /formData\[key\] = !formData\[key\];/g,
-    replacement: "if (key !== 'activeCustomer' || formData.customerNumber) formData[key] = !formData[key];",
+    replacement: "if (key !== 'activeCustomer' || originalFormData !== null) formData[key] = !formData[key];",
   }],
 ]);
 
