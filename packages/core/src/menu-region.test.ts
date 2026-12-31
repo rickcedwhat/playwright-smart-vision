@@ -65,5 +65,32 @@ it('uses the full border when a shorter changed strip precedes it and the shadow
   const png = PNG.sync.read(wideMenu(72, 38, 108));
   for (let x = 40; x <= 103; x++) png.data[(71 * png.width + x) * 4] = 0;
   for (let y = 73; y < 100; y++) png.data[(y * png.width + 111) * 4] = 0;
-  expect(openedMenu(frame(), PNG.sync.write(png), value)?.bounds).toEqual({ x: 38, y: 71, width: 74, height: 31 });
+  const menu = openedMenu(frame(), PNG.sync.write(png), value);
+  expect(menu?.bounds).toEqual({ x: 38, y: 72, width: 71, height: 30 });
+  expect(menu?.contains({ x: 109, y: 80, width: 3, height: 7 })).toBe(false);
+});
+
+it('does not join a focus underline to detached text beside a narrower menu', () => {
+  const png = PNG.sync.read(frame(72));
+  for (let x = 38; x <= 110; x++) png.data[(70 * png.width + x) * 4] = 0;
+  for (let x = 90; x <= 108; x++) png.data[(83 * png.width + x) * 4] = 0;
+  const menu = openedMenu(frame(), PNG.sync.write(png), value);
+  expect(menu?.contains({ x: 90, y: 80, width: 18, height: 6 }) ?? false).toBe(false);
+});
+
+it('does not use the shadow margin to connect a short strip to disconnected sides', () => {
+  const png = PNG.sync.read(wideMenu(72, 38, 107, false));
+  for (let x = 40; x <= 103; x++) png.data[(71 * png.width + x) * 4] = 0;
+  expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
+});
+
+it('keeps the full width of a filled panel under a narrower attached strip', () => {
+  const png = PNG.sync.read(frame());
+  for (let y = 71; y < 102; y++) {
+    const right = y === 71 ? 103 : 110;
+    for (let x = 38; x <= right; x++) png.data[(y * png.width + x) * 4] = 0;
+  }
+  const menu = openedMenu(frame(), PNG.sync.write(png), value);
+  expect(menu?.bounds).toEqual({ x: 38, y: 72, width: 73, height: 30 });
+  expect(menu?.contains({ x: 93, y: 81, width: 16, height: 7 })).toBe(true);
 });

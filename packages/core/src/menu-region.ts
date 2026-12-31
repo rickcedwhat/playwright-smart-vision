@@ -17,30 +17,34 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
       Math.abs(a.data[i + 1]! - b.data[i + 1]!) >= 8 ||
       Math.abs(a.data[i + 2]! - b.data[i + 2]!) >= 8;
   };
+  const initialLeft = Math.max(0, Math.floor(value.x - value.width / 3));
+  const initialRight = Math.min(a.width, Math.ceil(value.x + value.width * 1.6));
+  const margin = Math.ceil(value.height / 2); // room to inspect a border and shadow
+
   // The value crop can omit much of the field. Follow a newly painted
   // border or highlighted row across the middle half of the value before
   // widening the scan. Unrelated changes off to one side cannot extend it.
   function scanLimits(start: number, step: number) {
-    const initialLeft = Math.max(0, Math.floor(value.x - value.width / 3));
-    const initialRight = Math.min(a.width, Math.ceil(value.x + value.width * 1.6));
+    const strips: { lo: number; hi: number; y: number }[] = [];
     let left = initialLeft, right = initialRight;
     const min = Math.max(0, Math.floor(value.x - value.width));
     const max = Math.min(a.width, Math.ceil(value.x + 2 * value.width));
     const center = Math.floor(value.x + value.width / 2);
-    const margin = Math.ceil(value.height / 2); // allow for a border and shadow
     for (let y = start; y >= 0 && y < a.height && Math.abs(y - start) <= value.height; y += step) {
       let lo = center, hi = center;
       while (lo > min && changed(lo - 1, y)) lo--;
       while (hi < max && changed(hi, y)) hi++;
       if (lo > value.x + value.width / 4 || hi < value.x + value.width * .75) continue;
+      if (lo > initialLeft && hi < initialRight) continue;
+      strips.push({ lo, hi: hi - 1, y });
       if (lo <= initialLeft) left = Math.min(left, lo - margin);
       if (hi >= initialRight) right = Math.max(right, hi + margin);
     }
-    return { left: Math.max(min, left), right: Math.min(max, right) };
+    return { left: Math.max(min, left), right: Math.min(max, right), strips };
   }
 
   function scan(start: number, step: number): Rect | undefined {
-    const { left, right } = scanLimits(start, step);
+    const { left, right, strips } = scanLimits(start, step);
     let first = -1, last = -1, minX = right, maxX = left;
     for (let y = start; y >= 0 && y < a.height; y += step) {
       if (first < 0 && Math.abs(y - start) > value.height) break;
@@ -60,7 +64,27 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
     if (first < 0 || height < value.height) return;
     // Even one clipped edge can turn a longer label into a valid prefix.
     if (minX === left || maxX === right - 1) return;
-    return { x: minX, y: Math.min(first, last), width: maxX - minX + 1, height };
+    if (minX > initialLeft && maxX < initialRight - 1) {
+      return { x: minX, y: Math.min(first, last), width: maxX - minX + 1, height };
+    }
+
+    // A focus underline alone can widen the search. Only admit a wider
+    // panel when both ends of the same strip continue down (or up) its
+    // sides. Prefer the widest connected strip so a shorter focus line
+    // above a filled panel cannot clip the option text.
+    strips.sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo));
+    for (const { lo, hi, y } of strips) {
+      if ((y - first) * step < 0 || (last - y) * step < 0) continue;
+      if (minX <= initialLeft && lo > initialLeft) continue;
+      if (maxX >= initialRight - 1 && hi < initialRight - 1) continue;
+      // Ignore a thin shadow, but never discard a wider part of the menu.
+      if (lo - minX > margin || maxX - hi > margin) continue;
+      let end = y;
+      while (end !== last && changed(lo, end + step) && changed(hi, end + step)) end += step;
+      const connectedHeight = Math.abs(end - y) + 1;
+      if (connectedHeight < value.height || Math.abs(last - end) > margin) continue;
+      return { x: lo, y: Math.min(y, end), width: hi - lo + 1, height: connectedHeight };
+    }
   }
   const above = scan(Math.floor(value.y) - 1, -1);
   const below = scan(Math.ceil(value.y + value.height), 1);
