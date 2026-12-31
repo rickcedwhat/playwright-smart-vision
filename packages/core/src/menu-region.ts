@@ -17,9 +17,30 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
       Math.abs(a.data[i + 1]! - b.data[i + 1]!) >= 8 ||
       Math.abs(a.data[i + 2]! - b.data[i + 2]!) >= 8;
   };
-  const left = Math.max(0, Math.floor(value.x - value.width / 3));
-  const right = Math.min(a.width, Math.ceil(value.x + value.width * 1.6));
+  // The value crop can omit much of the field. Follow a newly painted
+  // border or highlighted row across the middle half of the value before
+  // widening the scan. Unrelated changes off to one side cannot extend it.
+  function scanLimits(start: number, step: number) {
+    const initialLeft = Math.max(0, Math.floor(value.x - value.width / 3));
+    const initialRight = Math.min(a.width, Math.ceil(value.x + value.width * 1.6));
+    let left = initialLeft, right = initialRight;
+    const min = Math.max(0, Math.floor(value.x - value.width));
+    const max = Math.min(a.width, Math.ceil(value.x + 2 * value.width));
+    const center = Math.floor(value.x + value.width / 2);
+    const margin = Math.ceil(value.height / 2); // allow for a border and shadow
+    for (let y = start; y >= 0 && y < a.height && Math.abs(y - start) <= value.height; y += step) {
+      let lo = center, hi = center;
+      while (lo > min && changed(lo - 1, y)) lo--;
+      while (hi < max && changed(hi, y)) hi++;
+      if (lo > value.x + value.width / 4 || hi < value.x + value.width * .75) continue;
+      if (lo <= initialLeft) left = Math.min(left, lo - margin);
+      if (hi >= initialRight) right = Math.max(right, hi + margin);
+    }
+    return { left: Math.max(min, left), right: Math.min(max, right) };
+  }
+
   function scan(start: number, step: number): Rect | undefined {
+    const { left, right } = scanLimits(start, step);
     let first = -1, last = -1, minX = right, maxX = left;
     for (let y = start; y >= 0 && y < a.height; y += step) {
       if (first < 0 && Math.abs(y - start) > value.height) break;
