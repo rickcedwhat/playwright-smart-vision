@@ -26,10 +26,11 @@ figure{margin:15px 0}figcaption{font-weight:600;font-size:14px;margin-bottom:5px
 .review-thread select{padding:7px;margin:4px 8px 4px 0;max-width:100%}
 .review-thread textarea{display:block;margin:8px 0;min-height:4em}
 textarea:read-only{background:#f4f6f6;color:inherit}
+.file-status{position:sticky;top:0;z-index:2;background:#173446;color:white;font:14px/1.5 system-ui;margin:0;max-width:none;text-align:center;padding:8px 16px}
 </style>
 <main data-report-id="psv-local-ocr-253" data-report-revision="@@rev@@">
 <header><b>PSV &nbsp; / &nbsp; FIELD TEST 253</b><div><button id="import">Import notes</button> <button id="export">Export notes</button></div></header>
-<input type="file" id="notes-file" hidden accept=".json"><p>Notes autosave in this browser. Choose a status and save a reply to keep the original note with its history. Export notes to share them and import the returned file to see replies. Nothing is sent automatically.</p><span id="notes-status" role="status"></span>
+<input type="file" id="notes-file" hidden accept=".json"><p>Notes autosave in this browser unless the local feedback server is active. Choose a status and save a reply to keep the original note with its history. Export notes to share them and import the returned file to see replies. Nothing is sent automatically.</p><span id="notes-status" role="status"></span>
 <details id="previous-notes" hidden><summary>Earlier notes</summary><div id="previous-note-list"></div></details>
 <h1>Can the test trust this text?</h1>
 <p><b>My recommendation for #254</b> · Keep Tesseract as the default. Try RapidOCR first as an optional reader for fields PSV has already found. It read @@correct@@ of @@count@@ crops correctly in that mode, with a median of @@readerMs@@ ms. <a href="#field">See the field comparison</a>.</p>

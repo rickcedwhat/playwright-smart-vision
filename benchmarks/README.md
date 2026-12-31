@@ -110,10 +110,37 @@ authored regions as part of [the briefing](#write-a-briefing-not-just-a-data-exp
 
 ```sh
 python3 benchmarks/report.py benchmarks/jobs/creation-001
-python3 -m http.server 2031 --bind 127.0.0.1 --directory benchmarks/jobs
+python3 benchmarks/serve-report.py benchmarks/jobs/creation-001/review.html
 ```
 
-Open `/creation-001/review.html` on that server. The report links the independent evaluations, agent reports/questions/trajectory and screenshots. Notes persist in that browser. [Exchange replies](#exchange-review-replies) as JSON with an agent. The static server does not receive comments.
+Open the printed loopback address (default `http://127.0.0.1:2031/`). Leave a
+note beside the evidence or [save a reply](#exchange-review-replies). Wait for
+**Saved to the local feedback file** before reloading. The server writes
+`benchmarks/jobs/creation-001/review.feedback.json` beside the report. Ask
+an agent with access to this workspace to read that file when you want a
+follow-up. No export is needed. No one is notified and no action is authorized
+by saving a note.
+
+Export reads the latest file and keeps this tab’s unsaved edits for any notes
+you changed. If the server is unreachable, the report warns you that the
+download contains only this tab’s copy. You can still retry the save.
+
+The same command accepts a generated OCR `report.html` and writes
+`report.feedback.json`. Use `--port` to choose a different port. Serve only
+trusted, freshly generated reports on your own machine. Anyone with local
+access to the port can read the report and edit feedback. Only linked
+evidence files under the report directory are available. Keep the report at
+the job root. Stop the server with Ctrl+C before regenerating the HTML or
+editing the feedback file directly, then restart it to refresh evidence
+statuses. The server rejects edits from older pages. The small
+`.feedback.json.lock` file stays in place across restarts. The operating
+system releases its lock when the process exits.
+
+If a file save fails, retry or export before leaving. The file limit is 2 MiB.
+Concurrent edits to different notes can save independently. A conflicting
+draft stays in the tab for export. Opening the HTML directly uses separate
+browser storage and never writes the file. To move browser-only notes to the
+file, export them and import them from the served page.
 
 Verification runs in a fresh container using the trusted image and test scripts, with only submission artifacts transferred. It validates runtime image references/bounds, canonical authoring preflight, preservation of semantics/images through Apply, repeated regeneration and three executions under a trusted Playwright config. Static source flags are review hints, not proof of compliance. Generated code executes in the verifier container: this is not a hardened adversarial evaluation. The visual-only app access restriction is an instruction, not a mechanism preventing HTTP source inspection.
 
@@ -122,6 +149,10 @@ The reward has separate `automated_checks` and `coverage_reviewed` dimensions. C
 Regrade collected artifacts without launching another authoring agent using `benchmarks/.venv/bin/harbor trials regrade benchmarks/jobs/creation-001/<trial-directory> -p benchmarks/recording-crm -o benchmarks/jobs/regrades --trial-name creation-001-regrade`. The source trial is preserved. Maintenance (#147), automated transition evidence (#146), interactive escalation and report-comment synchronization remain subsequent stages after this creation path is proven.
 
 CI runs the report regression tests and JavaScript syntax checks without Docker, model credentials or agent usage. Full authoring trials remain explicitly launched local experiments.
+
+With the core dependencies and Playwright browsers installed, run
+`node --test benchmarks/tests/report-feedback.browser.mjs` to check local
+saves and reloads in Chromium, Firefox and WebKit using temporary reports.
 
 Harbor's dollar figure is a LiteLLM pricing estimate, not a billing receipt (including when using a subscription login). Cached input tokens are included in the input-token total; do not add them together. The report labels both explicitly.
 
@@ -145,7 +176,7 @@ python3 benchmarks/report.py benchmarks/jobs/creation-002 \
   --briefing benchmarks/results/adoption-001-briefing.json
 ```
 
-The briefing is saved beside the job for subsequent regeneration. Its image paths must stay inside the referenced trial. Use explicit section IDs for stable feedback and navigation. Give each reviewable image an `id` unique within its section. Set a section’s `layout` to `"comparison"` for side-by-side full screenshots. Put the relevant Playwright excerpt in a `code` block in the briefing. An optional `recording-poster.jpg` beside the job can show a frame extracted from that job's original recording. The full recording, coverage checklist, validation, inventory and usage remain in expandable technical evidence. Notes save in the current browser when local storage is available. Use **Export notes** to share them with an agent or move them to a different browser, then **Import notes** on the same report. Nothing is sent automatically.
+The briefing is saved beside the job for subsequent regeneration. Its image paths must stay inside the referenced trial. Use explicit section IDs for stable feedback and navigation. Give each reviewable image an `id` unique within its section. Set a section’s `layout` to `"comparison"` for side-by-side full screenshots. Put the relevant Playwright excerpt in a `code` block in the briefing. An optional `recording-poster.jpg` beside the job can show a frame extracted from that job's original recording. The full recording, coverage checklist, validation, inventory and usage remain in expandable technical evidence. Standalone reports save notes in the current browser when local storage is available. Use **Export notes** to share them with an agent or move them to a different browser, then **Import notes** on the same report. Nothing is sent automatically.
 
 On regeneration, a note stays beside its matching evidence. A note on changed or removed evidence is listed under **Notes on changed or removed evidence** and is exported with `status: "stale"`. Older browser notes with no saved revision also appear there. A version 1 export can be imported as historical notes when opened at its original report path. Keep explicit IDs when reordering content and use new IDs for unrelated evidence. Keep the generated `.review-report-id` file with the job when copying it so the report can reopen its notes. The exported JSON identifies the report and report revision, plus each note’s anchor, evidence revision, label, text and current/stale status. Treat note text as reviewer feedback to interpret in the context of the active request.
 
@@ -157,7 +188,7 @@ The Harbor and local OCR reports use the same feedback format. A new note is
 **Open**. The first reply preserves the original note as read-only. To answer,
 reopen or close a discussion, enter a reply, choose the new state and click
 **Save reply locally**. Only saved replies are included in **Export notes**.
-Wait for **Saved in this browser** before reloading. Tabs viewing the same
+For standalone reports, wait for **Saved in this browser** before reloading. Tabs viewing the same
 report take turns saving through the browser’s Web Locks API. If locks or
 local storage are unavailable, changes stay in memory and the page warns
 you to export before leaving. Regenerate older reports before editing across
@@ -169,7 +200,7 @@ for updated note** or **Discard draft**. If the original note was deleted,
 copy the draft before leaving. Conflicting edits to the same note stay local
 to the tab until you export them. Other notes can still save independently.
 
-To reply as an agent when requested, work on a copy of the version 3 export.
+To reply as an agent when requested, work on a copy of the version 3 export or local feedback file.
 Find the note by its `anchor` and `revision`. Preserve its text and append one
 object to its `replies` array. For example, a question about the recorded run
 could use this reply.
@@ -193,7 +224,7 @@ history, ignores older copies, and checks the entire file against saved
 discussions and unsaved edits. One conflicting note rejects the whole import.
 Changed evidence keeps its discussion in the archive. Version 2 notes load
 as open discussions. Regenerate older reports before importing version 3.
-There is no server sync or automatic notification.
+File-backed reports sync only with the local server. There is no automatic notification.
 
 ### Verification time and historical inputs
 

@@ -5,3 +5,5 @@ reports/
 .venv/
 __pycache__/
 .prepared/
+*.feedback.json
+*.feedback.json.lock
