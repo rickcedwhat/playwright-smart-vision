@@ -40,7 +40,8 @@ test('UI Strats compares verified dropdown interactions on the canvas desktop', 
     await page.screenshot({ path: templatePath, clip: { x: x + left - 2, y: y + top - 13, width: 240, height: 53 } });
     elementConfigs.push({
       name, templatePath, type: ElementType.DROPDOWN, options: order,
-      ocrSource: 'live', ocrRect: { x: 10, y: 67, width: 190, height: 24 },
+      // One text-only crop deliberately leaves out the right side of the field.
+      ocrSource: 'live', ocrRect: { x: 10, y: 67, width: name === 'pointerMenu' ? 150 : 190, height: 24 },
     });
   }
   await ensureOcrRuntime();
