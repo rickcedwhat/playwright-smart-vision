@@ -876,6 +876,36 @@ Current focus areas:
 - Better Template Manager UX
 - Documentation and examples
 
+### Review a change
+
+Use Node 22+ and run `pnpm install --frozen-lockfile` at the workspace root.
+Run [Fallow](https://fallow.tools/docs/cli/audit/) against the PR’s target
+branch. For a PR targeting `main`, use these commands.
+
+```sh
+git fetch origin main
+pnpm fallow:audit --base origin/main
+pnpm fallow:brief --base origin/main
+pnpm fallow:decisions --base origin/main
+```
+
+The audit checks new findings and weakened guardrails. Use `--staged` instead
+of `--base origin/main` for just the index. The brief highlights where to review,
+and `fallow:decisions` lists questions to discuss. Pass the base explicitly
+on a pushed branch so its own upstream cannot hide the diff.
+
+The **Fallow changed code (advisory)** job uses the PR’s base and head SHAs
+to find their common ancestor. Its summary separates new and inherited findings.
+During calibration, a local gate failure (exit 1) becomes a CI warning.
+Broken audits still fail the job. Existing test checks are unchanged.
+
+For a visual walkthrough, install the optional [Stage CLI and chapter skill](https://github.com/stageinc/stage-cli#install)
+once and authenticate `gh`. In a checkout of the repository, ask your agent
+`Open a Stage review for PR #353 without changing branches or posting comments.`
+You can also use `/stage-chapters --pr <number-or-url>`. The agent groups
+the diff using this repository’s `.stageinstructions` and opens a local viewer.
+GitHub actions in the viewer can change the PR, so use them deliberately.
+
 ## License
 
 MIT

@@ -5,6 +5,9 @@
   "scripts": {
     "build": "pnpm --filter @rickcedwhat/playwright-smart-vision build",
     "build:all": "pnpm -r build",
+    "fallow:audit": "fallow audit --gate new-only --fail-on-weakening=all",
+    "fallow:brief": "fallow audit --brief",
+    "fallow:decisions": "fallow audit --decisions",
     "typecheck": "pnpm -r --if-present typecheck",
     "test:unit": "pnpm -r --if-present test:unit",
     "test:e2e": "pnpm -r --if-present test:e2e",
@@ -26,6 +29,7 @@
     "skills:test-stale": "pnpm build && node scripts/test-stale-guidance.mjs"
   },
   "devDependencies": {
-    "@tanstack/intent": "0.5.7"
+    "@tanstack/intent": "0.5.7",
+    "fallow": "4.2.0"
   }
 }
