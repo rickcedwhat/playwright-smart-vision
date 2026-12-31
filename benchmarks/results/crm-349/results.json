@@ -1,0 +1,242 @@
+{
+  "issues": [
+    154,
+    135
+  ],
+  "harbor": "0.28.0",
+  "model": "openai/gpt-6-sol",
+  "codex": "0.174.0",
+  "inputs": {
+    "libraryCommit": "b2700fe2523cea8352eee5ea6cfb0599b82c2a80",
+    "guidanceMode": "plain",
+    "guidanceSha256": "3078c2e61a59bf2f6076019de802a6ab80037c32f1eb39a7df7649c816151f1f",
+    "tarballSha256": "e1fab5c94af5eca8feacc790b9d7e1ee64e7481406a61b3c3bdad701e5a6718d",
+    "videoSha256": "fa94d581cf96590c3e24c23f832c5a53836a6550e8ace1b0c1791f8d33ded087",
+    "acceptanceContractSha256": "b1a6629539c0a44dccda57795d4f13d69b51caf674d656851d20151bb06f2e65",
+    "instructionSha256": "dcf2a492237de728316140d567da159c0840b396e4803e683690bdfba3c56fe6",
+    "verifierInputsSha256": "9084e406890b1568b37456e12a0a128e0343422eb77b09cc7a69b97d2b69004d",
+    "consumerLockSha256": "9a4077e7237c63c6d4bb28d62cffcb9e822dd9c2448e6330d0a3255bc9ec4131",
+    "taskSha256": "c2799493730ed7ac5a0dedf60677c5d9317b5a12e85437946ce45f376e55e477"
+  },
+  "attempts": [
+    {
+      "id": "00a8371f-94c2-419c-b397-2ecc5809673b",
+      "exception": "AgentTimeoutError",
+      "authorTimeoutSec": 900,
+      "submissionSha256": "a96c1218dbfdcb194a5d8619891cdbb00ecf206e40ec17414a1675121e6c0e5a",
+      "screens": [
+        {
+          "name": "customer-list",
+          "targets": 0,
+          "valid": false,
+          "roundtrip": false
+        },
+        {
+          "name": "desktop",
+          "targets": 1,
+          "valid": true,
+          "roundtrip": true
+        }
+      ],
+      "errors": [
+        "customer-list: ENOENT: no such file or directory, open '/app/submission/screens/customer-list/index.json'",
+        "No generated tests"
+      ],
+      "executions": 0,
+      "coverageAccepted": false,
+      "assistance": "Confirmed the observed Save cycle and record details are required. Backend persistence is out of scope."
+    },
+    {
+      "id": "7e35854e-f0c0-40b1-a88d-a30a63665d04",
+      "exception": "AgentTimeoutError",
+      "authorTimeoutSec": 900,
+      "submissionSha256": "f51503a99532a401ab4d2233946e14dac5fe09508d983431d597da6037da8078",
+      "screens": [
+        {
+          "name": "customer-form",
+          "targets": 17,
+          "valid": true,
+          "roundtrip": true
+        },
+        {
+          "name": "customer-list",
+          "targets": 4,
+          "valid": true,
+          "roundtrip": true
+        },
+        {
+          "name": "desktop",
+          "targets": 1,
+          "valid": true,
+          "roundtrip": true
+        }
+      ],
+      "errors": [
+        "No generated tests"
+      ],
+      "executions": 0,
+      "coverageAccepted": false,
+      "assistance": "No product questions."
+    }
+  ],
+  "diagnostic": {
+    "origin": "Supervisor-written diagnostic.spec.mjs using the unmodified screens of attempt 2. No full-flow or human approval.",
+    "screensSha256": "65fd1640c4d7ab67a5e5cfcadd3ffc712380e11a1ec565becf811af265a4a070",
+    "submissionSha256": "0b5b00fa3b855409224d0b270aca0566a36a6699d0239838f1025650bcd3b1aa",
+    "runs": {
+      "normal": {
+        "id": "05af8dbc-4f61-46a9-aee7-8fd86f866c18",
+        "appSha256": "2bf42d2f0594bfae727f8c8529d3c19587d82c838e8a0d3046a37101f9ffd989",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          }
+        ]
+      },
+      "ada-active": {
+        "id": "df8445b5-5a24-413d-8590-7ec26705a143",
+        "appSha256": "149796da91e94126d531eb12c231b1678e49857033cdd0b725644a5f2a825492",
+        "executions": [
+          {
+            "ada": "Error: Element \"activeCustomer\" is not checked",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Element \"activeCustomer\" is not checked",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Element \"activeCustomer\" is not checked",
+            "john": "passed"
+          }
+        ]
+      },
+      "john-active": {
+        "id": "21902219-f47b-4102-a134-29f4b8540725",
+        "appSha256": "b39b5ce4b62e6b24635b93349e61fa067768f514af7b8e163a8324666f51693e",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"activeCustomer\" is not checked"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"activeCustomer\" is not checked"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"activeCustomer\" is not checked"
+          }
+        ]
+      },
+      "john-dnc": {
+        "id": "c9295cbb-a7e6-49f3-9541-e87ca31587d8",
+        "appSha256": "2fff0ef084022b8af5de8173cd6d9c58420c3256f1f8007b2d75242f31a4e1be",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"doNotCall\" is not unchecked"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"doNotCall\" is not unchecked"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"doNotCall\" is not unchecked"
+          }
+        ]
+      },
+      "missing": {
+        "id": "bd6720b3-a8c3-48bb-a16e-a47503324709",
+        "appSha256": "76a553287fa6f1a162752ae73058d3dec2422317e3424740ee4b34b1e7328b27",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          }
+        ]
+      },
+      "ada": {
+        "id": "efbba882-77c0-4a4f-a6f5-409bac964703",
+        "appSha256": "552d4fe6d993b329362cee48d9317f5f38d02a1565baa4e7799ecc0486691b78",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          }
+        ]
+      },
+      "john": {
+        "id": "09ed25bb-6c01-4c60-89e0-09fb331059dd",
+        "appSha256": "cc9b2d0ea70a6403f91f9287e08a32e2680eeb4a3f9a58538f47640634b23247",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+          }
+        ]
+      },
+      "state": {
+        "id": "18901d6e-67c2-4bc1-a39d-6017d15bf968",
+        "appSha256": "d8957d1a15d4f455f7f0c73e6b0d6678433e812cf113d6752100f1a27ba86694",
+        "executions": [
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          },
+          {
+            "ada": "Error: Expected one menu option \"phone\" in a newly opened menu; found 0.",
+            "john": "passed"
+          }
+        ]
+      }
+    },
+    "interpretation": {
+      "ada-active": "Rejected on Active in all three runs, before the unrelated menu failure.",
+      "john-active": "Rejected on Active in all three runs.",
+      "john-dnc": "Rejected on Do Not Call in all three runs.",
+      "john": "Rejected on contact value in all three runs.",
+      "missing": "Inconclusive. The unchanged app already fails at the dropdown.",
+      "ada": "Inconclusive. The menu opens but selection is never reached.",
+      "state": "Not covered. The supervisor diagnostic omits the state check."
+    }
+  }
+}
