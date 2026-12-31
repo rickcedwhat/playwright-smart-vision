@@ -1,0 +1,210 @@
+{
+  "issues": [
+    154,
+    135
+  ],
+  "harbor": "0.28.0",
+  "model": "openai/gpt-6-sol",
+  "codex": "0.174.0",
+  "inputs": {
+    "libraryCommit": "35e89acf467ca45cb6710af383acf509ee891856",
+    "packageVersion": "0.5.0",
+    "guidanceMode": "plain",
+    "guidanceSha256": "3078c2e61a59bf2f6076019de802a6ab80037c32f1eb39a7df7649c816151f1f",
+    "tarballSha256": "18cc446947de94106d83e6404d3d16c41cb954f2ce2ffe277b0f9e8e7e0a8fd0",
+    "videoSha256": "fa94d581cf96590c3e24c23f832c5a53836a6550e8ace1b0c1791f8d33ded087",
+    "acceptanceContractSha256": "b1a6629539c0a44dccda57795d4f13d69b51caf674d656851d20151bb06f2e65",
+    "instructionSha256": "dcf2a492237de728316140d567da159c0840b396e4803e683690bdfba3c56fe6",
+    "verifierInputsSha256": "9084e406890b1568b37456e12a0a128e0343422eb77b09cc7a69b97d2b69004d",
+    "consumerLockSha256": "d31fe2d8478c8a98bf2da27a22785f5b167c1e2068998f80bd76659c16dd4dad",
+    "taskSha256": "c2799493730ed7ac5a0dedf60677c5d9317b5a12e85437946ce45f376e55e477"
+  },
+  "author": {
+    "id": "6e911887-ae53-4b59-8fc3-211fece79d17",
+    "attempts": 1,
+    "exception": null,
+    "timeoutSeconds": 1800,
+    "elapsedSeconds": 1059,
+    "supervisorSamples": 131,
+    "longestSupervisorGapSeconds": 9,
+    "inputTokens": 10099929,
+    "cachedInputTokens": 9961887,
+    "outputTokens": 32624,
+    "blockers": [],
+    "sourceFlags": [],
+    "claimsComplete": true,
+    "screens": [
+      {
+        "name": "customer-form",
+        "targets": 17,
+        "valid": true,
+        "roundtrip": true
+      },
+      {
+        "name": "customer-list",
+        "targets": 4,
+        "valid": true,
+        "roundtrip": true
+      },
+      {
+        "name": "desktop",
+        "targets": 1,
+        "valid": true,
+        "roundtrip": true
+      }
+    ],
+    "submissionSha256": "d801ad91ead570e3eac2acb24fc7f10f21cd58ce3cfddd1025459ee51a101eed",
+    "screensSha256": "90455780976e6adb515cb2e29098c7cec0fb54aa8e697f70060dc16f64063ec2",
+    "coverageApproved": false,
+    "agentTimeoutMultiplier": 2,
+    "verifierSeconds": 300,
+    "supervision": "Supervised installed guidance. No questions, answers or supervisor edits.",
+    "atDefaultDeadline": "Three indexes and a test present. No coverage manifest or authoring report at the first observation after 900 seconds.",
+    "testSha256": "2122ff87a12cddc86018a9cb757cad4247e8b590a8a55c3e79e0eb0335b753f0"
+  },
+  "audit": {
+    "contract": "crm-recording-v1",
+    "requiredSteps": {
+      "open-customers": 16,
+      "save-blank": 28,
+      "ada-name": 35,
+      "ada-email": 42,
+      "ada-phone": 50,
+      "ada-active": 57,
+      "ada-contact": 64,
+      "save-edited": 70,
+      "save-loading": 76,
+      "save-complete": 80,
+      "vin-search": 88,
+      "john-identity": 97,
+      "john-phone": 106,
+      "john-address": 112,
+      "john-birthdate": 120,
+      "john-state": 125
+    },
+    "references": "One-based evidence lines in the verbatim crm-flow.spec.ts.txt. The test requires the authored screens and benchmark workspace.",
+    "screens": "Reviewed Detect suggestions on each screen. One shared customer form for Ada and John. No customer-specific row template.",
+    "actions": "Named elements and parts, visualMenu(), Tab to blur email, strict VIN text lookup below vinHeader. No raw mouse actions, inline rectangles, fixed sleeps or custom OCR in the submitted test.",
+    "checkboxes": "Each label anchors a 19 by 19 state region. Both use the same checked and unchecked PNGs.",
+    "state": "Live OCR restricted to I, L and N. This distinguishes IL from IN in the replay but does not support all US states.",
+    "scope": "Optional filter exclusion omitted. No proof of persistence or an inserted Ada row. No app-v2 run.",
+    "comparison": "One fresh author. The timeout allowance, package and authored assets differ from the interrupted trials after #349. This cannot isolate the effect of #353.",
+    "decisions": {
+      "contract": "pending",
+      "coverage": "pending",
+      "negativeControls": "pending",
+      "namedActions": "pending",
+      "maintainability": "pending"
+    }
+  },
+  "runs": {
+    "creation": {
+      "id": "6e911887-ae53-4b59-8fc3-211fece79d17",
+      "appSha256": "2bf42d2f0594bfae727f8c8529d3c19587d82c838e8a0d3046a37101f9ffd989",
+      "testDurationMs": [
+        42610,
+        46220,
+        43992
+      ],
+      "passed": 3
+    },
+    "baseline": {
+      "id": "9137296b-42ea-4f09-9f44-608303cb4ae8",
+      "appSha256": "2bf42d2f0594bfae727f8c8529d3c19587d82c838e8a0d3046a37101f9ffd989",
+      "testDurationMs": [
+        78345,
+        74476,
+        74004
+      ],
+      "passed": 3
+    },
+    "ada": {
+      "id": "02abc937-16c2-42ed-8742-ea303657f246",
+      "appSha256": "552d4fe6d993b329362cee48d9317f5f38d02a1565baa4e7799ecc0486691b78",
+      "testDurationMs": [
+        20396,
+        18964,
+        19331
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "ada-contact",
+      "errorPrefixEachRun": "Error: Element \"contactMethod\" does not have value \"phone\". Actual: \"email\""
+    },
+    "missing": {
+      "id": "273819cc-ac32-44ae-a802-131141e5e0d7",
+      "appSha256": "76a553287fa6f1a162752ae73058d3dec2422317e3424740ee4b34b1e7328b27",
+      "testDurationMs": [
+        19815,
+        18578,
+        18828
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "save-loading",
+      "errorPrefixes": [
+        "Error: Element \"save\" does not have variant \"loading\". Actual: \"enabled\"",
+        "Error: Element \"save\" does not have variant \"loading\". Actual: \"disabled\"",
+        "Error: Element \"save\" does not have variant \"loading\". Actual: \"enabled\""
+      ]
+    },
+    "ada-active": {
+      "id": "153746ef-09d7-4686-9e43-0df99c734832",
+      "appSha256": "149796da91e94126d531eb12c231b1678e49857033cdd0b725644a5f2a825492",
+      "testDurationMs": [
+        14933,
+        15762,
+        14800
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "ada-active",
+      "errorPrefixEachRun": "Error: Element \"activeCustomer\" is not checked Checkbox unchecked. RGB RMSE: checked=122.15, unchecked=0.00."
+    },
+    "john-active": {
+      "id": "3348efdd-6111-4dc1-990e-86768916be11",
+      "appSha256": "b39b5ce4b62e6b24635b93349e61fa067768f514af7b8e163a8324666f51693e",
+      "testDurationMs": [
+        57197,
+        82756,
+        69826
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "john-state",
+      "errorPrefixEachRun": "Error: Element \"activeCustomer\" is not checked Checkbox unchecked. RGB RMSE: checked=122.15, unchecked=0.00."
+    },
+    "john-dnc": {
+      "id": "cfd475b0-c18e-4799-aea2-9af9fbeeadb6",
+      "appSha256": "2fff0ef084022b8af5de8173cd6d9c58420c3256f1f8007b2d75242f31a4e1be",
+      "testDurationMs": [
+        57959,
+        83952,
+        72059
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "john-state",
+      "errorPrefixEachRun": "Error: Element \"doNotCall\" is not unchecked Checkbox checked. RGB RMSE: checked=0.00, unchecked=122.15."
+    },
+    "john": {
+      "id": "d7b93e83-cd46-4bba-8f1d-40cc23fe54ca",
+      "appSha256": "cc9b2d0ea70a6403f91f9287e08a32e2680eeb4a3f9a58538f47640634b23247",
+      "testDurationMs": [
+        72885,
+        58178,
+        51665
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "john-state",
+      "errorPrefixEachRun": "Error: Element \"contactMethod\" does not have value \"email\". Actual: \"phone\""
+    },
+    "state": {
+      "id": "1ec3cbea-d0ff-4fe9-8494-25e5d7bb09b4",
+      "appSha256": "d8957d1a15d4f455f7f0c73e6b0d6678433e812cf113d6752100f1a27ba86694",
+      "testDurationMs": [
+        62584,
+        48524,
+        46070
+      ],
+      "rejectedAtExpectedStep": 3,
+      "step": "john-address",
+      "errorPrefixEachRun": "Error: Element \"state\" does not have value \"IL\". Actual: \"IN\""
+    }
+  }
+}

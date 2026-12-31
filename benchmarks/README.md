@@ -61,6 +61,15 @@ at [the visible phone option](results/crm-349/phone.png). The subsequent
 selection and Saving checks are inconclusive. The diagnostic omits the
 state assertion and cannot establish coverage or qualify for maintenance.
 
+[The fresh trial after #353](results/crm-353/results.json) used a 30-minute
+authoring budget. One agent finished in 17m 39s. Its
+[unchanged test](results/crm-353/crm-flow.spec.ts.txt) passed three times
+during verification and three more on a clean replay. It checked the closed
+dropdown’s value, shared checkbox state images across two labels and clicked
+the full VIN below its header. The state reader only accepted `I`, `L` and
+`N`. The test listing is for review and needs the archived screen library
+to run. [Human review](#review-creation-before-changing-the-app-154) is pending.
+
 Use a fresh destination and job names for each comparison. This variant uses
 the installed plain skills, screenshot-only exploration and a review of
 `suggestElements()` for every screen. It leaves the interaction strategies
@@ -73,6 +82,13 @@ node benchmarks/prepare-guidance.mjs "$root" --crm-suggestions
 CODEX_FORCE_AUTH_JSON=1 benchmarks/.venv/bin/harbor run -p "$root/plain" -a codex \
   -m openai/gpt-6-sol --ak version=0.174.0 -n 1 -k 1 -o benchmarks/jobs --job-name crm-creation-001
 ```
+
+To reproduce the 30-minute authoring budget used after #353, add
+`--agent-timeout-multiplier 2` to the Codex command above. The task keeps
+its 900-second default. The verifier still has 300 seconds, including a
+shared 270-second budget for three Playwright runs. Record the multiplier,
+elapsed time and any interruptions with the result. A longer run alone
+doesn't tell us whether a library change made authoring easier.
 
 Inspect the collected trial before running its generated tests again. Use the
 same frozen submission for each change to the demo app. Pass the individual
@@ -251,7 +267,7 @@ The supervisor must actively monitor `/app/submission/questions` in the running 
 {"questionId":"<recorded-id>","answer":"The actual answer","respondent":"supervising agent acting as user","source":"known product context"}
 ```
 
-Record each response in a separate supervisor log beside the trial. Do not edit the agent's implementation or invent answers/approval. If a decision needs Cedrick's input, ask him, keep the question pending, and allow only independent work to continue. A question waits up to three minutes; that wait consumes the 15-minute agent budget. An unanswered timeout is not consent. The report must distinguish initial guidance from later Q&A and describe any unresolved questions.
+Record each response in a separate supervisor log beside the trial. Do not edit the agent's implementation or invent answers/approval. If a decision needs Cedrick's input, ask him, keep the question pending, and allow only independent work to continue. A question waits up to three minutes; that wait counts toward the configured authoring budget. An unanswered timeout is not consent. The report must distinguish initial guidance from later Q&A and describe any unresolved questions.
 
 This file-based bridge works with the existing Codex login and does not require ACP. It is a supervised, non-adversarial protocol: the actor must not write its own answer files. It does not claim authenticated human approval. Preserve baseline and assisted results separately, verify the original fingerprint afterward, run the same independent checks, and write a reviewer narrative explaining the outcome and the assistance actually provided.
 
@@ -670,7 +686,9 @@ Use fresh output paths for each run. Prepare a replay against the original
 app and run it with Harbor’s `nop` agent.
 
 ```sh
-node benchmarks/prepare-maintenance.mjs "$TASK" "$CREATION" benchmarks/.prepared/crm-maintenance-baseline baseline
+node benchmarks/prepare-maintenance.mjs "$TASK" "$CREATION" benchmarks/.prepared/crm-maintenance-baseline baseline || exit 1
+benchmarks/.venv/bin/harbor run -p benchmarks/.prepared/crm-maintenance-baseline \
+  -a nop -n 1 -k 1 -o benchmarks/jobs --job-name crm-maintenance-baseline
 ```
 
 Set `BASELINE` to the collected replay trial directory. Baseline preparation

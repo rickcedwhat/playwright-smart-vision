@@ -1,0 +1,132 @@
+import { createFixture, Strategies } from '@rickcedwhat/playwright-smart-vision';
+
+const test = createFixture();
+test.use({
+  storageRoot: './submission/screens',
+  actionStrategies: {
+    fill: Strategies.Fill.clearAndType(),
+    selectOption: Strategies.SelectOption.visualMenu(),
+  },
+});
+
+test('customer creation and VIN lookup follow the recording', async ({ page, vision }) => {
+  test.setTimeout(90000);
+  await page.goto('/');
+
+  await test.step('open-customers: open the list and new customer form', async () => {
+    await vision.screen('desktop').element('crmSystem').dblclick();
+    const list = vision.screen('customer-list');
+    await list.element('customerManagement').toBeVisible();
+    await list.element('newCustomer').click();
+    await vision.screen('customer-form').element('formTitle').toBeVisible();
+  });
+
+  const form = vision.screen('customer-form');
+  const save = form.element('save');
+
+  await test.step('save-blank: untouched Save is disabled', async () => {
+    await save.toHaveVariant('disabled');
+    await save.toBeDisabled();
+  });
+
+  await test.step('ada-name: enter and assert Ada Lovelace', async () => {
+    await form.element('firstName').fill('Ada');
+    await form.element('lastName').fill('Lovelace');
+    await form.element('firstName').toHaveValue('Ada');
+    await form.element('lastName').toHaveValue('Lovelace');
+  });
+
+  await test.step('ada-email: enter and assert email', async () => {
+    await form.element('email').fill('ada@example.test');
+    await page.keyboard.press('Tab');
+    await form.element('email').toHaveValue('ada@example.test');
+  });
+
+  await test.step('ada-phone: enter and assert all segments', async () => {
+    const phone = form.element('phone');
+    await phone.part('area').fill('555');
+    await phone.part('prefix').fill('010');
+    await phone.part('line').fill('1234');
+    await phone.part('area').toHaveValue('555');
+    await phone.part('prefix').toHaveValue('010');
+    await phone.part('line').toHaveValue('1234');
+  });
+
+  await test.step('ada-active: checkbox changes from unchecked to checked', async () => {
+    const active = form.element('activeCustomer');
+    await active.toBeUnchecked();
+    await active.check();
+    await active.toBeChecked();
+  });
+
+  await test.step('ada-contact: selected contact changes from email to phone', async () => {
+    const contact = form.element('contactMethod');
+    await contact.toHaveValue('email');
+    await contact.selectOption('phone');
+    await contact.toHaveValue('phone');
+  });
+
+  await test.step('save-edited: Save is enabled', async () => {
+    await save.toHaveVariant('enabled');
+    await save.toBeEnabled();
+  });
+
+  await test.step('save-loading: Save shows Saving progress', async () => {
+    await save.click();
+    await save.toHaveVariant('loading', { timeout: 1200, pollInterval: 40 });
+  });
+
+  await test.step('save-complete: Save becomes disabled and form closes', async () => {
+    await save.toHaveVariant('disabled');
+    await save.toBeDisabled();
+    await form.element('close').click();
+    await vision.screen('customer-list').element('customerManagement').toBeVisible();
+  });
+
+  await test.step('vin-search: search prefix, assert full VIN, open matching result', async () => {
+    const list = vision.screen('customer-list');
+    await list.element('vinSearch').fill('1HGBH');
+    await list.element('vinSearch').toHaveValue('1HGBH');
+    const matchingVin = await list.below('vinHeader').getByText('1HGBH41JXMN109186', { strict: true });
+    await matchingVin.toHaveText('1HGBH41JXMN109186');
+    await matchingVin.click();
+    await form.element('formTitle').toBeVisible();
+  });
+
+  await test.step('john-identity: customer number, name, email and VIN', async () => {
+    await form.element('customerNumber').toHaveValue('CUST001');
+    await form.element('firstName').toHaveValue('John');
+    await form.element('lastName').toHaveValue('Smith');
+    await form.element('email').toHaveValue('john@example.com');
+    await form.element('vin').toHaveValue('1HGBH41JXMN109186');
+  });
+
+  await test.step('john-phone: assert each phone segment', async () => {
+    const phone = form.element('phone');
+    await phone.part('area').toHaveValue('555');
+    await phone.part('prefix').toHaveValue('123');
+    await phone.part('line').toHaveValue('4567');
+  });
+
+  await test.step('john-address: assert street, city, state and ZIP', async () => {
+    await form.element('address').toHaveValue('123 Main St');
+    await form.element('city').toHaveValue('Springfield');
+    await form.element('state').toHaveValue('IL');
+    await form.element('zip').toHaveValue('62701');
+  });
+
+  await test.step('john-birthdate: assert month, day and year', async () => {
+    const birthdate = form.element('birthdate');
+    await birthdate.part('month').toHaveValue('03');
+    await birthdate.part('day').toHaveValue('15');
+    await birthdate.part('year').toHaveValue('1985');
+  });
+
+  await test.step('john-state: assert checkboxes, contact and Save', async () => {
+    await form.element('activeCustomer').toBeChecked();
+    await form.element('doNotCall').toBeUnchecked();
+    await form.element('contactMethod').toHaveValue('email');
+    await save.toHaveVariant('disabled');
+    await save.toBeDisabled();
+  });
+});
