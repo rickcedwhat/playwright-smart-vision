@@ -94,3 +94,47 @@ it('keeps the full width of a filled panel under a narrower attached strip', () 
   expect(menu?.bounds).toEqual({ x: 38, y: 72, width: 73, height: 30 });
   expect(menu?.contains({ x: 93, y: 81, width: 16, height: 7 })).toBe(true);
 });
+
+it.each([-1, 1])('rejects a wide menu reaching the viewport edge in direction %i', step => {
+  const png = PNG.sync.read(frame());
+  const edge = step < 0 ? 0 : png.height - 1;
+  const start = step < 0 ? value.y - 1 : value.y + value.height;
+  for (let x = 38; x <= 110; x++) png.data[(start * png.width + x) * 4] = 0;
+  for (let y = start; y !== edge; y += step) {
+    for (const x of [38, 110]) png.data[(y * png.width + x) * 4] = 0;
+  }
+  // A visible row of background beyond the panel rules out clipping.
+  expect(openedMenu(frame(), PNG.sync.write(png), value)?.bounds.height).toBe(Math.abs(edge - start));
+  for (const x of [38, 110]) png.data[(edge * png.width + x) * 4] = 0;
+  expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
+});
+
+it.each([-1, 1])('never restarts a filled menu past a break in its edge in direction %i', step => {
+  const png = PNG.sync.read(frame());
+  const start = step < 0 ? value.y - 1 : value.y + value.height;
+  for (let offset = 0; offset < 30; offset++) {
+    const y = start + step * offset;
+    for (let x = 38; x <= 110; x++) png.data[(y * png.width + x) * 4] = 0;
+  }
+  expect(openedMenu(frame(), PNG.sync.write(png), value)?.bounds.height).toBe(30);
+  for (const gap of [8, 2]) {
+    const pixel = ((start + step * gap) * png.width + 110) * 4;
+    png.data[pixel] = 255;
+    expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
+    png.data[pixel] = 0;
+  }
+});
+
+it('rejects a late strip even when the first rows only have side borders', () => {
+  const png = PNG.sync.read(wideMenu(70, 38, 110, false));
+  for (let x = 38; x <= 110; x++) png.data[(79 * png.width + x) * 4] = 0;
+  expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
+});
+
+it('does not select an opposite panel when the other candidate is clipped', () => {
+  const png = PNG.sync.read(frame(28));
+  for (let y = 72; y < png.height; y++) {
+    for (const x of [38, 50, 82]) png.data[(y * png.width + x) * 4] = 0;
+  }
+  expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
+});

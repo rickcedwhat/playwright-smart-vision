@@ -43,7 +43,8 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
     return { left: Math.max(min, left), right: Math.min(max, right), strips };
   }
 
-  function scan(start: number, step: number): Rect | undefined {
+  // An incomplete panel still counts when checking for two possible menus.
+  function scan(start: number, step: number): Rect | 'incomplete' | undefined {
     const { left, right, strips } = scanLimits(start, step);
     let first = -1, last = -1, minX = right, maxX = left;
     for (let y = start; y >= 0 && y < a.height; y += step) {
@@ -63,7 +64,7 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
     const height = Math.abs(last - first) + 1;
     if (first < 0 || height < value.height) return;
     // Even one clipped edge can turn a longer label into a valid prefix.
-    if (minX === left || maxX === right - 1) return;
+    if (minX === left || maxX === right - 1 || last === 0 || last === a.height - 1) return 'incomplete';
     if (minX > initialLeft && maxX < initialRight - 1) {
       return { x: minX, y: Math.min(first, last), width: maxX - minX + 1, height };
     }
@@ -78,19 +79,23 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
       if (minX <= initialLeft && lo > initialLeft) continue;
       if (maxX >= initialRight - 1 && hi < initialRight - 1) continue;
       // Ignore a thin shadow, but never discard a wider part of the menu.
-      if (lo - minX > margin || maxX - hi > margin) continue;
+      if (lo - minX > margin || maxX - hi > margin || Math.abs(y - first) > margin) continue;
       let end = y;
       while (end !== last && changed(lo, end + step) && changed(hi, end + step)) end += step;
       const connectedHeight = Math.abs(end - y) + 1;
       if (connectedHeight < value.height || Math.abs(last - end) > margin) continue;
+      // Even inside the shadow allowance, an earlier full-width strip
+      // means we would be restarting partway through a broken panel.
+      if (strips.some(s => (y - s.y) * step > 0 && s.lo <= lo && s.hi >= hi)) return 'incomplete';
       return { x: lo, y: Math.min(y, end), width: hi - lo + 1, height: connectedHeight };
     }
+    return 'incomplete';
   }
   const above = scan(Math.floor(value.y) - 1, -1);
   const below = scan(Math.ceil(value.y + value.height), 1);
   if (above && below) return;
   const panel = above ?? below;
-  if (!panel) return;
+  if (!panel || panel === 'incomplete') return;
   const contains = (box: Rect) => {
     if (box.x < panel.x || box.y < panel.y || box.x + box.width > panel.x + panel.width ||
         box.y + box.height > panel.y + panel.height) return false;
