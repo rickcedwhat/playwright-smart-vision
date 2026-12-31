@@ -87,6 +87,13 @@ export function openedMenu(before: Buffer, after: Buffer, value: Rect) {
       // Even inside the shadow allowance, an earlier full-width strip
       // means we would be restarting partway through a broken panel.
       if (strips.some(s => (y - s.y) * step > 0 && s.lo <= lo && s.hi >= hi)) return 'incomplete';
+      // A shadow can taper at different rates on each side. If either
+      // edge resumes after a gap, stopping here would clip the last option.
+      for (const x of [lo, hi]) {
+        for (let row = end; row !== last; row += step) {
+          if (!changed(x, row) && changed(x, row + step)) return 'incomplete';
+        }
+      }
       return { x: lo, y: Math.min(y, end), width: hi - lo + 1, height: connectedHeight };
     }
     return 'incomplete';

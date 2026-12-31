@@ -109,7 +109,7 @@ it.each([-1, 1])('rejects a wide menu reaching the viewport edge in direction %i
   expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
 });
 
-it.each([-1, 1])('never restarts a filled menu past a break in its edge in direction %i', step => {
+it.each([-1, 1])('rejects a filled menu with an interrupted edge in direction %i', step => {
   const png = PNG.sync.read(frame());
   const start = step < 0 ? value.y - 1 : value.y + value.height;
   for (let offset = 0; offset < 30; offset++) {
@@ -117,11 +117,13 @@ it.each([-1, 1])('never restarts a filled menu past a break in its edge in direc
     for (let x = 38; x <= 110; x++) png.data[(y * png.width + x) * 4] = 0;
   }
   expect(openedMenu(frame(), PNG.sync.write(png), value)?.bounds.height).toBe(30);
-  for (const gap of [8, 2]) {
-    const pixel = ((start + step * gap) * png.width + 110) * 4;
-    png.data[pixel] = 255;
-    expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
-    png.data[pixel] = 0;
+  for (const x of [38, 110]) {
+    for (const gap of [2, 8, 26, 28]) {
+      const pixel = ((start + step * gap) * png.width + x) * 4;
+      png.data[pixel] = 255;
+      expect(openedMenu(frame(), PNG.sync.write(png), value), `edge ${x}, gap ${gap}`).toBeUndefined();
+      png.data[pixel] = 0;
+    }
   }
 });
 
@@ -136,5 +138,18 @@ it('does not select an opposite panel when the other candidate is clipped', () =
   for (let y = 72; y < png.height; y++) {
     for (const x of [38, 50, 82]) png.data[(y * png.width + x) * 4] = 0;
   }
+  expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
+});
+
+it.each([-1, 1])('allows a tapering shadow but rejects a single resumed edge in direction %i', step => {
+  const top = step < 0 ? 28 : 72;
+  const png = PNG.sync.read(wideMenu(top, 38, 110));
+  const end = step < 0 ? top : top + 29;
+  for (let offset = 1; offset <= 4; offset++) {
+    const row = (end + step * offset) * png.width;
+    for (let x = offset <= 2 ? 38 : 39; x < 110; x++) png.data[(row + x) * 4] = 0;
+  }
+  expect(openedMenu(frame(), PNG.sync.write(png), value)?.bounds).toEqual({ x: 38, y: top, width: 73, height: 30 });
+  png.data[((end + step * 4) * png.width + 110) * 4] = 0;
   expect(openedMenu(frame(), PNG.sync.write(png), value)).toBeUndefined();
 });
