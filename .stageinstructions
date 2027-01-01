@@ -1,0 +1,4 @@
+Start with what changes for someone writing or maintaining a canvas test. Show the public API call and its observable effect when relevant.
+Keep regression tests with the behavior they protect. Explain which wrong UI state should cause a failure.
+Flag coordinate clicks, fixed waits, or DOM shortcuts in consumer tests. Distinguish those from internal image processing, authored template bounds, and fixture setup.
+For benchmark changes, distinguish a fresh authoring attempt from replays of a frozen test and state what still needs human judgment.

@@ -74,6 +74,51 @@ jobs:
       - name: Audit Dependencies
         run: pnpm audit --prod --audit-level=high
 
+  fallow:
+    name: Fallow changed code (advisory)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Compare the PR itself, without GitHub's synthetic merge commit.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Report new findings and weakened guardrails
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git merge-base "$BASE_SHA" HEAD
+          report="$RUNNER_TEMP/fallow.json"
+          status=0
+          pnpm --silent fallow:audit --base "$BASE_SHA" --quiet \
+            --format github-summary --json-file "$report" > "$RUNNER_TEMP/fallow.md" || status=$?
+
+          # Require a real audit, even during calibration. pnpm itself can also exit 1.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          jq -e --argjson status "$status" '
+            .command == "audit" and .exit_code == $status and
+            .attribution.gate == "new-only" and
+            .gate_outcomes["audit-verdict"].enforced and
+            .gate_outcomes["guardrail-weakening"].enforced and
+            (any(.gate_outcomes[]; .status == "fail") == ($status == 1))
+          ' "$report" > /dev/null
+          if [ "$status" -eq 1 ]; then
+            echo "::warning::Fallow would block this change. See the job summary for findings."
+            echo "**Advisory only. A Fallow gate failed.** See the Gates line below." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat "$RUNNER_TEMP/fallow.md" >> "$GITHUB_STEP_SUMMARY"
+
   build-core:
     name: Build Core
     needs: changes
