@@ -408,6 +408,13 @@ allowance such as <code>caseInsensitive</code> or <code>swaps</code>. For exact 
 <code>overflow</code> from the assertion and any applicable part, element or OCR strategy.
 Inherited rules can allow clipped reads or extra characters. Regexes operate on the original read. Field values
 keep their existing <code>toHaveValue()</code> comparison.</p>
+<p><strong>Limit the characters OCR can read.</strong> Set <code>charset</code> on a field or part
+to a preset name, a registered name or an inline object such as
+<code>{ only: [&#39;A-Z&#39;, &#39;0-9&#39;], exclude: [&#39;I&#39;, &#39;O&#39;] }</code>. A part inherits the field&#39;s
+setting unless it supplies its own. Use the full range of valid inputs for
+that field. Restricting a State field to letters in the expected answer can
+hide a wrong value. Passing <code>charset</code> to an assertion applies only its
+<code>swaps</code> because OCR has already run.</p>
 <p><strong>When a message disappears.</strong> A live OCR check such as
 <code>await notifications.element(&#39;saveFeedback&#39;).toHaveText(&#39;Settings saved&#39;)</code>
 can read <code>Settings failed</code> before the notification disappears. If the check
