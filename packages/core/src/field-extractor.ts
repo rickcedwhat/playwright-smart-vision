@@ -15,6 +15,11 @@ import type { ElementConfig, ElementResult, ScreenComparison } from './types.js'
 export { ElementType };
 export type { ElementConfig, ElementResult, ScreenComparison };
 
+function isUnknownCharsetName(preset: ElementConfig['charset']): boolean {
+  return typeof preset === 'string' && !Object.hasOwn(CHARSET_PRESETS, preset)
+    && !Object.hasOwn(getOcrStrategy()?.charsets ?? {}, preset);
+}
+
 export function partReadSource(config: ElementConfig, part: NonNullable<ElementConfig['parts']>[number]) {
   return (part.read ?? config.read) === 'clipboard' ? 'changes' : part.ocrSource ?? config.ocrSource;
 }
@@ -969,8 +974,7 @@ export class FieldExtractor {
       if (this.visionUtil.hasEnoughInk(ocrImage, 3)) {
         const resolvedPreset = charsetPreset ?? resolveOcrCharset(name);
         const explicit = resolvedPreset && resolvedPreset !== 'auto';
-        if (reader && explicit && typeof resolvedPreset === 'string' && !Object.hasOwn(CHARSET_PRESETS, resolvedPreset)
-          && !Object.hasOwn(getOcrStrategy()?.charsets ?? {}, resolvedPreset)) {
+        if (reader && explicit && isUnknownCharsetName(resolvedPreset)) {
           throw new ValueReadConfigurationError(`OCR reader "${reader.name}": unknown charset "${resolvedPreset}".`);
         }
         const charset = charsetForField(name, type, resolvedPreset);
