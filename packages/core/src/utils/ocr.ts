@@ -1,5 +1,6 @@
 import { createWorker } from 'tesseract.js';
 import type { Worker } from 'tesseract.js';
+import { ValueReadConfigurationError } from '../types.js';
 
 const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const LOWER = UPPER.toLowerCase();
@@ -22,7 +23,7 @@ function expandRangeSpec(spec: string): string {
   if (spec.length === 3 && spec[1] === '-') {
     const start = spec.charCodeAt(0);
     const end = spec.charCodeAt(2);
-    if (start > end) throw new Error(`Invalid charset range '${spec}': start must be ≤ end`);
+    if (start > end) throw new ValueReadConfigurationError(`Invalid charset range '${spec}': start must be ≤ end`);
     let out = '';
     for (let i = start; i <= end; i++) out += String.fromCharCode(i);
     return out;
@@ -32,11 +33,11 @@ function expandRangeSpec(spec: string): string {
 
 /**
  * Expand a Charset's only/exclude arrays into the flat string passed to
- * `tessedit_char_whitelist`. Throws if only is empty.
+ * `tessedit_char_whitelist`. Rejects empty allowlists, including after exclusions.
  */
 export function charsetToWhitelist(charset: Charset): string {
   if (!charset.only || charset.only.length === 0) {
-    throw new Error('Charset must include at least one entry in `only`');
+    throw new ValueReadConfigurationError('Charset must include at least one entry in `only`');
   }
   const chars = new Set<string>();
   for (const spec of charset.only) {
@@ -47,10 +48,11 @@ export function charsetToWhitelist(charset: Charset): string {
       for (const ch of expandRangeSpec(spec)) chars.delete(ch);
     }
   }
+  if (!chars.size) throw new ValueReadConfigurationError('Charset must allow at least one character after exclusions');
   return [...chars].join('');
 }
 
-/** A named charset bundling a Tesseract character allowlist with expected OCR confusions. */
+/** A named or inline charset bundling a Tesseract character allowlist with expected OCR confusions. */
 export interface Charset {
   /**
    * Characters to allow. Each entry is either a single character, a multi-character
@@ -138,9 +140,10 @@ export function resolveCharsetSwaps(charset: string | Charset | undefined): OcrS
   return lookupCharset(charset)?.swaps;
 }
 
-export function charsetForField(name = '', type = '', preset = 'auto'): string | undefined {
+export function charsetForField(name = '', type = '', preset: string | Charset = 'auto'): string | undefined {
   if (type === 'checkbox') return undefined;
   if (preset && preset !== 'auto') {
+    if (typeof preset === 'object') return charsetToWhitelist(preset);
     const custom = lookupCharset(preset);
     if (custom) return charsetToWhitelist(custom);
     if (CHARSET_PRESETS[preset]) return CHARSET_PRESETS[preset];

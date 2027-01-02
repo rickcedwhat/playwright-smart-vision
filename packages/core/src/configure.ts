@@ -110,13 +110,13 @@ export interface StorageElement {
     y: number;
     width: number;
     height: number;
-    charset?: string;
+    charset?: ElementConfig['charset'];
     swaps?: Record<string, string[]>;
     overflow?: string;
     read?: string;
     ocrSource?: ElementConfig['ocrSource'];
   }>;
-  charset?: string;
+  charset?: ElementConfig['charset'];
   options?: string[];
   overflow?: string;
   swaps?: Record<string, string[]>;

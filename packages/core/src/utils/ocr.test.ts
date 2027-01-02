@@ -141,6 +141,16 @@ describe('normalizeOcrText', () => {
 // ---------------------------------------------------------------------------
 
 describe('charsetForField', () => {
+  it('honors inline ranges and exclusions before field-name inference', () => {
+    expect(charsetForField('state', 'field', { only: ['I', 'L', 'N'] })).toBe('ILN');
+    expect(charsetForField('phone', 'field', { only: ['A-D'], exclude: ['B-C'] })).toBe('AD');
+  });
+
+  it('rejects an empty effective allowlist instead of sending the default to OCR', () => {
+    expect(() => charsetForField('state', 'field', { only: ['A-Z'], exclude: ['A-Z'] }))
+      .toThrow(/at least one/);
+  });
+
   it('returns undefined for checkbox type', () => {
     expect(charsetForField('active', 'checkbox')).toBeUndefined();
   });

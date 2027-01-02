@@ -25,6 +25,36 @@ const reader: OcrReader = {
 };
 
 test.use({ ocrReader: reader });
+test('saved inline charsets reach the reader for fields, inherited parts and overridden parts', async ({ page }, info) => {
+  const storageRoot = info.outputPath('screens');
+  const dir = path.join(storageRoot, 'form');
+  fs.mkdirSync(path.join(dir, 'templates'), { recursive: true });
+  await page.setContent(
+    '<style>body{margin:0}h2{margin:0;height:40px}span{display:inline-block;width:80px}</style>' +
+    '<h2>Address</h2><span>IL</span><span>62701</span>',
+  );
+  const screenshot = path.join(dir, 'blank.png');
+  await page.screenshot({ path: screenshot });
+  await page.locator('h2').screenshot({ path: path.join(dir, 'templates', 'address.png') });
+  const target = { filename: 'address.png', ocrSource: 'live', charset: { only: ['I', 'L', 'N'] } };
+  const state = { x: 0, y: 40, width: 80, height: 24 };
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ elements: [
+    { ...target, name: 'state', ocrRect: state },
+    { ...target, name: 'address', parts: [
+      { ...state, name: 'state' },
+      { ...state, name: 'zip', x: 80, charset: { only: ['0-9', '-'], exclude: ['-'] } },
+    ] },
+  ] }));
+  const echo: OcrReader = {
+    name: 'echo allowlist', languages: ['eng'], supportsCharset: true,
+    create: () => ({ read: ({ charset }) => charset ?? 'missing' }),
+  };
+  const options = { storageRoot, screenshot, screen: 'form', reader: echo };
+  expect(await validateRead({ ...options, element: 'state' })).toMatchObject({ value: 'ILN' });
+  expect(await validateRead({ ...options, element: 'address', part: 'state' })).toMatchObject({ value: 'ILN' });
+  expect(await validateRead({ ...options, element: 'address', part: 'zip' })).toMatchObject({ value: '0123456789' });
+});
+
 test('fixture, validation and init read the same crop and preserve raw evidence', async ({
   page,
   vision,

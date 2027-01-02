@@ -1,4 +1,4 @@
-import type { FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js';
+import type { Charset, FieldRead, OcrSource, OcrOverflow, OcrSwaps } from './utils/ocr.js';
 
 /** A transient missing visual anchor; value assertions may retry, never accept stale text. */
 export class LiveValueUnavailableError extends Error {
@@ -165,8 +165,8 @@ export interface ElementConfig {
   /** Match the full field except ocrRect. A placeholder image keeps its inline label and represents an empty value. */
   valueMask?: true | { placeholder: string } | undefined;
 
-  /** Character whitelist preset: auto, text, digits, alnum, email, vin. */
-  charset?: string | undefined;
+  /** OCR preset name, registered charset name or inline character allowlist. */
+  charset?: string | Charset | undefined;
 
   /** Expected glyph → OCR glyphs allowed in its place. */
   swaps?: OcrSwaps | undefined;
@@ -191,7 +191,7 @@ export interface ElementConfig {
 /** One inner value box on a shared-label row (name, city/state, phones). */
 export interface FieldPart extends Rect {
   name: string;
-  charset?: string | undefined;
+  charset?: string | Charset | undefined;
   swaps?: OcrSwaps | undefined;
   overflow?: OcrOverflow | undefined;
   read?: FieldRead | undefined;

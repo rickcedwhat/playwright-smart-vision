@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { handleTmV2Request, initTmV2, tmV2StartupLines, TM_V2_BASE } from './tm/handler.mjs';
 import { PNG } from 'pngjs';
-import { VisionUtil } from '@rickcedwhat/playwright-smart-vision/utils/vision';
+import { VisionUtil, ensureCvReady } from '@rickcedwhat/playwright-smart-vision/utils/vision';
 import { OCRUtil, charsetForField, pickFromOptions } from '@rickcedwhat/playwright-smart-vision/utils/ocr';
 
 const TOOLS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -668,13 +668,14 @@ async function runOcr(dataUrl, meta = {}) {
   if (meta.type === 'checkbox') {
     return { text: meta.checked ? 'checked' : 'unchecked' };
   }
+  const charset = charsetForField(meta.name, meta.type, meta.charset);
+  await ensureCvReady();
   const vision = new VisionUtil();
   const color = vision.loadImage(decodeDataUrl(dataUrl));
   if (!vision.hasEnoughInk(color)) {
     color.delete();
     return { text: '', raw: '', scale: 0, threshold: '', charset: '' };
   }
-  const charset = charsetForField(meta.name, meta.type, meta.charset);
   const scale = Number(meta.scale);
   const prep = vision.ocrPrepOptions(color, {
     charset,
@@ -764,7 +765,7 @@ function writeScreen(payload) {
         height: Number(template.height) || 0,
         expected: String(template.expected ?? ''),
         options: Array.isArray(template.options) ? template.options.map(String) : undefined,
-        charset: template.charset ? String(template.charset) : undefined,
+        charset: template.charset || undefined,
         ocrScale: template.ocrScale && template.ocrScale !== 'auto' ? String(template.ocrScale) : undefined,
         ocrRect: Number.isFinite(template.ocrRect?.width) ? {
           x: Number(template.ocrRect.x) || 0,

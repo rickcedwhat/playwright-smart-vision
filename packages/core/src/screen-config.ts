@@ -121,7 +121,7 @@ export function defineScreen(config: {
     checkboxStates?: ElementConfig['checkboxStates'];
     valueMask?: ElementConfig['valueMask'];
     ocrRect?: { x: number; y: number; width: number; height: number };
-    charset?: string;
+    charset?: ElementConfig['charset'];
     swaps?: ElementConfig['swaps'];
     overflow?: ElementConfig['overflow'];
     read?: ElementConfig['read'];
@@ -223,9 +223,9 @@ export function defineScreen(config: {
           height?: number;
           ocrRect?: ElementConfig['ocrRect'];
           options?: string[];
-          charset?: string;
+          charset?: ElementConfig['charset'];
           ocrSource?: ElementConfig['ocrSource'];
-          parts?: Array<{ name?: string; x: number; y: number; width: number; height: number; charset?: string; ocrSource?: ElementConfig['ocrSource'] }>;
+          parts?: Array<{ name?: string; x: number; y: number; width: number; height: number; charset?: ElementConfig['charset']; ocrSource?: ElementConfig['ocrSource'] }>;
         }>;
       };
       const extra = new Map((manager.elements || []).map((row) => [row.name, row]));
@@ -255,6 +255,7 @@ export function defineScreen(config: {
             el.parts = el.parts.map((configPart, i) => ({
               ...configPart,
               ...relativePartRect(row.parts![i]!, crop),
+              charset: configPart.charset ?? row.parts![i]!.charset,
               ...(configPart.ocrSource === undefined && row.parts![i]!.ocrSource ? { ocrSource: row.parts![i]!.ocrSource } : {}),
             }));
           }

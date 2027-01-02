@@ -38,8 +38,8 @@ export type HaveTextOptions = {
   swaps?: OcrSwaps;
   /**
    * Charset to use for this assertion — name registered in `init()` or an inline `Charset` object.
-   * Only the bundled `swaps` are applied at assertion time; `chars` has no effect here because
-   * OCR extraction already ran. For `chars` to take effect, set `charset` on the element config.
+   * Only the bundled `swaps` apply at assertion time. Set `charset` on the element or part
+   * to apply `only` and `exclude` during OCR extraction.
    * Explicit `swaps` always win over `charset.swaps`.
    */
   charset?: string | Charset;
