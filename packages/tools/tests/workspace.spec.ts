@@ -12,6 +12,16 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const screenImage = path.resolve(here, '../../demo-tests/screens/customer-information/blank.png');
 
+test('OCR preview expands inline character sets before reading a field', async ({ request }) => {
+  const image = await fs.readFile(path.resolve(here, '../../core/tests/fixtures/crm-state/state-il.png'));
+  const charset = { only: ['A-Z', '0-9'], exclude: ['0-9'] };
+  const response = await request.post('/api/ocr', { data: {
+    name: 'state', type: 'field', dataUrl: 'data:image/png;base64,' + image.toString('base64'), charset,
+  } });
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject({ charset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', charsetPreset: charset });
+});
+
 test('first run explains capture and has no broken screenshot', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/template-manager');

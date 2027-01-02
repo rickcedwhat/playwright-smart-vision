@@ -7,6 +7,28 @@ import { defineTypedScreen } from './typed-screen.js';
 import { defineScreen } from './screen-config.js';
 import { ElementType } from './types.js';
 
+test('defineScreen keeps saved inline charsets unless the field or part overrides them', () => {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'psv-charset-'));
+  try {
+    const part = { name: 'state', x: 4, y: 4, width: 80, height: 20 };
+    const field = { name: 'address', template: 'address.png' };
+    const saved = { only: ['A-Z'] };
+    fs.writeFileSync(path.join(baseDir, 'index.json'), JSON.stringify({ elements: [
+      { name: field.name, charset: 'text', parts: [{ ...part, charset: saved }] },
+    ] }));
+    const base = { name: 'form', baseDir };
+    const inherited = defineScreen({ ...base, elements: [{ ...field, parts: [part] }] });
+    expect(inherited.elementConfigs[0]).toMatchObject({ charset: 'text', parts: [{ charset: saved }] });
+    const inline = { only: ['A-Z', '0-9'], exclude: ['O'] };
+    const explicit = defineScreen({ ...base, elements: [
+      { ...field, charset: inline, parts: [{ ...part, charset: 'auto' }] },
+    ] });
+    expect(explicit.elementConfigs[0]).toMatchObject({ charset: inline, parts: [{ charset: 'auto' }] });
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
 test('defineScreen preserves manager live-source parts unless explicitly overridden', () => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'psv-live-part-'));
   try {

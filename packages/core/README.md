@@ -434,6 +434,14 @@ allowance such as `caseInsensitive` or `swaps`. For exact wording, remove
 Inherited rules can allow clipped reads or extra characters. Regexes operate on the original read. Field values
 keep their existing `toHaveValue()` comparison.
 
+**Limit the characters OCR can read.** Set `charset` on a field or part
+to a preset name, a registered name or an inline object such as
+`{ only: ['A-Z', '0-9'], exclude: ['I', 'O'] }`. A part inherits the field's
+setting unless it supplies its own. Use the full range of valid inputs for
+that field. Restricting a State field to letters in the expected answer can
+hide a wrong value. Passing `charset` to an assertion applies only its
+`swaps` because OCR has already run.
+
 **When a message disappears.** A live OCR check such as
 `await notifications.element('saveFeedback').toHaveText('Settings saved')`
 can read `Settings failed` before the notification disappears. If the check

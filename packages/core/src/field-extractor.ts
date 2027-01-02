@@ -949,7 +949,7 @@ export class FieldExtractor {
     blankRect: Rect,
     name: string,
     type: ElementConfig['type'],
-    charsetPreset: string | undefined,
+    charsetPreset: ElementConfig['charset'],
     options: string[] | undefined,
     ocrThreshold: number,
     source: OcrSource = 'changes',
@@ -969,7 +969,7 @@ export class FieldExtractor {
       if (this.visionUtil.hasEnoughInk(ocrImage, 3)) {
         const resolvedPreset = charsetPreset ?? resolveOcrCharset(name);
         const explicit = resolvedPreset && resolvedPreset !== 'auto';
-        if (reader && explicit && !Object.hasOwn(CHARSET_PRESETS, resolvedPreset)
+        if (reader && explicit && typeof resolvedPreset === 'string' && !Object.hasOwn(CHARSET_PRESETS, resolvedPreset)
           && !Object.hasOwn(getOcrStrategy()?.charsets ?? {}, resolvedPreset)) {
           throw new ValueReadConfigurationError(`OCR reader "${reader.name}": unknown charset "${resolvedPreset}".`);
         }
