@@ -86,7 +86,7 @@
     "screens": "Reviewed Detect suggestions on each screen. One shared customer form for Ada and John. No customer-specific row template.",
     "actions": "Named elements and parts, visualMenu(), Tab to blur email, strict VIN text lookup below vinHeader. No raw mouse actions, inline rectangles, fixed sleeps or custom OCR in the submitted test.",
     "checkboxes": "Each label anchors a 19 by 19 state region. Both use the same checked and unchecked PNGs.",
-    "state": "Live OCR restricted to I, L and N. This distinguishes IL from IN in the replay but does not support all US states.",
+    "state": "The saved inline charset specified I, L and N. A later trace confirmed this package ignored it and used the default text alphabet. The replay distinguished IL from IN.",
     "scope": "Optional filter exclusion omitted. No proof of persistence or an inserted Ada row. No app-v2 run.",
     "comparison": "One fresh author. The timeout allowance, package and authored assets differ from the interrupted trials after #349. This cannot isolate the effect of #353.",
     "decisions": {

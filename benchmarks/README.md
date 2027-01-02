@@ -66,9 +66,23 @@ authoring budget. One agent finished in 17m 39s. Its
 [unchanged test](results/crm-353/crm-flow.spec.ts.txt) passed three times
 during verification and three more on a clean replay. It checked the closed
 dropdown’s value, shared checkbox state images across two labels and clicked
-the full VIN below its header. The state reader only accepted `I`, `L` and
-`N`. The test listing is for review and needs the archived screen library
-to run. [Human review](#review-creation-before-changing-the-app-154) is pending.
+the full VIN below its header. The archived State field specified only
+`I`, `L` and `N`, but the original package silently used its default text
+alphabet. The test listing needs the archived screen library to run.
+
+**State follow-up.** With inline charsets enforced, the original setting
+read only `IL` and `IN` exactly across 50 state codes. The default read 43
+exactly and an inline `A-Z` read 49. All three accepted only `IL` for the
+Illinois assertion, including a check against an empty field.
+
+The [separate revision](results/crm-353/remove-state-charset.patch) removes
+just that setting, preserving the crop, templates and test. With the fixed
+package, the complete flow passed three times and the Indiana control failed
+three times at `toHaveValue('IL')` with actual `IN`. To reproduce the edit,
+run `git apply --no-index /absolute/path/to/remove-state-charset.patch` from
+a standalone copy of the archived submission outside the checkout.
+These diagnostic replays do not replace the frozen trials or transfer
+[human approval](#review-creation-before-changing-the-app-154) to the revision.
 
 Use a fresh destination and job names for each comparison. This variant uses
 the installed plain skills, screenshot-only exploration and a review of
